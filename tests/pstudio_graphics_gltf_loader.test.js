@@ -179,7 +179,7 @@ function makePbrTextureGlb(){
      clearcoatTexture:{index:0},clearcoatRoughnessTexture:{index:0},clearcoatNormalTexture:{index:0,scale:.6}
     },
     KHR_materials_sheen:{sheenColorFactor:[.2,.3,.4],sheenRoughnessFactor:.5,sheenColorTexture:{index:0}},
-    KHR_materials_specular:{specularFactor:.8,specularColorFactor:[.9,.8,.7]}
+    KHR_materials_specular:{specularFactor:.8,specularColorFactor:[.9,.8,.7],specularColorTexture:{index:0}}
    }
   }],
   meshes:[{primitives:[{attributes:{POSITION:0},material:0,mode:4}]}],
@@ -225,6 +225,9 @@ test('GLB loader imports PBR texture slots, UV transforms and common KHR materia
  assert.ok(material.textureIds.clearcoatRoughness);
  assert.ok(material.textureIds.clearcoatNormal);
  assert.ok(material.textureIds.sheenColor);
+ assert.ok(material.textureIds.specularColor);
+ assert.equal(asset.textures.find(texture=>texture.id===material.textureIds.sheenColor).format,'rgba8unorm-srgb');
+ assert.equal(asset.textures.find(texture=>texture.id===material.textureIds.specularColor).format,'rgba8unorm-srgb');
  assert.equal(material.transmission,.2);
  assert.equal(material.thickness,.65);
  assert.deepEqual(material.attenuationColor,[.8,.9,.7]);
