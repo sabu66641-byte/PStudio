@@ -6,6 +6,7 @@ const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
 const SH_PROBE_COUNT = 32;
 const SH_PROBE_BYTES = 64 + SH_PROBE_COUNT * 160;
+const GPU_TIMESTAMP_BYTES = 16;
 const WGSL = [
 'struct LightData {',
 '  positionType: vec4<f32>,',
@@ -955,6 +956,123 @@ function ensureDefaultSkinBindGroup(state, device) {
   return state.defaultSkinBindGroup;
 }
 
+function ensureGpuTimestampResources(state, device) {
+  if (!device?.features?.has?.('timestamp-query') ||
+      typeof device.createQuerySet !== 'function') return false;
+  if (state.gpuTimestampQuerySet && state.gpuTimestampReadBuffer) return true;
+  try {
+    state.gpuTimestampQuerySet = device.createQuerySet({ label: 'PStudio Frame GPU Timestamps', type: 'timestamp', count: 2 });
+    state.gpuTimestampResolveBuffer = device.createBuffer({
+      label: 'PStudio Frame GPU Timestamp Resolve',
+      size: GPU_TIMESTAMP_BYTES,
+      usage: bufferUsage('QUERY_RESOLVE') | bufferUsage('COPY_SRC')
+    });
+    state.gpuTimestampReadBuffer = device.createBuffer({
+      label: 'PStudio Frame GPU Timestamp Readback',
+      size: GPU_TIMESTAMP_BYTES,
+      usage: bufferUsage('COPY_DST') | bufferUsage('MAP_READ')
+    });
+    state.gpuTimestampAvailable = true;
+    return true;
+  } catch (error) {
+    try { state.gpuTimestampQuerySet?.destroy?.(); } catch (_) {}
+    try { state.gpuTimestampResolveBuffer?.destroy?.(); } catch (_) {}
+    try { state.gpuTimestampReadBuffer?.destroy?.(); } catch (_) {}
+    state.gpuTimestampQuerySet = null;
+    state.gpuTimestampResolveBuffer = null;
+    state.gpuTimestampReadBuffer = null;
+    state.gpuTimestampAvailable = false;
+    state.gpuTiming = {
+      gpuRenderMs: null, gpuTimingFresh: false,
+      gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query',
+      gpuTimingError: String(error?.message || error)
+    };
+    return false;
+  }
+}
+function recordGpuTimestampFrame(state, device, encoder, sequence) {
+  if (!state.gpuTimestampAvailable || state.gpuTimestampReadPending) return false;
+  try {
+    encoder.writeTimestamp(state.gpuTimestampQuerySet, 0);
+    state.gpuTimestampEndPending = true;
+    state.gpuTiming = {
+      ...(state.gpuTiming || {}),
+      gpuTimingFresh: false, gpuTimingAvailable: true,
+      gpuTimingSource: 'timestamp-query',
+      gpuRenderSourceFrameSequence: sequence
+    };
+    return true;
+  } catch (error) {
+    state.gpuTiming = {
+      gpuRenderMs: null, gpuTimingFresh: false,
+      gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query',
+      gpuTimingError: String(error?.message || error)
+    };
+    return false;
+  }
+}
+function finishGpuTimestampFrame(state, device, encoder, sequence) {
+  if (!state.gpuTimestampEndPending || state.gpuTimestampReadPending) return false;
+  try {
+    encoder.writeTimestamp(state.gpuTimestampQuerySet, 1);
+    encoder.resolveQuerySet(state.gpuTimestampQuerySet, 0, 2, state.gpuTimestampResolveBuffer, 0);
+    encoder.copyBufferToBuffer(state.gpuTimestampResolveBuffer, 0, state.gpuTimestampReadBuffer, 0, GPU_TIMESTAMP_BYTES);
+    state.gpuTimestampEndPending = false;
+    state.gpuTimestampReadPending = true;
+    state.gpuTimestampSampleSequence = (state.gpuTimestampSampleSequence || 0) + 1;
+    const sampleSequence = state.gpuTimestampSampleSequence;
+    device.queue.onSubmittedWorkDone?.().catch?.(() => {});
+    const mapMode = globalThis.GPUMapMode?.READ ?? 1;
+    state.gpuTimestampReadBuffer.mapAsync(mapMode, 0, GPU_TIMESTAMP_BYTES).then(() => {
+      try {
+        const range = state.gpuTimestampReadBuffer.getMappedRange(0, GPU_TIMESTAMP_BYTES);
+        const ticks = new BigUint64Array(range);
+        const start = ticks[0], end = ticks[1];
+        if (end >= start) {
+          state.gpuTiming = {
+            gpuRenderMs: Number(end - start) / 1e6,
+            gpuTimingFresh: true,
+            gpuTimingAvailable: true,
+            gpuTimingSource: 'timestamp-query',
+            gpuRenderSourceFrameSequence: sequence,
+            gpuRenderSampleSequence: sampleSequence,
+            gpuRenderUnit: 'ms'
+          };
+        } else {
+          state.gpuTiming = {
+            gpuRenderMs: null, gpuTimingFresh: false,
+            gpuTimingAvailable: true, gpuTimingSource: 'timestamp-query',
+            gpuTimingError: 'GPU timestamp values were not monotonic.',
+            gpuRenderSourceFrameSequence: sequence,
+            gpuRenderSampleSequence: sampleSequence
+          };
+        }
+      } finally {
+        try { state.gpuTimestampReadBuffer.unmap(); } catch (_) {}
+        state.gpuTimestampReadPending = false;
+      }
+    }).catch(error => {
+      state.gpuTiming = {
+        gpuRenderMs: null, gpuTimingFresh: false,
+        gpuTimingAvailable: true, gpuTimingSource: 'timestamp-query',
+        gpuTimingError: String(error?.message || error),
+        gpuRenderSourceFrameSequence: sequence,
+        gpuRenderSampleSequence: sampleSequence
+      };
+      state.gpuTimestampReadPending = false;
+    });
+    return true;
+  } catch (error) {
+    state.gpuTimestampEndPending = false;
+    state.gpuTiming = {
+      gpuRenderMs: null, gpuTimingFresh: false,
+      gpuTimingAvailable: true, gpuTimingSource: 'timestamp-query',
+      gpuTimingError: String(error?.message || error)
+    };
+    return false;
+  }
+}
+
 function ensureSkinPalette(state, device, entity) {
   if (!entity.skinId) return ensureDefaultSkinBindGroup(state, device);
   const matrices = entity.skinPalette;
@@ -1166,6 +1284,7 @@ function disposeSceneRuntime(state) {
   try { state.defaultSkinBuffer?.destroy?.(); } catch (_) {}
   try {
     state.frameBuffer?.destroy?.(); state.depthTexture?.destroy?.(); state.shProbeBuffer?.destroy?.();
+    state.gpuTimestampQuerySet?.destroy?.(); state.gpuTimestampResolveBuffer?.destroy?.(); state.gpuTimestampReadBuffer?.destroy?.();
     state.defaultIblTexture?.destroy?.(); state.defaultShadowTexture?.destroy?.(); state.defaultBrdfLutTexture?.destroy?.(); state.defaultDiffuseIblTexture?.destroy?.();
   } catch (_) {}
   state.geometries.clear();
@@ -1262,9 +1381,13 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   if (!device?.createCommandEncoder || !surfaceView) throw new Error('PStudio WebGPU scene rendering requires a configured WebGPU surface or explicit Render Graph colorView.');
   ensurePipeline(state, api, target);
   if (!target.depthView) ensureDepthTarget(state, api, target);
+  const gpuTimestampEnabled = ensureGpuTimestampResources(state, device);
+  state.renderFrameSequence = (state.renderFrameSequence || 0) + 1;
+  const frameSequence = state.renderFrameSequence;
   updateFrameUniforms(state, device, frame, scene);
   ensureFrameBindGroup(state, device, target);
   const encoder = device.createCommandEncoder({ label: 'PStudio Independent Scene Frame' });
+  const gpuTimestampStarted = gpuTimestampEnabled && recordGpuTimestampFrame(state, device, encoder, frameSequence);
   const pass = encoder.beginRenderPass({
     label: 'PStudio Independent Scene PBR Pass',
     colorAttachments: [{
@@ -1345,6 +1468,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
     } else pass.draw(batch.count, gpuInstances.instanceCount, batch.start, 0);
   }
   pass.end();
+  if (gpuTimestampStarted) finishGpuTimestampFrame(state, device, encoder, frameSequence);
   device.queue.submit([encoder.finish()]);
   return true;
 }
@@ -1378,6 +1502,7 @@ export function createPStudioWebGPUSceneAdapter(options = {}) {
         resize: (width, height, pixelRatio) => !disposed && handle.resize(width, height, pixelRatio),
         waitIdle: optionsArg => !disposed ? handle.waitIdle(optionsArg) : Promise.resolve(false),
         getCapabilities: () => handle.getCapabilities(),
+        getMetrics: () => Object.freeze({ ...(state.gpuTiming || { gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query' }) }),
         dispose() {
           if (disposed) return false;
           disposed = true;
