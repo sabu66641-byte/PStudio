@@ -794,6 +794,7 @@ function ensureExtensionTextureArray(device, textureAssets) {
     for (let layer = 0; layer < EXTENSION_TEXTURE_SLOTS.length; layer += 1) {
       const slot = EXTENSION_TEXTURE_SLOTS[layer];
       const source = textureAssets[slot];
+      if (!source) { ratios[slot] = [1, 1]; continue; }
       let sourceWidth = 1, sourceHeight = 1;
       const padded = new Uint8Array(width * height * 4);
       padded.fill(255);
