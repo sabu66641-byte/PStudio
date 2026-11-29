@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {loadPStudioGLB}=require('../static/pstudio_graphics_gltf_loader.mjs');
+const {loadPStudioGLB,loadPStudioGLTF}=require('../static/pstudio_graphics_gltf_loader.mjs');
 const {samplePStudioAnimationClip,evaluatePStudioSceneBindPose}=require('../static/pstudio_graphics_animation_core.mjs');
 function makeGlb(){
  const bin=new ArrayBuffer(36),view=new DataView(bin);
@@ -195,6 +195,56 @@ test('PStudio-native GLB loader creates owned geometry, material and transformed
  assert.deepEqual(asset.entities[0].matrixWorld.slice(12,15),[2,0,0]);
  assert.equal(asset.geometries[0].positions.length,9);assert.equal(asset.materials[0].model,'pbr');
 });
+
+test('PStudio-native JSON glTF loader resolves external buffers through an injected URI resolver', async () => {
+ const source=makeGlb(),bytes=new Uint8Array(source),view=new DataView(source);
+ const jsonLength=view.getUint32(12,true),binOffset=20+jsonLength+8,binLength=view.getUint32(20+jsonLength,true);
+ const document=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/[\\u0000\\u0020]+$/g,''));
+ document.buffers[0].uri='meshes/scene.bin';
+ let calls=0;
+ const {asset,report}=await loadPStudioGLTF(JSON.stringify(document),{
+  resolveUri:async(uri,context)=>{
+   calls++;
+   assert.equal(uri,'meshes/scene.bin');
+   assert.equal(context.kind,'buffer');
+   assert.equal(context.index,0);
+   return bytes.slice(binOffset,binOffset+binLength);
+  }
+ });
+ assert.equal(calls,1);
+ assert.equal(report.supported,true);
+ assert.equal(asset.geometries.length,1);
+ assert.equal(asset.entities.length,1);
+ assert.deepEqual(asset.entities[0].matrixWorld.slice(12,15),[2,0,0]);
+});
+
+test('PStudio-native JSON glTF loader resolves external image URIs independently from geometry buffers', async () => {
+ const source=makePbrTextureGlb(),bytes=new Uint8Array(source),view=new DataView(source);
+ const jsonLength=view.getUint32(12,true),binOffset=20+jsonLength+8,binLength=view.getUint32(20+jsonLength,true);
+ const bin=bytes.slice(binOffset,binOffset+binLength);
+ const document=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/[\\u0000\\u0020]+$/g,''));
+ document.buffers[0].uri='meshes/scene.bin';
+ document.images[0]={uri:'textures/albedo.png',mimeType:'image/png'};
+ const requests=[];
+ const {asset,report}=await loadPStudioGLTF(document,{
+  resolveUri:async(uri,context)=>{
+   requests.push([uri,context.kind]);
+   if(context.kind==='buffer')return bin;
+   if(context.kind==='image')return bin.slice(36,40);
+   throw new Error('Unexpected glTF URI request kind: '+context.kind);
+  },
+  decodeImage:async(data,mimeType)=>{
+   assert.equal(mimeType,'image/png');
+   assert.deepEqual(Array.from(data),[255,128,64,255]);
+   return {width:1,height:1,data:new Uint8Array(data)};
+  }
+ });
+ assert.deepEqual(requests,[['meshes/scene.bin','buffer'],['textures/albedo.png','image']]);
+ assert.equal(report.supported,true);
+ assert.ok(asset.textures.length>=1);
+ assert.ok(asset.materials[0].textureIds.baseColor);
+});
+
 test('PStudio-native GLB loader rejects malformed containers and external buffers',async()=>{
  const source=makeGlb();const bad=source.slice(0);new DataView(bad).setUint32(8,12,true);
  await assert.rejects(loadPStudioGLB(bad),/declared length/);
@@ -206,7 +256,7 @@ test('PStudio-native GLB loader rejects malformed containers and external buffer
  const padded=(encoded.length+3)&~3,total=12+8+padded;
  const glb=new ArrayBuffer(total),dv=new DataView(glb);
  dv.setUint32(0,0x46546c67,true);dv.setUint32(4,2,true);dv.setUint32(8,total,true);dv.setUint32(12,padded,true);dv.setUint32(16,0x4e4f534a,true);new Uint8Array(glb,20,encoded.length).set(encoded);
- await assert.rejects(loadPStudioGLB(glb),/External glTF buffers/);
+ await assert.rejects(loadPStudioGLB(glb),/requires options\.resolveUri/);
 });
 test('GLB image conversion requires an explicit CPU decoder instead of retaining foreign texture objects',async()=>{
  const json={asset:{version:'2.0'},buffers:[],images:[],textures:[],scenes:[{nodes:[]}],scene:0};
