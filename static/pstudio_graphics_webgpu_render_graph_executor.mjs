@@ -97,6 +97,44 @@ function fullscreenFragment(stage, inputCount) {
         );
         return vec4<f32>(color, 1.0);`;
       break;
+    case "ibl-brdf":
+      body = `
+        let nDotV = clamp(input.uv.x, 0.0001, 1.0);
+        let roughness = clamp(input.uv.y, 0.045, 1.0);
+        let alpha = roughness * roughness;
+        let viewDirection = vec3<f32>(sqrt(max(1.0 - nDotV * nDotV, 0.0)), 0.0, nDotV);
+        var integratedA = 0.0;
+        var integratedB = 0.0;
+        for (var sampleIndex: u32 = 0u; sampleIndex < 64u; sampleIndex += 1u) {
+          var bits = sampleIndex;
+          bits = (bits << 16u) | (bits >> 16u);
+          bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+          bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+          bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+          bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+          let radicalInverse = f32(bits) * 2.3283064365386963e-10;
+          let xi = vec2<f32>((f32(sampleIndex) + 0.5) / 64.0, radicalInverse);
+          let phi = 6.28318530718 * xi.x;
+          let alphaSquared = alpha * alpha;
+          let cosTheta = sqrt((1.0 - xi.y) / max(1.0 + (alphaSquared - 1.0) * xi.y, 0.000001));
+          let sinTheta = sqrt(max(1.0 - cosTheta * cosTheta, 0.0));
+          let halfVector = vec3<f32>(cos(phi) * sinTheta, sin(phi) * sinTheta, cosTheta);
+          let lightDirection = normalize(2.0 * dot(viewDirection, halfVector) * halfVector - viewDirection);
+          let nDotL = max(lightDirection.z, 0.0);
+          let nDotH = max(halfVector.z, 0.0);
+          let vDotH = max(dot(viewDirection, halfVector), 0.0);
+          if (nDotL > 0.0) {
+            let k = alpha * 0.5;
+            let geometryView = nDotV / max(nDotV * (1.0 - k) + k, 0.000001);
+            let geometryLight = nDotL / max(nDotL * (1.0 - k) + k, 0.000001);
+            let visibility = (geometryView * geometryLight * vDotH) / max(nDotH * nDotV, 0.000001);
+            let fresnel = pow(1.0 - vDotH, 5.0);
+            integratedA += (1.0 - fresnel) * visibility;
+            integratedB += fresnel * visibility;
+          }
+        }
+        return vec4<f32>(integratedA / 64.0, integratedB / 64.0, 0.0, 1.0);`;
+      break;
     case "ibl-prefilter":
       body = `
         let dimensions = vec2<f32>(textureDimensions(input0));
@@ -464,17 +502,20 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     "shadow-map": context => renderDepthScene(context, "shadowDepth", frame.shadowViewProjection, true),
     "sky-atmosphere": executeFullscreen("sky-atmosphere", [], "skyRadiance"),
     "ibl-prefilter": executeFullscreen("ibl-prefilter", ["skyRadiance"], "iblSpecular"),
+    "ibl-brdf": executeFullscreen("ibl-brdf", [], "iblBrdfLut"),
     "depth-prepass": context => renderDepthScene(context, "sceneDepth", frame.view?.viewProjectionMatrix || frame.view?.viewProjection, false),
     "opaque-forward": async context => {
       const ids = resourceIds(context);
       const color = context.resources[ids.opaqueHdr], depth = context.resources[ids.sceneDepth];
       const ibl = context.resources[ids.iblSpecular];
+      const brdfLut = context.resources[ids.iblBrdfLut];
       return renderPStudioGraphicsSceneFrame({
         ...frame, scene,
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
-          iblView: viewOf(ibl), width: color.width, height: color.height,
+          iblView: viewOf(ibl), brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
+          width: color.width, height: color.height,
           loadOp: "clear", depthLoadOp: "load", linearOutput: true
         }
       }, {
@@ -489,13 +530,15 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       const ids = resourceIds(context);
       const color = context.resources[ids.mirrorReflection], depth = context.resources[ids.mirrorDepth];
       const ibl = context.resources[ids.iblSpecular];
+      const brdfLut = context.resources[ids.iblBrdfLut];
       return renderPStudioGraphicsSceneFrame({
         ...frame,
         view: { ...(frame.view || {}), viewProjectionMatrix: frame.reflectionViewProjection, cameraPosition: frame.reflectionCameraPosition || frame.view?.cameraPosition },
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
-          iblView: viewOf(ibl), width: color.width, height: color.height,
+          iblView: viewOf(ibl), brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
+          width: color.width, height: color.height,
           loadOp: "clear", depthLoadOp: "clear", linearOutput: true
         }
       }, {
