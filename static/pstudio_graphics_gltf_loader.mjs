@@ -400,10 +400,16 @@ export async function loadPStudioGLB(input, options = {}) {
       if (dracoExtension && hasDracoDecoder) {
         const compressedView = document.bufferViews?.[dracoExtension.bufferView];
         if (!compressedView || Number(compressedView.buffer || 0) !== 0 || !binaryBytes) throw new RangeError('KHR_draco_mesh_compression references an unavailable GLB bufferView.');
+        const compressedOffset = Number(compressedView.byteOffset || 0);
+        const compressedLength = Number(compressedView.byteLength);
+        if (!Number.isSafeInteger(compressedOffset) || !Number.isSafeInteger(compressedLength) ||
+            compressedOffset < 0 || compressedLength < 1 ||
+            compressedOffset + compressedLength > binaryBytes.byteLength) {
+          throw new RangeError('KHR_draco_mesh_compression source bufferView is outside the GLB BIN buffer.');
+        }
         const decodedCompressedView = decodedBufferViews.get(dracoExtension.bufferView);
         const source = decodedCompressedView?.data || binaryBytes.subarray(
-          Number(compressedView.byteOffset || 0),
-          Number(compressedView.byteOffset || 0) + Number(compressedView.byteLength)
+          compressedOffset, compressedOffset + compressedLength
         );
         dracoDecoded = await codecs.decodeDracoPrimitive({
           bytes: source, attributes: dracoExtension.attributes || {},
