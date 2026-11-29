@@ -1090,10 +1090,8 @@ function ensureSkinPalette(state, device, entity) {
   }
   const values = new Float32Array(matrices.length * 16);
   matrices.forEach((matrix, index) => values.set(matrix4(matrix, 'skin palette matrix ' + index), index * 16));
-  let signature = '';
-  for (let index = 0; index < values.length; index += 1) signature += (index ? ',' : '') + values[index];
   let record = state.skinPalettes.get(entity.id);
-  if (record && record.signature !== signature) {
+  if (record && record.values.length !== values.length) {
     try { record.buffer.destroy(); } catch (_) {}
     state.skinPalettes.delete(entity.id);
     record = null;
@@ -1109,8 +1107,20 @@ function ensureSkinPalette(state, device, entity) {
       layout: state.skinLayout,
       entries: [{ binding: 0, resource: { buffer, offset: 0, size: values.byteLength } }]
     });
-    record = { signature, buffer, bindGroup };
+    record = { values: new Float32Array(values), buffer, bindGroup };
     state.skinPalettes.set(entity.id, record);
+  } else {
+    let changed = false;
+    for (let index = 0; index < values.length; index += 1) {
+      if (record.values[index] !== values[index]) { changed = true; break; }
+    }
+    if (changed) {
+      // Keep the storage allocation and bind group stable across animated frames.
+      // Recreating a GPU buffer for every changed joint palette causes avoidable
+      // driver allocation churn and can stall the render queue.
+      device.queue.writeBuffer(record.buffer, 0, values);
+      record.values.set(values);
+    }
   }
   return record.bindGroup;
 }
