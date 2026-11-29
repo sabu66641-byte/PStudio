@@ -382,7 +382,7 @@ function validateScene(scene, renderTarget = {}) {
       if (!['pbr', 'unlit', 'toon'].includes(material.model) || material.textures?.length) {
         throw new Error('Independent WebGPU renderer requires PStudio PBR or unlit material records without legacy texture feature flags: ' + material.id);
       }
-      const supportedTextureSlots = new Set(['baseColor','normal','metallicRoughness','metalness','roughness','occlusion','emissive','alpha']);
+      const supportedTextureSlots = new Set(['baseColor','normal','metallicRoughness','metalness','roughness','occlusion','emissive','alpha','transmission','thickness','clearcoat','clearcoatRoughness','clearcoatNormal','sheenColor']);
       for (const [slot, textureId] of Object.entries(material.textureIds || { baseColor: material.baseColorTextureId })) {
         if (textureId && !supportedTextureSlots.has(slot)) throw new Error('Independent WebGPU renderer does not yet sample the PBR texture slot ' + slot + ': ' + material.id);
         if (textureId && !textures.has(textureId)) throw new Error('PStudio material references a missing ' + slot + ' texture: ' + textureId);
