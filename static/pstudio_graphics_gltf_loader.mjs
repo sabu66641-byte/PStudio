@@ -198,7 +198,7 @@ export async function loadPStudioGLB(input, options = {}) {
         !(decoded.data instanceof Uint8Array) || decoded.data.length !== decoded.width * decoded.height * 4) {
       throw new TypeError("decodeImage must return width, height and owned RGBA8 Uint8Array pixels.");
     }
-    const srgb = slot === "baseColor" || slot === "emissive";
+    const srgb = ["baseColor", "emissive", "sheenColor", "specularColor"].includes(slot);
     const transformExtension = info.extensions?.KHR_texture_transform || {};
     const transform = {
       offset: transformExtension.offset || [0, 0],
