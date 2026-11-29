@@ -172,7 +172,8 @@ function makePbrTextureGlb(){
    extensions:{
     KHR_materials_ior:{ior:1.7},
     KHR_materials_emissive_strength:{emissiveStrength:2.5},
-    KHR_materials_transmission:{transmissionFactor:.2},
+    KHR_materials_transmission:{transmissionFactor:.2,transmissionTexture:{index:0}},
+    KHR_materials_volume:{thicknessFactor:.65,thicknessTexture:{index:0},attenuationColor:[.8,.9,.7],attenuationDistance:4},
     KHR_materials_clearcoat:{clearcoatFactor:.4,clearcoatRoughnessFactor:.25},
     KHR_materials_sheen:{sheenColorFactor:[.2,.3,.4],sheenRoughnessFactor:.5},
     KHR_materials_specular:{specularFactor:.8,specularColorFactor:[.9,.8,.7]}
@@ -180,7 +181,7 @@ function makePbrTextureGlb(){
   }],
   meshes:[{primitives:[{attributes:{POSITION:0},material:0,mode:4}]}],
   nodes:[{mesh:0}],scenes:[{nodes:[0]}],scene:0,
-  extensionsUsed:['KHR_texture_transform','KHR_materials_ior','KHR_materials_emissive_strength','KHR_materials_transmission','KHR_materials_clearcoat','KHR_materials_sheen','KHR_materials_specular'],
+  extensionsUsed:['KHR_texture_transform','KHR_materials_ior','KHR_materials_emissive_strength','KHR_materials_transmission','KHR_materials_volume','KHR_materials_clearcoat','KHR_materials_sheen','KHR_materials_specular'],
   extensionsRequired:['KHR_texture_transform','KHR_materials_ior']
  };
  const encoded=new TextEncoder().encode(JSON.stringify(json)),jsonLength=(encoded.length+3)&~3,total=12+8+jsonLength+8+bin.byteLength;
@@ -217,6 +218,14 @@ test('GLB loader imports PBR texture slots, UV transforms and common KHR materia
  assert.equal(material.emissiveStrength,2.5);
  assert.equal(material.clearcoat,.4);
  assert.equal(material.transmission,.2);
+ assert.equal(material.thickness,.65);
+ assert.deepEqual(material.attenuationColor,[.8,.9,.7]);
+ assert.equal(material.attenuationDistance,4);
+ assert.ok(material.textureIds.transmission);
+ assert.ok(material.textureIds.thickness);
+ assert.deepEqual(material.textureIds.transmission,material.textureIds.thickness);
+ assert.ok(material.textureTransforms.transmission);
+ assert.ok(material.textureTransforms.thickness);
  assert.deepEqual(material.textureTransforms.baseColor.offset,[.25,.5]);
  assert.deepEqual(material.textureTransforms.baseColor.scale,[2,3]);
  assert.ok(Math.abs(material.textureTransforms.baseColor.rotation-.2)<1e-9);
