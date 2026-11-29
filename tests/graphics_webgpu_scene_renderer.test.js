@@ -180,12 +180,22 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
     }],
     textures: [
       { id: 'glass.transmission', width: 1, height: 1, data: new Uint8Array([192,0,0,255]), format: 'rgba8unorm' },
-      { id: 'glass.thickness', width: 1, height: 1, data: new Uint8Array([0,160,0,255]), format: 'rgba8unorm' }
+      { id: 'glass.thickness', width: 1, height: 1, data: new Uint8Array([0,160,0,255]), format: 'rgba8unorm' },
+      { id: 'glass.clearcoat', width: 1, height: 1, data: new Uint8Array([180,0,0,255]), format: 'rgba8unorm' },
+      { id: 'glass.clearcoat-roughness', width: 1, height: 1, data: new Uint8Array([0,96,0,255]), format: 'rgba8unorm' },
+      { id: 'glass.clearcoat-normal', width: 1, height: 1, data: new Uint8Array([128,128,255,255]), format: 'rgba8unorm' },
+      { id: 'glass.sheen-color', width: 1, height: 1, data: new Uint8Array([200,120,180,255]), format: 'rgba8unorm-srgb' }
     ],
     materials: [{
       id: 'mat.glass', model: 'pbr', transmission: 0.8, thickness: 0.6, ior: 1.45,
       attenuationDistance: 3, attenuationColor: [0.8,0.9,0.7],
-      textureIds: { transmission: 'glass.transmission', thickness: 'glass.thickness' },
+      clearcoat: 0.7, clearcoatRoughness: 0.25, clearcoatNormalScale: 0.6,
+      sheen: 0.5, sheenColor: [0.5,0.4,0.6],
+      textureIds: {
+        transmission: 'glass.transmission', thickness: 'glass.thickness',
+        clearcoat: 'glass.clearcoat', clearcoatRoughness: 'glass.clearcoat-roughness',
+        clearcoatNormal: 'glass.clearcoat-normal', sheenColor: 'glass.sheen-color'
+      },
       textureTransforms: {
         transmission: { offset: [0,0], scale: [1,1], rotation: 0, texCoord: 0 },
         thickness: { offset: [0,0], scale: [1,1], rotation: 0, texCoord: 0 }
@@ -201,14 +211,20 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
     view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
   };
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
-  assert.equal(state.textures.has('glass.transmission'), true);
-  assert.equal(state.textures.has('glass.thickness'), true);
+  for (const id of ['glass.transmission','glass.thickness','glass.clearcoat','glass.clearcoat-roughness','glass.clearcoat-normal','glass.sheen-color']) {
+    assert.equal(state.textures.has(id), true, 'GPU extension texture must be retained: ' + id);
+  }
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
-  assert.equal(state.textures.has('glass.transmission'), true, 'Transmission GPU texture must survive consecutive frames');
-  assert.equal(state.textures.has('glass.thickness'), true, 'Volume GPU texture must survive consecutive frames');
-  assert.equal(stats.textureWrites, 15, 'two extension textures, twelve typed material fallbacks and neutral IBL upload once');
+  for (const id of ['glass.transmission','glass.thickness','glass.clearcoat','glass.clearcoat-roughness','glass.clearcoat-normal','glass.sheen-color']) {
+    assert.equal(state.textures.has(id), true, 'GPU extension texture must survive consecutive frames: ' + id);
+  }
+  assert.equal(stats.textureWrites, 15, 'six extension maps, eight typed material fallbacks and neutral IBL upload once');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(transmissionTexture, transmissionSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(thicknessTexture, thicknessSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatTexture, clearcoatSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatRoughnessTexture, clearcoatRoughnessSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatNormalTexture, clearcoatNormalSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(sheenColorTexture, sheenColorSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\(-v, n/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /volumeAttenuation/);
 });
