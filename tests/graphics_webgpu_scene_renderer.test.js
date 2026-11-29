@@ -607,6 +607,7 @@ test('independent WebGPU renderer validates and uploads GPU joint palettes for s
   assert.equal(state.skinPalettes.get('skinned').buffer.size, 64);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /@group\(2\) @binding\(0\) var<storage, read> skin/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /input\.skinEnabled > 0\.5/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /inverseTranspose3x3\(mat3x3<f32>\(skinMatrix/);
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
   assert.equal(state.skinPalettes.size, 1, 'the unchanged joint palette reuses its GPU storage buffer');
   const paletteBuffer = state.skinPalettes.get('skinned').buffer;
