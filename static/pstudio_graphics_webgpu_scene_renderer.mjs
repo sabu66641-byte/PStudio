@@ -3,6 +3,8 @@ import { evaluatePStudioSceneAnimation, evaluatePStudioSceneBindPose } from './p
 
 const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128 });
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
+const SH_PROBE_COUNT = 32;
+const SH_PROBE_BYTES = 64 + SH_PROBE_COUNT * 160;
 const WGSL = [
 'struct LightData {',
 '  positionType: vec4<f32>,',
@@ -20,6 +22,8 @@ const WGSL = [
 '  lights: array<LightData, 8>,',
 '  shadowViewProjection: mat4x4<f32>,',
 '};',
+'struct SHProbe { position: vec4<f32>, coefficients: array<vec4<f32>, 9> };',
+'struct SHProbeField { gridMin: vec4<f32>, gridMax: vec4<f32>, gridDims: vec4<u32>, probeCount: vec4<u32>, probes: array<SHProbe, 32> };',
 'struct SkinData {',
 '  matrices: array<mat4x4<f32>>,',
 '};',
@@ -45,6 +49,7 @@ const WGSL = [
 '@group(0) @binding(2) var iblSampler: sampler;',
 '@group(0) @binding(3) var shadowTexture: texture_depth_2d;',
 '@group(0) @binding(4) var shadowSampler: sampler_comparison;',
+'@group(0) @binding(5) var<storage, read> shField: SHProbeField;',
 '@group(1) @binding(0) var<uniform> material: MaterialData;',
 '@group(1) @binding(1) var baseColorTexture: texture_2d<f32>;',
 '@group(1) @binding(2) var baseColorSampler: sampler;',
@@ -82,6 +87,52 @@ const WGSL = [
 '  let uv = vec2<f32>(projected.x * 0.5 + 0.5, 0.5 - projected.y * 0.5);',
 '  if (any(uv < vec2<f32>(0.0)) || any(uv > vec2<f32>(1.0)) || projected.z < 0.0 || projected.z > 1.0) { return 1.0; }',
 '  return textureSampleCompare(shadowTexture, shadowSampler, uv, projected.z - 0.0015);',
+'}',
+'fn evaluateSHProbeIrradiance(worldPosition: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {',
+'  var coefficients: array<vec3<f32>, 9>;',
+'  for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) { coefficients[coefficient] = vec3<f32>(0.0); }',
+'  let probeCount = min(shField.probeCount.x, 32u);',
+'  if (probeCount == 0u) { return vec3<f32>(0.0); }',
+'  var weightSum = 0.0;',
+'  if (shField.gridDims.w > 0u && all(shField.gridDims.xyz > vec3<u32>(0u))) {',
+'    let dims = vec3<i32>(shField.gridDims.xyz);',
+'    let extent = max(shField.gridMax.xyz - shField.gridMin.xyz, vec3<f32>(0.0001));',
+'    let coordinate = clamp((worldPosition - shField.gridMin.xyz) / extent * vec3<f32>(dims - vec3<i32>(1)), vec3<f32>(0.0), vec3<f32>(dims - vec3<i32>(1)));',
+'    let base = vec3<i32>(floor(coordinate));',
+'    let fraction = fract(coordinate);',
+'    for (var z = 0; z < 2; z += 1) {',
+'      for (var y = 0; y < 2; y += 1) {',
+'        for (var x = 0; x < 2; x += 1) {',
+'          let ix = min(base.x + x, dims.x - 1);',
+'          let iy = min(base.y + y, dims.y - 1);',
+'          let iz = min(base.z + z, dims.z - 1);',
+'          let weightX = select(1.0 - fraction.x, fraction.x, x == 1);',
+'          let weightY = select(1.0 - fraction.y, fraction.y, y == 1);',
+'          let weightZ = select(1.0 - fraction.z, fraction.z, z == 1);',
+'          let weight = weightX * weightY * weightZ;',
+'          let index = u32(ix + dims.x * (iy + dims.y * iz));',
+'          if (weight > 0.0 && index < probeCount) {',
+'            for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) { coefficients[coefficient] += shField.probes[index].coefficients[coefficient].rgb * weight; }',
+'            weightSum += weight;',
+'          }',
+'        }',
+'      }',
+'    }',
+'  } else {',
+'    for (var index = 0u; index < probeCount; index += 1u) {',
+'      let delta = worldPosition - shField.probes[index].position.xyz;',
+'      let weight = 1.0 / max(dot(delta, delta), 0.04);',
+'      for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) { coefficients[coefficient] += shField.probes[index].coefficients[coefficient].rgb * weight; }',
+'      weightSum += weight;',
+'    }',
+'  }',
+'  if (weightSum <= 0.000001) { return vec3<f32>(0.0); }',
+'  for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) { coefficients[coefficient] /= weightSum; }',
+'  let n = normalize(normal);',
+'  let basis = array<f32, 9>(0.886227, n.y * 1.023327, n.z * 1.023327, n.x * 1.023327, n.x * n.y * 0.858086, n.y * n.z * 0.858086, (3.0 * n.z * n.z - 1.0) * 0.247708, n.x * n.z * 0.858086, (n.x * n.x - n.y * n.y) * 0.429043);',
+'  var irradiance = vec3<f32>(0.0);',
+'  for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) { irradiance += coefficients[coefficient] * basis[coefficient]; }',
+'  return max(irradiance, vec3<f32>(0.0));',
 '}',
 'fn materialUv(uv: vec2<f32>, transformIndex: u32) -> vec2<f32> {',
 '  let transform = material.textureTransforms[transformIndex];',
@@ -230,8 +281,10 @@ const WGSL = [
 '  let reflectionDirection = reflect(-v, n);',
 '  let specularIbl = textureSample(iblTexture, iblSampler, directionToLatLong(reflectionDirection)).rgb;',
 '  let iblFresnel = fresnelSchlick(max(dot(n, v), 0.0), mix(vec3<f32>(0.04), albedo, metallic));',
+'  let spatialIrradiance = evaluateSHProbeIrradiance(input.worldPosition, n);',
 '  var ambient = (albedo * frame.ambientColor.rgb * frame.ambientColor.w * (1.0 - metallic) +',
-'    albedo * diffuseIbl * (1.0 - metallic) / 3.14159265 + specularIbl * iblFresnel) * ambientOcclusion;',
+'    albedo * diffuseIbl * (1.0 - metallic) / 3.14159265 +',
+'    albedo * spatialIrradiance * (1.0 - metallic) / 3.14159265 + specularIbl * iblFresnel) * ambientOcclusion;',
 '  var emissive = material.emissiveColor.rgb;',
 '  if (material.textureFlags2.x > 0.5) { emissive *= textureSample(emissiveTexture, emissiveSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[13].z > 0.5), 12u)).rgb; }',
 '  var clearcoat = clamp(material.physical.x, 0.0, 1.0);',
@@ -482,7 +535,8 @@ function ensurePipeline(state, api, target = {}) {
       { binding: 1, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } },
       { binding: 2, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       { binding: 3, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d', multisampled: false } },
-      { binding: 4, visibility: shaderStage.FRAGMENT, sampler: { type: 'comparison' } }
+      { binding: 4, visibility: shaderStage.FRAGMENT, sampler: { type: 'comparison' } },
+      { binding: 5, visibility: shaderStage.FRAGMENT, buffer: { type: 'read-only-storage', minBindingSize: SH_PROBE_BYTES } }
     ]
   });
   const materialEntries = [
@@ -979,8 +1033,39 @@ function updateFrameUniforms(state, device, frame, scene) {
     data.set([Number(light.innerConeCos ?? 0.9), Number(light.outerConeCos ?? 0.8), 0, 0], offset + 12);
   });
   device.queue.writeBuffer(state.frameBuffer, 0, data);
+  updateSHProbeBuffer(state, device, lighting);
+}
+function updateSHProbeBuffer(state, device, lighting = {}) {
+  const probes = lighting.shProbes || [];
+  const data = new ArrayBuffer(SH_PROBE_BYTES);
+  const floats = new Float32Array(data);
+  const uints = new Uint32Array(data);
+  const grid = lighting.shGrid;
+  if (grid) {
+    floats.set([...grid.min, 1], 0);
+    floats.set([...grid.max, 0], 4);
+    uints.set([...grid.dimensions, 1], 8);
+  } else {
+    uints.set([0, 0, 0, 0], 8);
+  }
+  uints[12] = Math.min(probes.length, SH_PROBE_COUNT);
+  const base = 16;
+  for (let index = 0; index < Math.min(probes.length, SH_PROBE_COUNT); index += 1) {
+    const probe = probes[index];
+    const offset = base + index * 40;
+    floats.set([...probe.position, 1], offset);
+    for (let coefficient = 0; coefficient < 9; coefficient += 1) {
+      const source = coefficient * 3;
+      floats.set([probe.coefficients[source], probe.coefficients[source + 1], probe.coefficients[source + 2], 0], offset + 4 + coefficient * 4);
+    }
+  }
+  device.queue.writeBuffer(state.shProbeBuffer, 0, data);
 }
 function ensureFrameBindGroup(state, device, target = {}) {
+  if (!state.shProbeBuffer) {
+    state.shProbeBuffer = device.createBuffer({ label: 'PStudio Spatial SH Probe Field', size: SH_PROBE_BYTES, usage: bufferUsage('STORAGE') | bufferUsage('COPY_DST') });
+    device.queue.writeBuffer(state.shProbeBuffer, 0, new ArrayBuffer(SH_PROBE_BYTES));
+  }
   if (!state.defaultIblTexture) {
     state.defaultIblTexture = device.createTexture({
       label: 'PStudio Neutral IBL Fallback',
@@ -1011,7 +1096,8 @@ function ensureFrameBindGroup(state, device, target = {}) {
       { binding: 1, resource: iblView },
       { binding: 2, resource: state.iblSampler },
       { binding: 3, resource: shadowView },
-      { binding: 4, resource: state.shadowSampler }
+      { binding: 4, resource: state.shadowSampler },
+      { binding: 5, resource: { buffer: state.shProbeBuffer, offset: 0, size: SH_PROBE_BYTES } }
     ]
   });
   state.frameIblView = iblView;
@@ -1041,7 +1127,7 @@ function disposeSceneRuntime(state) {
   for (const record of state.skinPalettes?.values?.() || []) try { record.buffer.destroy(); } catch (_) {}
   try { state.defaultSkinBuffer?.destroy?.(); } catch (_) {}
   try {
-    state.frameBuffer?.destroy?.(); state.depthTexture?.destroy?.();
+    state.frameBuffer?.destroy?.(); state.depthTexture?.destroy?.(); state.shProbeBuffer?.destroy?.();
     state.defaultIblTexture?.destroy?.(); state.defaultShadowTexture?.destroy?.();
   } catch (_) {}
   state.geometries.clear();
@@ -1059,6 +1145,7 @@ function disposeSceneRuntime(state) {
   state.materialLayout = null;
   state.pipelineLayout = null;
   state.frameBuffer = null;
+  state.shProbeBuffer = null;
   state.frameBindGroup = null;
   state.frameIblView = null;
   state.frameShadowView = null;
