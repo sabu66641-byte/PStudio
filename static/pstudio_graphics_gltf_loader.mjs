@@ -191,7 +191,9 @@ export async function loadPStudioGLB(input, options = {}) {
   const { document, binary, byteLength } = parseGlb(input);
   if (String(document.asset?.version || "") !== "2.0") throw new TypeError("glTF asset version 2.0 is required.");
   const unsupported = [];
+  const ownsCodecs = options.codecs == null;
   const codecs = options.codecs || createPStudioGLTFCodecAdapter(options);
+  try {
   const hasMeshoptDecoder = typeof codecs.decodeMeshoptBufferView === 'function';
   const hasDracoDecoder = typeof codecs.decodeDracoPrimitive === 'function' && codecs.dracoAvailable !== false;
   const hasBasisDecoder = typeof codecs.decodeBasisTexture === 'function' && codecs.basisAvailable !== false;
@@ -572,6 +574,11 @@ export async function loadPStudioGLB(input, options = {}) {
   const report=Object.freeze({supported:unsupported.length===0,geometryCount:asset.geometries.length,materialCount:asset.materials.length,textureCount:asset.textures.length,entityCount:asset.entities.length,unsupported:Object.freeze(unsupported.map(item=>Object.freeze({...item})))});
   if(options.strict!==false&&!report.supported){const error=new Error("GLB contains features not yet supported by the PStudio-native loader.");error.code="PSTUDIO_GLB_UNSUPPORTED_FEATURES";error.report=report;throw error;}
   return Object.freeze({asset,report,document});
+  } finally {
+    if (ownsCodecs) {
+      try { codecs.dispose?.(); } catch (_) {}
+    }
+  }
 }
 
 /** Registers the native GLB loader through the PStudio-owned Asset Core injection boundary. */
