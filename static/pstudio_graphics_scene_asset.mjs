@@ -1,4 +1,5 @@
 import { createPStudioGraphicsMaterial } from './pstudio_graphics_contract.mjs';
+import { buildPStudioRgba8MipChain } from './pstudio_graphics_texture_mips.mjs';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const ATTRIBUTE_COMPONENTS = Object.freeze({ positions: 3, normals: 3, uvs: 2 });
@@ -204,11 +205,18 @@ function textureDescriptor(input) {
   if (!filters.has(magFilter) || !filters.has(minFilter)) throw new TypeError('Unsupported PStudio texture filter.');
   const format = String(input.format || 'rgba8unorm-srgb');
   if (format !== 'rgba8unorm-srgb' && format !== 'rgba8unorm') throw new TypeError('PStudio RGBA8 textures support rgba8unorm-srgb or rgba8unorm.');
+  const mipSemantic = String(input.mipSemantic || (format === 'rgba8unorm-srgb' ? 'color-srgb' : 'data'));
+  if (!['color-srgb', 'normal', 'data'].includes(mipSemantic)) throw new TypeError('PStudio texture mipSemantic must be color-srgb, normal or data.');
+  const useMipmaps = input.useMipmaps == null ? input.generateMipmaps !== false : input.useMipmaps === true;
+  const mipmapFilter = String(input.mipmapFilter || 'linear');
+  if (!filters.has(mipmapFilter)) throw new TypeError('Unsupported PStudio texture mipmap filter.');
+  const mipLevels = buildPStudioRgba8MipChain({ width, height, data, semantic: mipSemantic, generateMipmaps: useMipmaps });
   let fingerprint = 2166136261;
   for (const value of data) fingerprint = Math.imul(fingerprint ^ value, 16777619) >>> 0;
   return Object.freeze({
     id, revision: Math.max(1, Math.floor(Number(input.revision) || 1)),
-    fingerprint, width, height, data, format, addressModeU, addressModeV, magFilter, minFilter
+    fingerprint, width, height, data, format, mipSemantic, useMipmaps, mipmapFilter, mipLevels,
+    addressModeU, addressModeV, magFilter, minFilter
   });
 }
 function entityDescriptor(input) {

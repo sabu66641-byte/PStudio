@@ -192,10 +192,12 @@ function samplerOptions(document, texture) {
   const sampler = document.samplers?.[texture.sampler] || {};
   const wrap = value => value === 33071 ? "clamp-to-edge" : value === 33648 ? "mirror-repeat" : "repeat";
   const filter = value => value === 9728 || value === 9984 || value === 9986 ? "nearest" : "linear";
+  const mipmapped = [9984, 9985, 9986, 9987].includes(sampler.minFilter);
+  const mipmapFilter = [9984, 9985].includes(sampler.minFilter) ? "nearest" : "linear";
   return {
     addressModeU: wrap(sampler.wrapS), addressModeV: wrap(sampler.wrapT),
     magFilter: filter(sampler.magFilter), minFilter: filter(sampler.minFilter),
-    generateMipmaps: sampler.minFilter == null || sampler.minFilter >= 9984
+    useMipmaps: mipmapped, generateMipmaps: mipmapped, mipmapFilter
   };
 }
 
@@ -275,6 +277,7 @@ export async function loadPStudioGLB(input, options = {}) {
       throw new TypeError("decodeImage must return width, height and owned RGBA8 Uint8Array pixels.");
     }
     const srgb = ["baseColor", "emissive", "sheenColor", "specularColor"].includes(slot);
+    const mipSemantic = slot === "normal" || slot === "clearcoatNormal" ? "normal" : srgb ? "color-srgb" : "data";
     const transformExtension = info.extensions?.KHR_texture_transform || {};
     const transform = {
       offset: transformExtension.offset || [0, 0],
@@ -289,11 +292,11 @@ export async function loadPStudioGLB(input, options = {}) {
       unsupported.push({ feature: "texture-transform-" + slot, textureIndex: index });
       return null;
     }
-    const id = "glb.texture." + index + "." + (srgb ? "srgb" : "linear");
+    const id = "glb.texture." + index + "." + (srgb ? "srgb" : "linear") + "." + mipSemantic;
     if (!textures.some(item => item.id === id)) {
       textures.push({
         id, width: decoded.width, height: decoded.height, data: new Uint8Array(decoded.data),
-        format: srgb ? "rgba8unorm-srgb" : "rgba8unorm",
+        format: srgb ? "rgba8unorm-srgb" : "rgba8unorm", mipSemantic,
         ...samplerOptions(document, sourceTexture)
       });
     }

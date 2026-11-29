@@ -1,6 +1,7 @@
 import { createPStudioWebGPUCoreAdapter } from './pstudio_graphics_webgpu_backend.mjs';
 import { evaluatePStudioSceneAnimation, evaluatePStudioSceneBindPose } from './pstudio_graphics_animation_core.mjs';
 import { solvePStudioSHMultiBounce } from './pstudio_graphics_gi.mjs';
+import { buildPStudioRgba8MipChain } from './pstudio_graphics_texture_mips.mjs';
 
 const BUFFER_USAGE = Object.freeze({ MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 });
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
@@ -654,8 +655,18 @@ function ensureGeometry(state, device, geometry) {
   return record;
 }
 function ensureTexture(state, device, texture) {
+  const mipSemantic = texture.mipSemantic || (texture.format === 'rgba8unorm-srgb' ? 'color-srgb' : 'data');
+  const useMipmaps = texture.useMipmaps !== false;
+  const mipLevels = Array.isArray(texture.mipLevels) && texture.mipLevels.length
+    ? texture.mipLevels
+    : buildPStudioRgba8MipChain({
+      width: texture.width, height: texture.height, data: texture.data,
+      semantic: mipSemantic, generateMipmaps: useMipmaps
+    });
   const cached = state.textures.get(texture.id);
-  if (cached && cached.revision === texture.revision && cached.fingerprint === texture.fingerprint) return cached;
+  if (cached && cached.revision === texture.revision && cached.fingerprint === texture.fingerprint &&
+      cached.mipSemantic === mipSemantic && cached.useMipmaps === useMipmaps &&
+      cached.mipLevelCount === mipLevels.length) return cached;
   if (cached) {
     try { cached.texture.destroy(); } catch (_) {}
     state.textures.delete(texture.id);
@@ -663,16 +674,24 @@ function ensureTexture(state, device, texture) {
   const gpuTexture = device.createTexture({
     label: 'PStudio Texture ' + texture.id,
     size: [texture.width, texture.height, 1],
+    mipLevelCount: mipLevels.length,
     format: texture.format || 'rgba8unorm-srgb',
     usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
   });
-  device.queue.writeTexture(
-    { texture: gpuTexture },
-    texture.data,
-    { bytesPerRow: texture.width * 4, rowsPerImage: texture.height },
-    { width: texture.width, height: texture.height, depthOrArrayLayers: 1 }
-  );
-  const record = Object.freeze({ revision: texture.revision, fingerprint: texture.fingerprint, texture: gpuTexture, view: gpuTexture.createView() });
+  for (let mipLevel = 0; mipLevel < mipLevels.length; mipLevel += 1) {
+    const level = mipLevels[mipLevel];
+    device.queue.writeTexture(
+      { texture: gpuTexture, mipLevel },
+      level.data,
+      { bytesPerRow: level.width * 4, rowsPerImage: level.height },
+      { width: level.width, height: level.height, depthOrArrayLayers: 1 }
+    );
+  }
+  const record = Object.freeze({
+    revision: texture.revision, fingerprint: texture.fingerprint,
+    mipSemantic, useMipmaps, mipLevelCount: mipLevels.length,
+    texture: gpuTexture, view: gpuTexture.createView()
+  });
   state.textures.set(texture.id, record);
   return record;
 }
@@ -709,16 +728,22 @@ const EXTENSION_TEXTURE_SLOTS = Object.freeze([
   'sheenRoughness', 'specular', 'specularColor'
 ]);
 const ALL_MATERIAL_TEXTURE_SLOTS = Object.freeze([...MATERIAL_TEXTURE_SLOTS, ...EXTENSION_TEXTURE_SLOTS]);
-function samplerForTexture(device, textureAsset) {
+function samplerForTexture(device, textureAsset, mipLevelCountOverride = null) {
+  const magFilter = textureAsset?.magFilter || 'linear';
+  const minFilter = textureAsset?.minFilter || 'linear';
+  const mipLevelCount = Number.isSafeInteger(mipLevelCountOverride) && mipLevelCountOverride > 0
+    ? mipLevelCountOverride
+    : Math.max(1, Number(textureAsset?.mipLevels?.length) || 1);
+  const useMipmaps = textureAsset?.useMipmaps !== false && mipLevelCount > 1;
+  const mipmapFilter = useMipmaps ? (textureAsset?.mipmapFilter || 'linear') : 'nearest';
+  const useAnisotropy = useMipmaps && magFilter === 'linear' && minFilter === 'linear' && mipmapFilter === 'linear';
   return device.createSampler({
     addressModeU: textureAsset?.addressModeU || 'repeat',
     addressModeV: textureAsset?.addressModeV || 'repeat',
-    magFilter: textureAsset?.magFilter || 'linear',
-    minFilter: textureAsset?.minFilter || 'linear',
-    mipmapFilter: 'nearest',
+    magFilter, minFilter, mipmapFilter,
     lodMinClamp: 0,
-    lodMaxClamp: 0,
-    maxAnisotropy: 1
+    lodMaxClamp: useMipmaps ? mipLevelCount - 1 : 0,
+    maxAnisotropy: useAnisotropy ? 8 : 1
   });
 }
 
@@ -780,7 +805,7 @@ function ensureExtensionTextureArray(device, textureAssets) {
   return Object.freeze({
     texture,
     view: texture.createView({ dimension: '2d-array', baseArrayLayer: 0, arrayLayerCount: EXTENSION_TEXTURE_SLOTS.length }),
-    sampler: samplerForTexture(device, samplerSource),
+    sampler: samplerForTexture(device, samplerSource, 1),
     ratios: Object.freeze(ratios)
   });
 }

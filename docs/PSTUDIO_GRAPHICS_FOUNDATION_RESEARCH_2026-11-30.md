@@ -1,0 +1,76 @@
+# PStudio Independent Graphics Engine — Research & Foundation Decisions
+**Date:** 2026-11-30 · **Reference:** PR #138 / \`b0ef806d29fd0bf850c53b13685def6ae758ae1f\`  
+**Visual identity:** Reality 55 : Anime 45 · **Protected:** 2026-11-24 sky and current GENESIS/water behavior
+
+This is an engineering translation of high-end real-time rendering research, not a claim that the current PStudio renderer already matches those systems.
+
+## Research conclusions applied to PStudio
+
+**Virtualized geometry (Nanite).** Treat detail as a hierarchy of screen-space-visible clusters, not a raw polygon count. Build PStudio mesh clusters with geometric error, bounds, material section and compressed data; select by projected error, then frustum/occlusion, then stream only needed clusters. Existing world LOD/chunk APIs are a foundation, not a complete GPU-driven meshlet renderer. Streaming pools need budgets and thrash/overflow telemetry.
+
+**Hybrid GI and reflections (Lumen).** Screen traces give inexpensive local detail but need a more reliable fallback. PStudio should combine SH probes with visibility/relocation/confidence, a world-space radiance/surface cache and screen-space high-frequency detail. Optional hardware ray tracing may improve supported platforms, but browser WebGPU cannot be assumed to expose a portable RT path; SDF/voxel/probe fallback is required.
+
+**Temporal reconstruction (TSR).** Reduced internal resolution only works when history is reconstructed correctly. PStudio needs motion vectors, jittered/unjittered matrices, depth/normals, reactive masks, disocclusion rejection, neighborhood clipping, exposure/history confidence and temporal stability tests before temporal upscale or dynamic resolution is promoted.
+
+**Many-light sampling (clustered shading/ReSTIR).** Cluster assignment is the first stage, not the final solution. Stable light overflow accounting and material/visibility integration come before temporal/spatial reservoir reuse. ReSTIR-like sampling must not be represented as a simple light-count optimization.
+
+**Asset and GPU-format capability.** glTF supports external buffers and extension-defined geometry/material/texture features. WebGPU's BC, ETC2, ASTC and timestamp-query capabilities are optional and must be queried. PStudio needs separate parse/decode/semantic/upload stages, offline/versioned codecs and format fallbacks.
+
+## PR #138 current-state audit
+
+| Area | Existing base | Remaining production gap |
+|---|---|---|
+| Renderer ownership | PStudio contracts, Asset/Scene, Render Graph, direct WebGPU scene renderer | Production bridge still requires Three.js Scene/Camera; website and package still import Three.js/GLTFLoader |
+| Geometry | BVH, instancing, world LOD and streaming APIs | No complete PStudio meshlet/cluster visibility pipeline with GPU culling/occlusion and production executor |
+| Assets | GLB loader, sparse accessors, codec adapter seams | Single-file GLB/embedded BIN constraints; external glTF buffers and fully vendored offline Draco/Basis/Meshopt remain |
+| Materials | PBR, toon/unlit, clearcoat, sheen, specular, transmission/volume slots | Anisotropy, iridescence, dispersion, diffuse transmission; extension texture-array mip/format validation |
+| Animation | Animation sampling and GPU vertex skinning | GPU morph-target path and full GPU-resident palette pipeline need completion/validation |
+| GI | SH-probe diffusion and depth-aware screen-space approximation | Not visibility-complete multi-bounce GI; add visibility, relocation, cache invalidation and temporal confidence |
+| Water | Fresnel/Beer–Lambert helpers, planar reflection and water graph | Refraction remains screen-space UV displacement/absorption, not validated physical scene refraction |
+| Temporal | Render Graph/history helpers | No demonstrated motion-vector-driven TAA/temporal upscale in independent production path |
+| PVCS | Separated metrics, reversible frame-budget override and A/B runners | Production candidate calibration/registry and evidence-backed actuation remain |
+| Native | C++17 runtime contracts and platform compile jobs | Compile is not proof of actual rendering, compute, RT, image parity or device performance |
+
+## Ordered implementation path
+
+1. Asset residency: glTF JSON/GLB, URI resolver, Worker decoding, offline codecs, content hashes, semantic mip chains, bounded CPU/GPU cache and async uploads.
+2. Visibility: cluster hierarchy, projected-error LOD, frustum culling, hierarchical Z/occlusion, visible cluster buffers and indirect draw, with overflow safeguards.
+3. Shading: energy-consistent GGX/Smith/Schlick PBR, correct tangent frames, complete material extensions and authored material scenes.
+4. Lighting: clustered light lists, stable cascaded shadows, HDR IBL, diffuse convolution, roughness-indexed GGX prefilter mips and BRDF integration.
+5. GI: visible/relocated SH probes, radiance cache, screen-space detail supplement, temporal reuse/rejection, optional software RT.
+6. Water/reflection: planar + screen-space + environment fallback; depth-aware refraction and absorption; preserve the shrine river identity.
+7. Environment: keep GENESIS and Nov-24 sky snapshot; connect atmosphere, clouds, sky IBL and fog through one normalized environment state.
+8. Temporal: motion vectors, jitter, TAA, disocclusion, reactive masks, history confidence and only then temporal upscale/dynamic resolution.
+9. PVCS: separately measure CPU execution/submission, GPU execution, async and estimated memory; only reversible cadence/precision/cache/streaming/render-scale controls.
+10. Cutover: migrate editor/gameplay/scene/assets in vertical slices; same-scene captures; one-step rollback; remove Three.js only after every production entry and asset path is PStudio-owned.
+
+## Patch in this foundation slice
+
+Regular WebGPU material textures now have asset-time mip chains:
+- sRGB colors are filtered in linear light with alpha-aware weighting.
+- Tangent-space normal mips are averaged as vectors and renormalized.
+- Odd dimensions use area weighting so edge texels are retained.
+- Mips are computed at asset construction, not per render frame, then all levels are uploaded to WebGPU.
+- Samplers use the actual mip range and preserve glTF mip filter choices. Anisotropy 8 is requested only when mag/min/mip filters are all linear; the implementation clamps to hardware support.
+- Default mip-chain memory budget is 512 MiB and can be explicitly overridden; glTF textures whose sampler does not request mip filtering remain non-mipmapped.
+
+The packed extension texture array still has a single mip level. This patch does not claim full mip coverage for all extension maps.
+
+## Non-negotiable preservation and promotion gates
+
+- Do not change, replace or regenerate the 2026-11-24 sky, GENESIS transitions, water reflection composition, shrine layout, lighting defaults or quality presets as a side effect.
+- Keep Reality 55 : Anime 45 as whole-image art direction, not a numeric shader blend.
+- Never promote by disabling effects to make a benchmark look faster.
+- Keep the legacy renderer until the independent renderer passes same-scene image, temporal, resource, compatibility and rollback gates.
+- Fake-device tests, static checks and native compile jobs do not prove browser/GPU image quality or hardware performance.
+
+Promotion evidence must include: exact matching scene/camera/time/environment/exposure/output size; linear-light image comparison and perceptual review; motion/disocclusion/flicker sequences; fresh GPU timestamps separated from CPU submission; p50/p95/p99 timing; resource estimates separated from hardware VRAM; capability matrix; and verified rollback.
+
+## Primary references
+
+- Epic: [Nanite Virtualized Geometry](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-virtualized-geometry-in-unreal-engine), [Nanite Technical Details](https://dev.epicgames.com/documentation/en-us/unreal-engine/nanite-technical-details)
+- Epic: [Lumen GI and Reflections](https://dev.epicgames.com/documentation/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine), [Lumen Technical Details](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-technical-details)
+- Epic: [Temporal Super Resolution](https://dev.epicgames.com/documentation/unreal-engine/temporal-super-resolution-in-unreal-engine)
+- NVIDIA: [RTXDI / ReSTIR SDK](https://github.com/NVIDIA-RTX/RTXDI)
+- W3C: [WebGPU Candidate Recommendation Draft, 2026-05-12](https://www.w3.org/TR/2026/CRD-webgpu-20260512/)
+- Khronos: [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), [extension registry](https://github.com/KhronosGroup/glTF/blob/main/extensions/README.md), [Meshopt compression](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_meshopt_compression/README.md)

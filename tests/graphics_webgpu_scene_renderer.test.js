@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], bufferWrites: 0, textureWrites: 0, writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
+  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
   const device = {
     queue: {
       writeBuffer(buffer, offset, data, dataOffset, size) {
@@ -17,7 +17,14 @@ function fakeDevice() {
           stats.shProbeField = new Float32Array(bytes.slice().buffer);
         }
       },
-      writeTexture(destination, data, layout, size) { stats.textureWrites++; },
+      writeTexture(destination, data, layout, size) {
+        stats.textureWrites++;
+        stats.textureUploadLevels.push({
+          label: destination?.texture?.descriptor?.label || '',
+          mipLevel: Number(destination?.mipLevel || 0),
+          width: Number(size?.width || 0), height: Number(size?.height || 0)
+        });
+      },
       submit() { stats.submits++; }
     },
     createShaderModule() { return {}; },
@@ -38,9 +45,13 @@ function fakeDevice() {
     createBindGroup(descriptor) { return descriptor; },
     createTexture(descriptor) {
       stats.textures++;
+      stats.textureDescriptors.push(descriptor);
       return { descriptor, createView() { return {}; }, destroy() {} };
     },
-    createSampler(descriptor) { return { descriptor }; },
+    createSampler(descriptor) {
+      stats.samplerDescriptors.push(descriptor);
+      return { descriptor };
+    },
     createCommandEncoder() {
       return {
         beginRenderPass() {
@@ -653,4 +664,36 @@ test('independent WebGPU renderer supports authored toon materials for the anime
  assert.equal(renderPStudioGraphicsSceneFrame({scene,view:{viewProjectionMatrix:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]),cameraPosition:[0,0,3]}},api,{}),true);
  assert.equal(stats.drawCalls,1);
  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/toonLuminance/);
+});
+
+
+test('independent WebGPU uploads sRGB and renormalized normal mip chains with anisotropic sampling', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { createPStudioWebGPUSceneAdapter }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.texture-mips',
+    geometries: [{ id: 'geo.texture-mips', positions: new Float32Array([0,0,0, 1,0,0, 0,1,0]), indices: new Uint16Array([0,1,2]) }],
+    textures: [
+      { id: 'tex.color-mips', width: 4, height: 4, data: new Uint8Array(64).fill(192), format: 'rgba8unorm-srgb', mipSemantic: 'color-srgb' },
+      { id: 'tex.normal-mips', width: 4, height: 4, data: Uint8Array.from({ length: 16 }, () => [128,128,255,255]).flat(), format: 'rgba8unorm', mipSemantic: 'normal' }
+    ],
+    materials: [{ id: 'mat.texture-mips', model: 'pbr', textureIds: { baseColor: 'tex.color-mips', normal: 'tex.normal-mips' } }],
+    entities: [{ id: 'entity.texture-mips', geometryId: 'geo.texture-mips', materialId: 'mat.texture-mips' }]
+  });
+  const { device, stats } = fakeDevice();
+  const canvas = { width: 640, height: 360 };
+  const context = { configure() {}, unconfigure() {}, getCurrentTexture() { return { createView() { return {}; } }; } };
+  const adapter = createPStudioWebGPUSceneAdapter({ device, canvas, context, gpu: { getPreferredCanvasFormat: () => 'rgba8unorm' } });
+  const handle = await adapter.initialize({ canvas });
+  const frame = { scene, view: { viewProjectionMatrix: new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]), cameraPosition: [0,0,3] } };
+  assert.equal(handle.render(frame), true);
+  for (const label of ['PStudio Texture tex.color-mips', 'PStudio Texture tex.normal-mips']) {
+    const descriptor = stats.textureDescriptors.find(item => item.label === label);
+    assert.equal(descriptor?.mipLevelCount, 3);
+    assert.deepEqual(stats.textureUploadLevels.filter(item => item.label === label).map(item => [item.mipLevel,item.width,item.height]), [[0,4,4],[1,2,2],[2,1,1]]);
+  }
+  assert.ok(stats.samplerDescriptors.some(item => item.maxAnisotropy === 8 && item.lodMaxClamp === 2));
+  assert.equal(handle.dispose(), true);
 });
