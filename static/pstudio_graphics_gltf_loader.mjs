@@ -287,6 +287,7 @@ export async function loadPStudioGLB(input, options = {}) {
       transmission: transmissionExtension.transmissionFactor ?? 0,
       thickness: volumeExtension.thicknessFactor ?? 0,
       clearcoat: clearcoatExtension.clearcoatFactor ?? 0,
+      clearcoatNormalScale: clearcoatExtension.clearcoatNormalTexture?.scale ?? 1,
       clearcoatRoughness: clearcoatExtension.clearcoatRoughnessFactor ?? 0,
       sheen: sheenExtension.sheenRoughnessFactor ?? 0,
       sheenRoughness: sheenExtension.sheenRoughnessFactor ?? 0,
