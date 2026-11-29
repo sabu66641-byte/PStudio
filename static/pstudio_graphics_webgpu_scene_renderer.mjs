@@ -1011,7 +1011,7 @@ function recordGpuTimestampFrame(state, device, encoder, sequence) {
     return false;
   }
 }
-function finishGpuTimestampFrame(state, device, encoder, sequence) {
+function finishGpuTimestampFrame(state, encoder) {
   if (!state.gpuTimestampEndPending || state.gpuTimestampReadPending) return false;
   try {
     encoder.writeTimestamp(state.gpuTimestampQuerySet, 1);
@@ -1020,50 +1020,10 @@ function finishGpuTimestampFrame(state, device, encoder, sequence) {
     state.gpuTimestampEndPending = false;
     state.gpuTimestampReadPending = true;
     state.gpuTimestampSampleSequence = (state.gpuTimestampSampleSequence || 0) + 1;
-    const sampleSequence = state.gpuTimestampSampleSequence;
-    device.queue.onSubmittedWorkDone?.().catch?.(() => {});
-    const mapMode = globalThis.GPUMapMode?.READ ?? 1;
-    state.gpuTimestampReadBuffer.mapAsync(mapMode, 0, GPU_TIMESTAMP_BYTES).then(() => {
-      try {
-        const range = state.gpuTimestampReadBuffer.getMappedRange(0, GPU_TIMESTAMP_BYTES);
-        const ticks = new BigUint64Array(range);
-        const start = ticks[0], end = ticks[1];
-        if (end >= start) {
-          state.gpuTiming = {
-            gpuRenderMs: Number(end - start) / 1e6,
-            gpuTimingFresh: true,
-            gpuTimingAvailable: true,
-            gpuTimingSource: 'timestamp-query',
-            gpuRenderSourceFrameSequence: sequence,
-            gpuRenderSampleSequence: sampleSequence,
-            gpuRenderUnit: 'ms'
-          };
-        } else {
-          state.gpuTiming = {
-            gpuRenderMs: null, gpuTimingFresh: false,
-            gpuTimingAvailable: true, gpuTimingSource: 'timestamp-query',
-            gpuTimingError: 'GPU timestamp values were not monotonic.',
-            gpuRenderSourceFrameSequence: sequence,
-            gpuRenderSampleSequence: sampleSequence
-          };
-        }
-      } finally {
-        try { state.gpuTimestampReadBuffer.unmap(); } catch (_) {}
-        state.gpuTimestampReadPending = false;
-      }
-    }).catch(error => {
-      state.gpuTiming = {
-        gpuRenderMs: null, gpuTimingFresh: false,
-        gpuTimingAvailable: true, gpuTimingSource: 'timestamp-query',
-        gpuTimingError: String(error?.message || error),
-        gpuRenderSourceFrameSequence: sequence,
-        gpuRenderSampleSequence: sampleSequence
-      };
-      state.gpuTimestampReadPending = false;
-    });
     return true;
   } catch (error) {
     state.gpuTimestampEndPending = false;
+    state.gpuTimestampReadPending = false;
     state.gpuTiming = {
       gpuRenderMs: null, gpuTimingFresh: false,
       gpuTimingAvailable: true, gpuTimingSource: 'timestamp-query',
@@ -1071,6 +1031,50 @@ function finishGpuTimestampFrame(state, device, encoder, sequence) {
     };
     return false;
   }
+}
+function readGpuTimestampFrame(state, sequence) {
+  if (!state.gpuTimestampReadPending) return false;
+  const sampleSequence = state.gpuTimestampSampleSequence;
+  const mapMode = globalThis.GPUMapMode?.READ ?? 1;
+  state.gpuTimestampReadBuffer.mapAsync(mapMode, 0, GPU_TIMESTAMP_BYTES).then(() => {
+    try {
+      const range = state.gpuTimestampReadBuffer.getMappedRange(0, GPU_TIMESTAMP_BYTES);
+      const ticks = new BigUint64Array(range);
+      const start = ticks[0], end = ticks[1];
+      if (end >= start) {
+        state.gpuTiming = {
+          gpuRenderMs: Number(end - start) / 1e6,
+          gpuTimingFresh: true,
+          gpuTimingAvailable: true,
+          gpuTimingSource: 'timestamp-query',
+          gpuRenderSourceFrameSequence: sequence,
+          gpuRenderSampleSequence: sampleSequence,
+          gpuRenderUnit: 'ms'
+        };
+      } else {
+        state.gpuTiming = {
+          gpuRenderMs: null, gpuTimingFresh: false,
+          gpuTimingAvailable: true, gpuTimingSource: 'timestamp-query',
+          gpuTimingError: 'GPU timestamp values were not monotonic.',
+          gpuRenderSourceFrameSequence: sequence,
+          gpuRenderSampleSequence: sampleSequence
+        };
+      }
+    } finally {
+      try { state.gpuTimestampReadBuffer.unmap(); } catch (_) {}
+      state.gpuTimestampReadPending = false;
+    }
+  }).catch(error => {
+    state.gpuTiming = {
+      gpuRenderMs: null, gpuTimingFresh: false,
+      gpuTimingAvailable: true, gpuTimingSource: 'timestamp-query',
+      gpuTimingError: String(error?.message || error),
+      gpuRenderSourceFrameSequence: sequence,
+      gpuRenderSampleSequence: sampleSequence
+    };
+    state.gpuTimestampReadPending = false;
+  });
+  return true;
 }
 
 function ensureSkinPalette(state, device, entity) {
@@ -1468,8 +1472,9 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
     } else pass.draw(batch.count, gpuInstances.instanceCount, batch.start, 0);
   }
   pass.end();
-  if (gpuTimestampStarted) finishGpuTimestampFrame(state, device, encoder, frameSequence);
+  if (gpuTimestampStarted) finishGpuTimestampFrame(state, encoder);
   device.queue.submit([encoder.finish()]);
+  if (gpuTimestampStarted) readGpuTimestampFrame(state, frameSequence);
   return true;
 }
 
