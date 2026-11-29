@@ -991,7 +991,11 @@ function ensureGpuTimestampResources(state, device) {
   }
 }
 function recordGpuTimestampFrame(state, device, encoder, sequence) {
-  if (!state.gpuTimestampAvailable || state.gpuTimestampReadPending) return false;
+  if (!state.gpuTimestampAvailable) return false;
+  if (state.gpuTimestampReadPending) {
+    state.gpuTiming = { ...(state.gpuTiming || {}), gpuTimingFresh: false };
+    return false;
+  }
   try {
     encoder.writeTimestamp(state.gpuTimestampQuerySet, 0);
     state.gpuTimestampEndPending = true;
