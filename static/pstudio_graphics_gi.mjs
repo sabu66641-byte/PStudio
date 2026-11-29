@@ -1,0 +1,131 @@
+/**
+ * PStudio-owned spatial spherical-harmonic GI helpers.
+ *
+ * Multi-bounce propagation is a bounded probe-diffusion approximation. It is
+ * deliberately not described as ray tracing: the caller supplies first-bounce
+ * radiance probes and material reflectance, then the solver performs stable
+ * Jacobi iterations over the local probe neighbourhood.
+ */
+const PROBE_LIMIT = 32;
+const SH_COEFFICIENTS = 9;
+const SH_CHANNELS = 3;
+const SH_LENGTH = SH_COEFFICIENTS * SH_CHANNELS;
+
+function finite(value, label) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) throw new TypeError(label + ' must be finite.');
+  return number;
+}
+function clamp(value, min, max, fallback) {
+  return Math.max(min, Math.min(max, Number.isFinite(Number(value)) ? Number(value) : fallback));
+}
+function vector3(value, fallback, label) {
+  const source = value ?? fallback;
+  if ((!Array.isArray(source) && !ArrayBuffer.isView(source)) || source.length < 3) throw new TypeError(label + ' must be a vec3.');
+  const result = Array.from(source).slice(0, 3).map((item, index) => finite(item, label + '[' + index + ']'));
+  return result;
+}
+function coefficientsOf(value, label) {
+  let result;
+  if (Array.isArray(value) && value.length === 9 && value.every(item => (Array.isArray(item) || ArrayBuffer.isView(item)) && item.length >= 3)) {
+    result = value.flatMap(item => Array.from(item).slice(0, 3).map(Number));
+  } else if ((Array.isArray(value) || ArrayBuffer.isView(value)) && value.length === SH_LENGTH) {
+    result = Array.from(value, Number);
+  } else {
+    throw new TypeError(label + ' must contain nine RGB SH coefficients.');
+  }
+  if (!result.every(Number.isFinite)) throw new TypeError(label + ' contains a non-finite component.');
+  return Float64Array.from(result);
+}
+function normalizeProbe(probe, index) {
+  if (!probe || typeof probe !== 'object') throw new TypeError('SH probe ' + index + ' must be an object.');
+  return {
+    position: vector3(probe.position, [0, 0, 0], 'SH probe position'),
+    coefficients: coefficientsOf(probe.coefficients, 'SH probe coefficients'),
+    albedo: vector3(probe.albedo, [0.65, 0.65, 0.65], 'SH probe albedo').map(value => clamp(value, 0, 1, 0.65))
+  };
+}
+
+/**
+ * Propagate diffuse SH radiance between nearby probes for 0–4 stable bounces.
+ * The l=0 term carries the dominant diffuse energy; higher bands are damped to
+ * avoid manufacturing high-frequency directional energy during diffusion.
+ */
+export function solvePStudioSHMultiBounce(input = {}) {
+  const source = input.probes;
+  if (!Array.isArray(source) || source.length < 1 || source.length > PROBE_LIMIT) {
+    throw new RangeError('Multi-bounce SH requires 1–32 probes.');
+  }
+  const probes = source.map(normalizeProbe);
+  const bounceCount = Math.floor(clamp(input.bounces, 0, 4, 2));
+  const bounceEnergy = clamp(input.bounceEnergy, 0, 0.5, 0.22);
+  const radius = Math.max(0.01, finite(input.radius ?? 8, 'SH bounce radius'));
+  const radiusSquared = radius * radius;
+  let current = probes.map(probe => probe.coefficients.slice());
+  for (let bounce = 0; bounce < bounceCount; bounce += 1) {
+    const next = probes.map(probe => probe.coefficients.slice());
+    for (let targetIndex = 0; targetIndex < probes.length; targetIndex += 1) {
+      const target = probes[targetIndex];
+      const sum = new Float64Array(SH_LENGTH);
+      let totalWeight = 0;
+      for (let sourceIndex = 0; sourceIndex < probes.length; sourceIndex += 1) {
+        if (sourceIndex === targetIndex) continue;
+        const other = probes[sourceIndex];
+        const dx = target.position[0] - other.position[0];
+        const dy = target.position[1] - other.position[1];
+        const dz = target.position[2] - other.position[2];
+        const distanceSquared = dx * dx + dy * dy + dz * dz;
+        if (distanceSquared > radiusSquared) continue;
+        const weight = 1 / (1 + distanceSquared / radiusSquared);
+        totalWeight += weight;
+        for (let coefficient = 0; coefficient < SH_COEFFICIENTS; coefficient += 1) {
+          const orderDamping = coefficient === 0 ? 1 : 0.18;
+          for (let channel = 0; channel < SH_CHANNELS; channel += 1) {
+            const offset = coefficient * SH_CHANNELS + channel;
+            sum[offset] += current[sourceIndex][offset] * weight * orderDamping;
+          }
+        }
+      }
+      if (totalWeight <= 0) continue;
+      for (let coefficient = 0; coefficient < SH_COEFFICIENTS; coefficient += 1) {
+        for (let channel = 0; channel < SH_CHANNELS; channel += 1) {
+          const offset = coefficient * SH_CHANNELS + channel;
+          const gain = bounceEnergy * target.albedo[channel];
+          next[targetIndex][offset] += (sum[offset] / totalWeight) * gain;
+        }
+      }
+    }
+    current = next;
+  }
+  const result = probes.map((probe, index) => Object.freeze({
+    position: Object.freeze(probe.position),
+    albedo: Object.freeze(probe.albedo),
+    coefficients: Object.freeze(Array.from(current[index]))
+  }));
+  const totalEnergy = result.reduce((sum, probe) => sum + probe.coefficients.slice(0, 3).reduce((value, channel) => value + Math.max(0, channel), 0), 0);
+  return Object.freeze({
+    probes: Object.freeze(result),
+    diagnostics: Object.freeze({ bounceCount, bounceEnergy, radius, totalEnergy, method: 'bounded-spatial-sh-diffusion' })
+  });
+}
+
+/** Evaluate the nine real SH basis functions against one RGB coefficient set. */
+export function evaluatePStudioSHIrradiance(coefficients, normal) {
+  const values = coefficientsOf(coefficients, 'SH coefficients');
+  const n = vector3(normal, [0, 1, 0], 'SH normal');
+  const length = Math.hypot(...n);
+  if (length < 1e-8) throw new RangeError('SH normal must be non-zero.');
+  const [x, y, z] = n.map(value => value / length);
+  const basis = [
+    0.886227, y * 1.023327, z * 1.023327, x * 1.023327,
+    x * y * 0.858086, y * z * 0.858086, (3 * z * z - 1) * 0.247708,
+    x * z * 0.858086, (x * x - y * y) * 0.429043
+  ];
+  const output = [0, 0, 0];
+  for (let coefficient = 0; coefficient < SH_COEFFICIENTS; coefficient += 1) {
+    for (let channel = 0; channel < SH_CHANNELS; channel += 1) {
+      output[channel] += values[coefficient * SH_CHANNELS + channel] * basis[coefficient];
+    }
+  }
+  return Object.freeze(output.map(value => Math.max(0, value)));
+}
