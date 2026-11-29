@@ -50,7 +50,7 @@ Regular WebGPU material textures now have asset-time mip chains:
 - sRGB colors are filtered in linear light with alpha-aware weighting.
 - Tangent-space normal mips are averaged as vectors and renormalized.
 - Odd dimensions use area weighting so edge texels are retained.
-- Mips are computed at asset construction, not per render frame, then all levels are uploaded to WebGPU.
+- Mips are computed at asset construction, not per render frame, then all levels are uploaded to WebGPU. Mip level zero shares the asset-owned base image to avoid a duplicate full-resolution CPU allocation.
 - Samplers use the actual mip range and preserve glTF mip filter choices. Anisotropy 8 is requested only when mag/min/mip filters are all linear; the implementation clamps to hardware support.
 - Default mip-chain memory budget is 512 MiB and can be explicitly overridden; glTF textures whose sampler does not request mip filtering remain non-mipmapped.
 

@@ -45,4 +45,5 @@ test('scene asset descriptors retain mip semantics',()=>{
  assert.equal(scene.textures[0].mipSemantic,'normal');
  assert.equal(scene.textures[0].useMipmaps,true);
  assert.equal(scene.textures[0].mipLevels.length,2);
+ assert.equal(scene.textures[0].mipLevels[0].data,scene.textures[0].data,'base mip should share the asset-owned RGBA8 bytes');
 });

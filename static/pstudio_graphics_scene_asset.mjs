@@ -210,7 +210,7 @@ function textureDescriptor(input) {
   const useMipmaps = input.useMipmaps == null ? input.generateMipmaps !== false : input.useMipmaps === true;
   const mipmapFilter = String(input.mipmapFilter || 'linear');
   if (!filters.has(mipmapFilter)) throw new TypeError('Unsupported PStudio texture mipmap filter.');
-  const mipLevels = buildPStudioRgba8MipChain({ width, height, data, semantic: mipSemantic, generateMipmaps: useMipmaps });
+  const mipLevels = buildPStudioRgba8MipChain({ width, height, data, semantic: mipSemantic, generateMipmaps: useMipmaps, copyBaseLevel: false });
   let fingerprint = 2166136261;
   for (const value of data) fingerprint = Math.imul(fingerprint ^ value, 16777619) >>> 0;
   return Object.freeze({

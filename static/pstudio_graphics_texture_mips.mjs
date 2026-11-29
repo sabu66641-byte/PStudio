@@ -35,7 +35,7 @@ export function buildPStudioRgba8MipChain(input={}) {
   const limit=Math.max(4,Math.min(1024*1024*1024,Number(input.maxMipBytes)||512*1024*1024));
   let w=width,h=height,bytes=w*h*4;
   if(!Number.isSafeInteger(bytes)||bytes>limit)throw new RangeError("PStudio texture exceeds the mip memory budget.");
-  const levels=[{width:w,height:h,data:new Uint8Array(data)}];
+  const levels=[{width:w,height:h,data:input.copyBaseLevel===false?data:new Uint8Array(data)}];
   while(input.generateMipmaps!==false&&(w>1||h>1)){
     const nw=Math.max(1,Math.floor(w/2)),nh=Math.max(1,Math.floor(h/2)),nb=nw*nh*4;
     if(bytes+nb>limit)throw new RangeError("PStudio mip chain exceeds the memory budget.");
