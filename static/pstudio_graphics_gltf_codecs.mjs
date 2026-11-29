@@ -72,6 +72,9 @@ export function createPStudioGLTFCodecAdapter(options = {}) {
     maxDecodedBytes: options.maxDecodedBytes
   };
   return Object.freeze({
+    meshoptAvailable: true,
+    dracoAvailable: typeof options.decodeDracoPrimitive === 'function',
+    basisAvailable: typeof options.decodeBasisTexture === 'function',
     async decodeMeshoptBufferView(input) {
       return decodePStudioMeshoptBufferView(input, meshoptOptions);
     },
