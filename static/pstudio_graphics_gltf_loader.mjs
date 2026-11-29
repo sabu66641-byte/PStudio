@@ -23,7 +23,7 @@ const finite = (value, label) => {
 function bytesOf(input) {
   if (input instanceof ArrayBuffer) return new Uint8Array(input);
   if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
-  throw new TypeError("GLB input must be an ArrayBuffer or typed-array view.");
+  throw new TypeError("glTF binary resources must be an ArrayBuffer or typed-array view.");
 }
 function parseGlb(input) {
   const bytes = bytesOf(input);
@@ -48,6 +48,16 @@ function parseGlb(input) {
   }
   if (!document || typeof document !== "object") throw new TypeError("GLB JSON document is missing.");
   return { document, binary, byteLength: bytes.byteLength };
+}
+function parseGlbInput(input) {
+  if (typeof input === 'string') {
+    const document = JSON.parse(input);
+    return { document, binary: null, byteLength: new TextEncoder().encode(input).byteLength };
+  }
+  if (input && typeof input === 'object' && !(input instanceof ArrayBuffer) && !ArrayBuffer.isView(input) && input.asset) {
+    return { document: input, binary: null, byteLength: 0 };
+  }
+  return parseGlb(input);
 }
 function normalizeComponent(value, componentType, signed) {
   if (!signed && componentType === 5121) return value / 255;
@@ -77,12 +87,15 @@ function multiply4(a,b) {
   for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)out[c*4+r]+=a[k*4+r]*b[c*4+k];
   return out;
 }
-function makeReader(document, binary, decodedBufferViews = new Map()) {
+function makeReader(document, binary, decodedBufferViews = new Map(), resolvedBuffers = []) {
   const buffers = (document.buffers || []).map((buffer, index) => {
-    if (buffer.uri) throw new Error("External glTF buffers are not supported by the single-file GLB loader.");
-    if (index !== 0 || !binary) throw new Error("GLB is missing its embedded BIN chunk.");
-    if (buffer.byteLength > binary.byteLength) throw new RangeError("glTF buffer byteLength exceeds the GLB BIN chunk.");
-    return binary;
+    const source = resolvedBuffers[index] || (!buffer.uri && index === 0 ? binary : null);
+    if (!source) throw new Error("glTF buffer " + index + " has no available binary resource.");
+    const data = bytesOf(source);
+    const declaredLength = Number(buffer.byteLength);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength < 0) throw new RangeError("glTF buffer byteLength is invalid: " + index);
+    if (declaredLength > data.byteLength) throw new RangeError("glTF buffer byteLength exceeds its resolved resource: " + index);
+    return data.subarray(0, declaredLength);
   });
   function view(accessorIndex) {
     const accessor = document.accessors?.[accessorIndex];
@@ -177,10 +190,41 @@ function bytesFromDataUri(uri) {
   const binary = atob(match[2]);
   return Uint8Array.from(binary, char => char.charCodeAt(0));
 }
-function extractImage(document, index, buffers) {
+async function resolveUriBytes(uri, options, context) {
+  if (typeof options.resolveUri !== 'function') {
+    throw new Error('External glTF ' + context.kind + ' URI requires options.resolveUri(uri, context): ' + uri);
+  }
+  const resolved = await options.resolveUri(String(uri), Object.freeze({ ...context, uri: String(uri) }));
+  return bytesOf(resolved);
+}
+async function resolveGlTFBuffers(document, binary, options) {
+  return Promise.all((document.buffers || []).map(async (buffer, index) => {
+    let bytes;
+    if (typeof buffer.uri === 'string') {
+      bytes = /^data:/i.test(buffer.uri)
+        ? bytesFromDataUri(buffer.uri)
+        : await resolveUriBytes(buffer.uri, options, { kind: 'buffer', index });
+    } else if (index === 0 && binary) {
+      bytes = bytesOf(binary);
+    } else {
+      throw new Error('glTF buffer ' + index + ' has no URI or matching GLB BIN chunk.');
+    }
+    const declaredLength = Number(buffer.byteLength);
+    if (!Number.isSafeInteger(declaredLength) || declaredLength < 0 || declaredLength > bytes.byteLength) {
+      throw new RangeError('glTF buffer byteLength exceeds its resolved resource: ' + index);
+    }
+    return bytes.subarray(0, declaredLength);
+  }));
+}
+async function extractImage(document, index, buffers, options) {
   const image = document.images?.[index];
   if (!image) throw new RangeError("glTF texture references missing image: " + index);
-  if (image.uri) return { bytes: bytesFromDataUri(image.uri), mimeType: image.mimeType || image.uri.slice(5,image.uri.indexOf(";")) };
+  if (image.uri) {
+    const dataUri = /^data:/i.test(image.uri);
+    const bytes = dataUri ? bytesFromDataUri(image.uri) : await resolveUriBytes(image.uri, options, { kind: 'image', index });
+    const dataMime = dataUri ? image.uri.slice(5, image.uri.indexOf(';')) : null;
+    return { bytes, mimeType: image.mimeType || dataMime || "application/octet-stream" };
+  }
   const bufferView = document.bufferViews?.[image.bufferView];
   const buffer = buffers[bufferView?.buffer || 0];
   if (!bufferView || !buffer) throw new RangeError("glTF image bufferView is unavailable.");
@@ -201,9 +245,9 @@ function samplerOptions(document, texture) {
   };
 }
 
-/** Parse a self-contained glTF 2.0 GLB into a PStudio-owned scene asset. */
+/** Parse a glTF 2.0 GLB or JSON glTF document into a PStudio-owned scene asset. External URI resources require options.resolveUri(uri, context). */
 export async function loadPStudioGLB(input, options = {}) {
-  const { document, binary, byteLength } = parseGlb(input);
+  const { document, binary, byteLength } = parseGlbInput(input);
   if (String(document.asset?.version || "") !== "2.0") throw new TypeError("glTF asset version 2.0 is required.");
   const unsupported = [];
   const ownsCodecs = options.codecs == null;
@@ -224,20 +268,23 @@ export async function loadPStudioGLB(input, options = {}) {
   for (const extension of document.extensionsRequired || []) {
     if (!supportedRequiredExtensions.has(extension)) unsupported.push({ feature: "required-extension", extension });
   }
+  const resolvedBuffers = await resolveGlTFBuffers(document, binary, options);
   const decodedBufferViews = new Map();
-  const binaryBytes = binary ? new Uint8Array(binary.buffer, binary.byteOffset, binary.byteLength) : null;
+  const reader = makeReader(document, binary, decodedBufferViews, resolvedBuffers);
   for (let bufferViewIndex = 0; bufferViewIndex < (document.bufferViews || []).length; bufferViewIndex += 1) {
     const view = document.bufferViews[bufferViewIndex];
     const extension = view.extensions?.EXT_meshopt_compression;
     if (!extension) continue;
     if (!hasMeshoptDecoder) throw new Error('EXT_meshopt_compression requires the standalone PStudio Meshopt decoder.');
-    if (Number(extension.buffer || 0) !== 0 || !binaryBytes) throw new Error('PStudio Meshopt decoder currently requires the embedded GLB BIN buffer.');
+    const sourceBufferIndex = Number(extension.buffer ?? view.buffer ?? 0);
+    const sourceBuffer = resolvedBuffers[sourceBufferIndex];
+    if (!Number.isSafeInteger(sourceBufferIndex) || !sourceBuffer) throw new Error('PStudio Meshopt decoder references an unavailable glTF buffer.');
     const start = Number(extension.byteOffset || 0), byteLength = Number(extension.byteLength);
-    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(byteLength) || start < 0 || byteLength < 1 || start + byteLength > binaryBytes.byteLength) {
-      throw new RangeError('EXT_meshopt_compression source range is outside the GLB BIN buffer.');
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(byteLength) || start < 0 || byteLength < 1 || start + byteLength > sourceBuffer.byteLength) {
+      throw new RangeError('EXT_meshopt_compression source range is outside its resolved glTF buffer.');
     }
     const decoded = await codecs.decodeMeshoptBufferView({
-      bytes: binaryBytes.subarray(start, start + byteLength), extension,
+      bytes: sourceBuffer.subarray(start, start + byteLength), extension,
       bufferViewIndex, bufferView: view
     });
     const decodedBytes = decoded?.data instanceof Uint8Array ? decoded.data : null;
@@ -247,7 +294,7 @@ export async function loadPStudioGLB(input, options = {}) {
     }
     decodedBufferViews.set(bufferViewIndex, Object.freeze({ data: decodedBytes, byteStride: Number(extension.byteStride) }));
   }
-  const reader=makeReader(document,binary,decodedBufferViews), geometries=new Map(),materials=[],textures=[],entities=[],sceneNodes=[];
+  const geometries=new Map(),materials=[],textures=[],entities=[],sceneNodes=[];
   const decodedImages=new Map();
   async function textureFor(info, slot) {
     if (!info) return null;
@@ -256,7 +303,7 @@ export async function loadPStudioGLB(input, options = {}) {
     if (!sourceTexture) throw new RangeError("glTF " + slot + " texture index is invalid: " + index);
     const basisSource = sourceTexture.extensions?.KHR_texture_basisu?.source;
     const imageIndex = basisSource ?? sourceTexture.source;
-    const image = extractImage(document, imageIndex, reader.buffers);
+    const image = await extractImage(document, imageIndex, reader.buffers, options);
     const isBasisTexture = basisSource != null || /ktx2/i.test(String(image.mimeType || ""));
     const decodeKey = String(imageIndex) + (isBasisTexture ? ":basis" : ":image");
     if (isBasisTexture && !hasBasisDecoder) {
@@ -402,16 +449,17 @@ export async function loadPStudioGLB(input, options = {}) {
       }
       if (dracoExtension && hasDracoDecoder) {
         const compressedView = document.bufferViews?.[dracoExtension.bufferView];
-        if (!compressedView || Number(compressedView.buffer || 0) !== 0 || !binaryBytes) throw new RangeError('KHR_draco_mesh_compression references an unavailable GLB bufferView.');
+        const compressedBuffer = compressedView ? reader.buffers[Number(compressedView.buffer || 0)] : null;
+        if (!compressedView || !compressedBuffer) throw new RangeError('KHR_draco_mesh_compression references an unavailable glTF bufferView.');
         const compressedOffset = Number(compressedView.byteOffset || 0);
         const compressedLength = Number(compressedView.byteLength);
         if (!Number.isSafeInteger(compressedOffset) || !Number.isSafeInteger(compressedLength) ||
             compressedOffset < 0 || compressedLength < 1 ||
-            compressedOffset + compressedLength > binaryBytes.byteLength) {
-          throw new RangeError('KHR_draco_mesh_compression source bufferView is outside the GLB BIN buffer.');
+            compressedOffset + compressedLength > compressedBuffer.byteLength) {
+          throw new RangeError('KHR_draco_mesh_compression source bufferView is outside its resolved glTF buffer.');
         }
         const decodedCompressedView = decodedBufferViews.get(dracoExtension.bufferView);
-        const source = decodedCompressedView?.data || binaryBytes.subarray(
+        const source = decodedCompressedView?.data || compressedBuffer.subarray(
           compressedOffset, compressedOffset + compressedLength
         );
         dracoDecoded = await codecs.decodeDracoPrimitive({
@@ -604,6 +652,11 @@ export async function loadPStudioGLB(input, options = {}) {
       try { codecs.dispose?.(); } catch (_) {}
     }
   }
+}
+
+/** Explicit JSON glTF/GLB entry point; GLB callers may continue using loadPStudioGLB. */
+export async function loadPStudioGLTF(input, options = {}) {
+  return loadPStudioGLB(input, options);
 }
 
 /** Registers the native GLB loader through the PStudio-owned Asset Core injection boundary. */
