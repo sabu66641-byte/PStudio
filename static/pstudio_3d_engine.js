@@ -1625,7 +1625,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
           cpuFrameMs:stats.cpuFrameMs,cpuSubmitMs:stats.cpuRenderSubmitMs,
           gpuRenderMs:stats.gpuTimingFresh?stats.gpuRenderMs:null,gpuTimingFresh:stats.gpuTimingFresh===true,
           gpuRenderSampleSequence:stats.gpuRenderSampleSequence,gpuRenderSourceFrameSequence:stats.gpuRenderSourceFrameSequence,
-          gpuRenderSampleContext:stats.gpuRenderSampleContext,gpuStageMetrics:stats.gpuStageMetrics,memoryBytes:stats.estimatedGpuBytes
+          gpuRenderSampleContext:stats.gpuRenderSampleContext,gpuStageMetrics:stats.gpuStageMetrics,memoryBytes:stats.jsHeapUsedBytes,gpuEstimatedBytes:stats.estimatedGpuBytes,memorySource:'js-heap-used'
         }),
         frameSequence:stats.renderFrameSequence,stats
       });
