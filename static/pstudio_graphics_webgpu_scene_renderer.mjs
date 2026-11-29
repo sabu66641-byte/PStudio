@@ -50,6 +50,8 @@ const WGSL = [
 '@group(0) @binding(3) var shadowTexture: texture_depth_2d;',
 '@group(0) @binding(4) var shadowSampler: sampler_comparison;',
 '@group(0) @binding(5) var<storage, read> shField: SHProbeField;',
+'@group(0) @binding(6) var brdfLutTexture: texture_2d<f32>;',
+'@group(0) @binding(7) var brdfLutSampler: sampler;',
 '@group(1) @binding(0) var<uniform> material: MaterialData;',
 '@group(1) @binding(1) var baseColorTexture: texture_2d<f32>;',
 '@group(1) @binding(2) var baseColorSampler: sampler;',
@@ -281,10 +283,12 @@ const WGSL = [
 '  let reflectionDirection = reflect(-v, n);',
 '  let specularIbl = textureSample(iblTexture, iblSampler, directionToLatLong(reflectionDirection)).rgb;',
 '  let iblFresnel = fresnelSchlick(max(dot(n, v), 0.0), mix(vec3<f32>(0.04), albedo, metallic));',
+'  let brdfLookup = textureSample(brdfLutTexture, brdfLutSampler, vec2<f32>(max(dot(n, v), 0.0), roughness)).rg;',
 '  let spatialIrradiance = evaluateSHProbeIrradiance(input.worldPosition, n);',
 '  var ambient = (albedo * frame.ambientColor.rgb * frame.ambientColor.w * (1.0 - metallic) +',
 '    albedo * diffuseIbl * (1.0 - metallic) / 3.14159265 +',
-'    albedo * spatialIrradiance * (1.0 - metallic) / 3.14159265 + specularIbl * iblFresnel) * ambientOcclusion;',
+'    albedo * spatialIrradiance * (1.0 - metallic) / 3.14159265 +',
+'    specularIbl * (iblFresnel * brdfLookup.x + brdfLookup.y)) * ambientOcclusion;',
 '  var emissive = material.emissiveColor.rgb;',
 '  if (material.textureFlags2.x > 0.5) { emissive *= textureSample(emissiveTexture, emissiveSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[13].z > 0.5), 12u)).rgb; }',
 '  var clearcoat = clamp(material.physical.x, 0.0, 1.0);',
@@ -536,7 +540,9 @@ function ensurePipeline(state, api, target = {}) {
       { binding: 2, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       { binding: 3, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d', multisampled: false } },
       { binding: 4, visibility: shaderStage.FRAGMENT, sampler: { type: 'comparison' } },
-      { binding: 5, visibility: shaderStage.FRAGMENT, buffer: { type: 'read-only-storage', minBindingSize: SH_PROBE_BYTES } }
+      { binding: 5, visibility: shaderStage.FRAGMENT, buffer: { type: 'read-only-storage', minBindingSize: SH_PROBE_BYTES } },
+      { binding: 6, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } },
+      { binding: 7, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } }
     ]
   });
   const materialEntries = [
@@ -1093,9 +1099,16 @@ function ensureFrameBindGroup(state, device, target = {}) {
   }
   const iblView = target.iblView || state.defaultIblView;
   const shadowView = target.shadowView || state.defaultShadowView;
-  if (state.frameBindGroup && state.frameIblView === iblView && state.frameShadowView === shadowView) return;
+  if (!state.defaultBrdfLutTexture) {
+    state.defaultBrdfLutTexture = device.createTexture({ label: 'PStudio Neutral BRDF LUT', size: [1, 1, 1], format: 'rgba8unorm', usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST });
+    device.queue.writeTexture({ texture: state.defaultBrdfLutTexture }, new Uint8Array([255, 0, 0, 255]), { bytesPerRow: 4, rowsPerImage: 1 }, { width: 1, height: 1, depthOrArrayLayers: 1 });
+    state.defaultBrdfLutView = state.defaultBrdfLutTexture.createView();
+  }
+  const brdfLutView = target.brdfLutView || state.defaultBrdfLutView;
+  if (state.frameBindGroup && state.frameIblView === iblView && state.frameShadowView === shadowView && state.frameBrdfLutView === brdfLutView) return;
   state.iblSampler ||= device.createSampler({ addressModeU: 'repeat', addressModeV: 'clamp-to-edge', magFilter: 'linear', minFilter: 'linear' });
   state.shadowSampler ||= device.createSampler({ compare: 'less-equal', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+  state.brdfLutSampler ||= device.createSampler({ addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', magFilter: 'linear', minFilter: 'linear' });
   state.frameBindGroup = device.createBindGroup({
     layout: state.frameLayout,
     entries: [
@@ -1104,11 +1117,14 @@ function ensureFrameBindGroup(state, device, target = {}) {
       { binding: 2, resource: state.iblSampler },
       { binding: 3, resource: shadowView },
       { binding: 4, resource: state.shadowSampler },
-      { binding: 5, resource: { buffer: state.shProbeBuffer, offset: 0, size: SH_PROBE_BYTES } }
+      { binding: 5, resource: { buffer: state.shProbeBuffer, offset: 0, size: SH_PROBE_BYTES } },
+      { binding: 6, resource: brdfLutView },
+      { binding: 7, resource: state.brdfLutSampler }
     ]
   });
   state.frameIblView = iblView;
   state.frameShadowView = shadowView;
+  state.frameBrdfLutView = brdfLutView;
 }
 
 function ensureDepthTarget(state, api, target = {}) {
@@ -1135,7 +1151,7 @@ function disposeSceneRuntime(state) {
   try { state.defaultSkinBuffer?.destroy?.(); } catch (_) {}
   try {
     state.frameBuffer?.destroy?.(); state.depthTexture?.destroy?.(); state.shProbeBuffer?.destroy?.();
-    state.defaultIblTexture?.destroy?.(); state.defaultShadowTexture?.destroy?.();
+    state.defaultIblTexture?.destroy?.(); state.defaultShadowTexture?.destroy?.(); state.defaultBrdfLutTexture?.destroy?.();
   } catch (_) {}
   state.geometries.clear();
   state.materials.clear();
@@ -1156,8 +1172,10 @@ function disposeSceneRuntime(state) {
   state.frameBindGroup = null;
   state.frameIblView = null;
   state.frameShadowView = null;
+  state.frameBrdfLutView = null;
   state.defaultIblTexture = null;
   state.defaultShadowTexture = null;
+  state.defaultBrdfLutTexture = null;
   state.defaultIblView = null;
   state.defaultShadowView = null;
   state.iblSampler = null;
