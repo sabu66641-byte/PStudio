@@ -353,8 +353,11 @@ function sceneLightingDescriptor(input) {
       throw new TypeError('SH probe ' + index + ' must contain nine RGB coefficients.');
     }
     if (!coefficients.every(Number.isFinite)) throw new TypeError('SH probe coefficients must be finite at index ' + index + '.');
+    const albedo = sceneVector3Like(probe.albedo, [0.65, 0.65, 0.65], 'SH probe albedo ' + index);
+    if (albedo.some(value => value < 0 || value > 1)) throw new RangeError('SH probe albedo must be within [0, 1].');
     return Object.freeze({
       position: Object.freeze(position),
+      albedo: Object.freeze(albedo),
       coefficients: Object.freeze(coefficients)
     });
   });
