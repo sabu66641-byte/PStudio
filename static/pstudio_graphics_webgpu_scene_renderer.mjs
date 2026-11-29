@@ -628,9 +628,13 @@ function ensureDefaultMaterialTexture(state, device, slot) {
 
 const MATERIAL_TEXTURE_SLOTS = Object.freeze([
   'baseColor', 'normal', 'metallicRoughness', 'metalness',
-  'roughness', 'occlusion', 'emissive', 'alpha', 'transmission', 'thickness',
-  'clearcoat', 'clearcoatRoughness', 'clearcoatNormal', 'sheenColor'
+  'roughness', 'occlusion', 'emissive', 'alpha', 'transmission', 'thickness'
 ]);
+const EXTENSION_TEXTURE_SLOTS = Object.freeze([
+  'clearcoat', 'clearcoatRoughness', 'clearcoatNormal', 'sheenColor',
+  'sheenRoughness', 'specular', 'specularColor'
+]);
+const ALL_MATERIAL_TEXTURE_SLOTS = Object.freeze([...MATERIAL_TEXTURE_SLOTS, ...EXTENSION_TEXTURE_SLOTS]);
 function samplerForTexture(device, textureAsset) {
   return device.createSampler({
     addressModeU: textureAsset?.addressModeU || 'repeat',
@@ -643,11 +647,79 @@ function samplerForTexture(device, textureAsset) {
     maxAnisotropy: 1
   });
 }
+
+function ensureExtensionTextureArray(device, textureAssets) {
+  const width = Math.max(1, ...EXTENSION_TEXTURE_SLOTS.map(slot => Number(textureAssets[slot]?.width) || 1));
+  const height = Math.max(1, ...EXTENSION_TEXTURE_SLOTS.map(slot => Number(textureAssets[slot]?.height) || 1));
+  const maxDimension = Number(device.limits?.maxTextureDimension2D || 8192);
+  const maxLayers = Number(device.limits?.maxTextureArrayLayers || 256);
+  if (width > maxDimension || height > maxDimension || EXTENSION_TEXTURE_SLOTS.length > maxLayers) {
+    throw new RangeError('PStudio material extension texture array exceeds this WebGPU device limits.');
+  }
+  const samplerSource = EXTENSION_TEXTURE_SLOTS.map(slot => textureAssets[slot]).find(Boolean) || null;
+  if (samplerSource) {
+    const samplerKey = source => [
+      source.addressModeU || 'repeat', source.addressModeV || 'repeat',
+      source.magFilter || 'linear', source.minFilter || 'linear'
+    ].join('|');
+    const expectedSampler = samplerKey(samplerSource);
+    for (const slot of EXTENSION_TEXTURE_SLOTS) {
+      const source = textureAssets[slot];
+      if (source && samplerKey(source) !== expectedSampler) {
+        throw new Error('PStudio extension texture array requires matching sampler state across extension maps.');
+      }
+    }
+  }
+  const texture = device.createTexture({
+    label: 'PStudio Packed Material Extension Maps',
+    size: { width, height, depthOrArrayLayers: EXTENSION_TEXTURE_SLOTS.length },
+    dimension: '2d',
+    format: 'rgba8unorm',
+    usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
+  });
+  const ratios = {};
+  for (let layer = 0; layer < EXTENSION_TEXTURE_SLOTS.length; layer += 1) {
+    const slot = EXTENSION_TEXTURE_SLOTS[layer];
+    const source = textureAssets[slot];
+    if (!source) { ratios[slot] = [1, 1]; continue; }
+    const sourceWidth = Number(source.width), sourceHeight = Number(source.height);
+    if (!Number.isSafeInteger(sourceWidth) || !Number.isSafeInteger(sourceHeight) ||
+        sourceWidth < 1 || sourceHeight < 1 ||
+        !(source.data instanceof Uint8Array) || source.data.length !== sourceWidth * sourceHeight * 4) {
+      texture.destroy();
+      throw new TypeError('PStudio extension map is not a valid RGBA8 image: ' + slot);
+    }
+    const padded = new Uint8Array(width * height * 4);
+    padded.fill(255);
+    const sourceRowBytes = sourceWidth * 4, targetRowBytes = width * 4;
+    for (let row = 0; row < sourceHeight; row += 1) {
+      padded.set(source.data.subarray(row * sourceRowBytes, (row + 1) * sourceRowBytes), row * targetRowBytes);
+    }
+    device.queue.writeTexture(
+      { texture, origin: { x: 0, y: 0, z: layer } },
+      padded,
+      { bytesPerRow: targetRowBytes, rowsPerImage: height },
+      { width, height, depthOrArrayLayers: 1 }
+    );
+    ratios[slot] = [sourceWidth / width, sourceHeight / height];
+  }
+  return Object.freeze({
+    texture,
+    view: texture.createView({ dimension: '2d-array', baseArrayLayer: 0, arrayLayerCount: EXTENSION_TEXTURE_SLOTS.length }),
+    sampler: samplerForTexture(device, samplerSource),
+    ratios: Object.freeze(ratios)
+  });
+}
+
 function ensureMaterial(state, device, material, textures) {
   const ids = material.textureIds || { baseColor: material.baseColorTextureId };
   const textureAssets = Object.fromEntries(MATERIAL_TEXTURE_SLOTS.map(slot => [
     slot, ids[slot] ? textures.get(ids[slot]) : null
   ]));
+  const extensionTextureAssets = Object.fromEntries(EXTENSION_TEXTURE_SLOTS.map(slot => [
+    slot, ids[slot] ? textures.get(ids[slot]) : null
+  ]));
+  const allTextureAssets = { ...textureAssets, ...extensionTextureAssets };
   const signature = JSON.stringify({
     baseColor: material.baseColor, emissive: material.emissive, metallic: material.metallic,
     roughness: material.roughness, opacity: material.opacity, alphaMode: material.alphaMode,
@@ -660,13 +732,13 @@ function ensureMaterial(state, device, material, textures) {
     transmission: material.transmission, thickness: material.thickness, ior: material.ior, clearcoatNormalScale: material.clearcoatNormalScale,
     attenuationDistance: material.attenuationDistance, attenuationColor: material.attenuationColor,
     unlit: material.unlit, textureIds: ids, textureTransforms: material.textureTransforms,
-    textureRevisions: Object.fromEntries(MATERIAL_TEXTURE_SLOTS.map(slot => [
-      slot, [textureAssets[slot]?.revision || 0, textureAssets[slot]?.fingerprint || 0]
+    textureRevisions: Object.fromEntries(ALL_MATERIAL_TEXTURE_SLOTS.map(slot => [
+      slot, [allTextureAssets[slot]?.revision || 0, allTextureAssets[slot]?.fingerprint || 0]
     ]))
   });
   let record = state.materials.get(material.id);
   if (record && record.signature !== signature) {
-    try { record.buffer.destroy(); } catch (_) {}
+    try { record.buffer.destroy(); record.extensionTexture?.destroy?.(); } catch (_) {}
     state.materials.delete(material.id);
     record = null;
   }
@@ -689,8 +761,14 @@ function ensureMaterial(state, device, material, textures) {
       entries.push({ binding: 1 + index * 2, resource: gpuTexture.view });
       entries.push({ binding: 2 + index * 2, resource: sampler });
     }
+    const extensionArray = ensureExtensionTextureArray(device, extensionTextureAssets);
+    entries.push({ binding: 21, resource: extensionArray.view });
+    entries.push({ binding: 22, resource: extensionArray.sampler });
     const bindGroup = device.createBindGroup({ layout: state.materialLayout, entries });
-    record = { buffer, bindGroup, signature, textures: records };
+    record = {
+      buffer, bindGroup, signature, textures: records,
+      extensionTexture: extensionArray.texture, extensionTextureRatios: extensionArray.ratios
+    };
     state.materials.set(material.id, record);
   }
   const data = new Float32Array(192);
@@ -748,8 +826,12 @@ function ensureMaterial(state, device, material, textures) {
     const offset = transform.offset || [0, 0];
     const scale = transform.scale || [1, 1];
     const rotation = Number(transform.rotation || 0);
+    const ratio = EXTENSION_TEXTURE_SLOTS.includes(slot) ? record.extensionTextureRatios[slot] || [1, 1] : [1, 1];
     const base = 56 + index * 8;
-    data.set([Number(offset[0] || 0), Number(offset[1] || 0), Number(scale[0] ?? 1), Number(scale[1] ?? 1)], base);
+    data.set([
+      Number(offset[0] || 0) * ratio[0], Number(offset[1] || 0) * ratio[1],
+      Number(scale[0] ?? 1) * ratio[0], Number(scale[1] ?? 1) * ratio[1]
+    ], base);
     data.set([Math.cos(rotation), Math.sin(rotation), Number(transform.texCoord || 0), 0], base + 4);
   });
   device.queue.writeBuffer(record.buffer, 0, data);
