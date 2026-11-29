@@ -86,7 +86,7 @@ test('browser runner does not substitute estimated GPU allocation for measured h
   };
  };
  const runner=createPStudioPVCSBrowserRunner({getEngine:()=>engine,settleFrames:0});
- await assert.rejects(runner.runVariant({variant:'baseline',domain:'memory',context:CONTEXT}),/must be finite/);
+ await assert.rejects(runner.runVariant({variant:'baseline',domain:'memory',context:CONTEXT}),/metric memoryBytes is unavailable/);
 });
 
 test('browser runner requires at least two captures for temporal comparison',async()=>{
