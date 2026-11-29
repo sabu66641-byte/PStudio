@@ -22,7 +22,7 @@ This is an engineering translation of high-end real-time rendering research, not
 |---|---|---|
 | Renderer ownership | PStudio contracts, Asset/Scene, Render Graph, direct WebGPU scene renderer | Production bridge still requires Three.js Scene/Camera; website and package still import Three.js/GLTFLoader |
 | Geometry | BVH, instancing, world LOD and streaming APIs | No complete PStudio meshlet/cluster visibility pipeline with GPU culling/occlusion and production executor |
-| Assets | GLB loader, sparse accessors, codec adapter seams | Single-file GLB/embedded BIN constraints; external glTF buffers and fully vendored offline Draco/Basis/Meshopt remain |
+| Assets | GLB + JSON glTF loader, sparse accessors, caller-controlled URI resolver for external buffers/images, codec adapter seams | Offline/versioned vendored Draco/Basis/Meshopt distributions remain; resolver policy and fetch lifecycle belong to the host application |
 | Materials | PBR, toon/unlit, clearcoat, sheen, specular, transmission/volume slots | Anisotropy, iridescence, dispersion, diffuse transmission; extension texture-array mip/format validation |
 | Animation | Animation sampling and GPU vertex skinning | GPU morph-target path and full GPU-resident palette pipeline need completion/validation |
 | GI | SH-probe diffusion and depth-aware screen-space approximation | Not visibility-complete multi-bounce GI; add visibility, relocation, cache invalidation and temporal confidence |
@@ -30,6 +30,12 @@ This is an engineering translation of high-end real-time rendering research, not
 | Temporal | Render Graph/history helpers | No demonstrated motion-vector-driven TAA/temporal upscale in independent production path |
 | PVCS | Separated metrics, reversible frame-budget override and A/B runners | Production candidate calibration/registry and evidence-backed actuation remain |
 | Native | C++17 runtime contracts and platform compile jobs | Compile is not proof of actual rendering, compute, RT, image parity or device performance |
+
+
+
+## External glTF resource loading update
+
+The PStudio-native glTF entry point accepts either a GLB byte container or a JSON glTF document/string. External buffer and image URIs are resolved only through the host-provided `resolveUri(uri, context)` callback; the loader does not perform implicit network access. The resolver receives a resource kind and index, and must return an ArrayBuffer or typed-array view. This supports browser, desktop, offline, sandboxed and authenticated asset systems without coupling the renderer to Three.js or a particular fetch policy. Meshopt and Draco bufferView decoding now consume any resolved glTF buffer index, not only GLB BIN buffer zero.
 
 ## Ordered implementation path
 
@@ -54,7 +60,7 @@ Regular WebGPU material textures now have asset-time mip chains:
 - Samplers use the actual mip range and preserve glTF mip filter choices. Anisotropy 8 is requested only when mag/min/mip filters are all linear; the implementation clamps to hardware support.
 - Default mip-chain memory budget is 512 MiB and can be explicitly overridden; glTF textures whose sampler does not request mip filtering remain non-mipmapped.
 
-The packed extension texture array still has a single mip level. This patch does not claim full mip coverage for all extension maps. A glTF image referenced as both a normal map and another linear-data slot is intentionally uploaded as distinct mip-semantic variants; color-space equality alone is not enough to share mip data.
+The packed extension texture array now allocates and uploads semantic mip chains as well: clearcoat normal maps are renormalized, sheen/specular color maps filter in linear light, and scalar/data maps remain linear data. Unused array layers are not uploaded. A glTF image referenced as both a normal map and another slot is intentionally uploaded as distinct mip-semantic variants; color-space equality alone is not enough to share mip data.
 
 ## Non-negotiable preservation and promotion gates
 
