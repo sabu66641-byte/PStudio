@@ -1,6 +1,7 @@
 /* PStudio-owned classic Worker for renderer-neutral glTF codec decoding. */
 'use strict';
 let dracoModulePromise = null;
+let basisModulePromise = null;
 const jobs = new Map();
 
 function decoderBase(value) {
@@ -25,6 +26,53 @@ async function getDracoModule(baseUrl) {
   }
   return dracoModulePromise;
 }
+async function getBasisModule(baseUrl) {
+  if (!basisModulePromise) {
+    basisModulePromise = (async () => {
+      const base = decoderBase(baseUrl || 'https://cdn.jsdelivr.net/gh/BinomialLLC/basis_universal@073eb6a0a34a23d77e75e54f41dcd9653a52da83/webgl/transcoder/build/');
+      if (typeof self.BASIS !== 'function') importScripts(base + 'basis_transcoder.js');
+      if (typeof self.BASIS !== 'function') throw new Error('The Basis Universal transcoder did not expose BASIS().');
+      const module = await self.BASIS({ locateFile: path => base + path });
+      if (!module || typeof module.KTX2File !== 'function') throw new TypeError('The Basis Universal module is missing KTX2File.');
+      if (typeof module.initializeBasis === 'function') await module.initializeBasis();
+      return module;
+    })().catch(error => {
+      basisModulePromise = null;
+      throw error;
+    });
+  }
+  return basisModulePromise;
+}
+async function decodeBasis(payload) {
+  const module = await getBasisModule(payload.decoderBaseUrl);
+  const bytes = payload.bytes instanceof Uint8Array ? payload.bytes : new Uint8Array(payload.bytes);
+  if (!bytes.byteLength) throw new RangeError('Basis KTX2 input buffer is empty.');
+  const file = new module.KTX2File(bytes);
+  try {
+    if (!file.isValid()) throw new TypeError('Basis Universal rejected the KTX2 texture container.');
+    const width = Number(file.getWidth()), height = Number(file.getHeight());
+    if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1) {
+      throw new RangeError('Basis KTX2 base level dimensions are invalid.');
+    }
+    if (Number(file.getFaces()) !== 1 || Number(file.getLayers()) > 1) {
+      throw new TypeError('PStudio GLTF Basis transcoding currently accepts a single 2D image per texture.');
+    }
+    if (!file.startTranscoding()) throw new Error('Basis KTX2 startTranscoding() failed.');
+    const format = 13; // transcoder_texture_format::cTFRGBA32
+    const decodedBytes = Number(file.getImageTranscodedSizeInBytes(0, 0, 0, format));
+    if (!Number.isSafeInteger(decodedBytes) || decodedBytes !== width * height * 4) {
+      throw new RangeError('Basis Universal returned an unexpected RGBA32 output size.');
+    }
+    const data = new Uint8Array(decodedBytes);
+    const success = file.transcodeImageWithFlags(data, 0, 0, 0, format, 0, -1, -1);
+    if (!success) throw new Error('Basis Universal KTX2 RGBA32 transcode failed.');
+    return { width, height, data };
+  } finally {
+    try { file.close?.(); } catch (_) {}
+    try { file.delete?.(); } catch (_) {}
+  }
+}
+
 function semanticComponentType(semantic) {
   return String(semantic).startsWith('JOINTS_') ? 5123 : 5126;
 }
@@ -77,6 +125,11 @@ self.onmessage = async event => {
   const message = event.data || {};
   const id = message.id;
   try {
+    if (message.type === 'DECODE_BASIS') {
+      const result = await decodeBasis(message.payload || {});
+      send(id, { ok: true, result }, [result.data.buffer]);
+      return;
+    }
     if (message.type === 'DECODE_DRACO') {
       const result = await decodeDraco(message.payload || {});
       const transfer = [];
