@@ -54,7 +54,7 @@ Regular WebGPU material textures now have asset-time mip chains:
 - Samplers use the actual mip range and preserve glTF mip filter choices. Anisotropy 8 is requested only when mag/min/mip filters are all linear; the implementation clamps to hardware support.
 - Default mip-chain memory budget is 512 MiB and can be explicitly overridden; glTF textures whose sampler does not request mip filtering remain non-mipmapped.
 
-The packed extension texture array still has a single mip level. This patch does not claim full mip coverage for all extension maps.
+The packed extension texture array still has a single mip level. This patch does not claim full mip coverage for all extension maps. A glTF image referenced as both a normal map and another linear-data slot is intentionally uploaded as distinct mip-semantic variants; color-space equality alone is not enough to share mip data.
 
 ## Non-negotiable preservation and promotion gates
 

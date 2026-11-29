@@ -365,7 +365,10 @@ test('GLB loader imports PBR texture slots, UV transforms and common KHR materia
  });
  assert.equal(report.supported,true);
  const material=asset.materials[0];
- assert.equal(asset.textures.length,2,'same image is retained with separate sRGB and linear interpretations');
+ assert.equal(asset.textures.length,3,'same image is retained as separate sRGB color, linear data and tangent-space normal mip variants');
+ assert.equal(asset.textures.find(texture=>texture.id===material.textureIds.normal).mipSemantic,'normal');
+ assert.equal(asset.textures.find(texture=>texture.id===material.textureIds.metallicRoughness).mipSemantic,'data');
+ assert.equal(asset.textures.find(texture=>texture.id===material.textureIds.baseColor).mipSemantic,'color-srgb');
  assert.ok(material.textureIds.baseColor);
  assert.ok(material.textureIds.metallicRoughness);
  assert.ok(material.textureIds.normal);

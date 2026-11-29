@@ -677,7 +677,7 @@ test('independent WebGPU uploads sRGB and renormalized normal mip chains with an
     geometries: [{ id: 'geo.texture-mips', positions: new Float32Array([0,0,0, 1,0,0, 0,1,0]), indices: new Uint16Array([0,1,2]) }],
     textures: [
       { id: 'tex.color-mips', width: 4, height: 4, data: new Uint8Array(64).fill(192), format: 'rgba8unorm-srgb', mipSemantic: 'color-srgb' },
-      { id: 'tex.normal-mips', width: 4, height: 4, data: Uint8Array.from({ length: 16 }, () => [128,128,255,255]).flat(), format: 'rgba8unorm', mipSemantic: 'normal' }
+      { id: 'tex.normal-mips', width: 4, height: 4, data: Uint8Array.from({ length: 64 }, (_, index) => [128,128,255,255][index % 4]), format: 'rgba8unorm', mipSemantic: 'normal' }
     ],
     materials: [{ id: 'mat.texture-mips', model: 'pbr', textureIds: { baseColor: 'tex.color-mips', normal: 'tex.normal-mips' } }],
     entities: [{ id: 'entity.texture-mips', geometryId: 'geo.texture-mips', materialId: 'mat.texture-mips' }]
