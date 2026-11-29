@@ -30,7 +30,10 @@ const WGSL = [
 '  physical: vec4<f32>,',
 '  sheen: vec4<f32>,',
 '  specular: vec4<f32>,',
-'  textureTransforms: array<vec4<f32>, 16>,',
+'  textureFlags3: vec4<f32>,',
+'  volume: vec4<f32>,',
+'  volumeColor: vec4<f32>,',
+'  textureTransforms: array<vec4<f32>, 20>,',
 '};',
 '@group(0) @binding(0) var<uniform> frame: FrameData;',
 '@group(0) @binding(1) var iblTexture: texture_2d<f32>;',
@@ -54,6 +57,10 @@ const WGSL = [
 '@group(1) @binding(14) var emissiveSampler: sampler;',
 '@group(1) @binding(15) var alphaTexture: texture_2d<f32>;',
 '@group(1) @binding(16) var alphaSampler: sampler;',
+'@group(1) @binding(17) var transmissionTexture: texture_2d<f32>;',
+'@group(1) @binding(18) var transmissionSampler: sampler;',
+'@group(1) @binding(19) var thicknessTexture: texture_2d<f32>;',
+'@group(1) @binding(20) var thicknessSampler: sampler;',
 'fn directionToLatLong(direction: vec3<f32>) -> vec2<f32> {',
 '  let d = normalize(direction);',
 '  return vec2<f32>(atan2(d.z, d.x) / 6.28318530718 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.14159265359 + 0.5);',
@@ -207,6 +214,21 @@ const WGSL = [
 '  direct += sheenColor * sheenResponse * (1.0 - roughness) * 0.25;',
 '  let specularTint = mix(vec3<f32>(1.0), material.specular.rgb, clamp(material.specular.a, 0.0, 1.0));',
 '  direct *= specularTint;',
+'  var transmission = clamp(material.physical.z, 0.0, 1.0);',
+'  if (material.textureFlags3.x > 0.5) {',
+'    transmission *= textureSample(transmissionTexture, transmissionSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[17].z > 0.5), 16u)).r;',
+'  }',
+'  var thickness = max(material.volume.x, 0.0);',
+'  if (material.textureFlags3.y > 0.5) {',
+'    thickness *= textureSample(thicknessTexture, thicknessSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[19].z > 0.5), 18u)).g;',
+'  }',
+'  let refractedDirection = refract(-v, n, 1.0 / max(material.volume.y, 1.0001));',
+'  let refractedIbl = textureSample(iblTexture, iblSampler, directionToLatLong(refractedDirection)).rgb;',
+'  var volumeAttenuation = vec3<f32>(1.0);',
+'  if (material.volume.z > 0.0) {',
+'    volumeAttenuation = pow(max(material.volumeColor.rgb, vec3<f32>(0.0001)), vec3<f32>(thickness / material.volume.z));',
+'  }',
+'  let transmittedRadiance = albedo * refractedIbl * volumeAttenuation;',
 '  if (material.materialFlags.x > 0.5 && material.materialFlags.x < 1.5) { direct = vec3<f32>(0.0); ambient = vec3<f32>(0.0); }',
 '  if (material.materialFlags.x > 1.5) {',
 '    let toonLuminance = dot(direct, vec3<f32>(0.2126, 0.7152, 0.0722));',
@@ -215,7 +237,7 @@ const WGSL = [
 '  }',
 '  let isUnlit = material.materialFlags.x > 0.5 && material.materialFlags.x < 1.5;',
 '  let litColor = select(direct + ambient, albedo, isUnlit);',
-'  let linearColor = max(litColor + emissive * material.emissiveColor.a, vec3<f32>(0.0));',
+'  let linearColor = max(mix(litColor, transmittedRadiance, transmission) + emissive * material.emissiveColor.a, vec3<f32>(0.0));',
 '  let mapped = linearColor / (linearColor + vec3<f32>(1.0));',
 '  let srgb = select(1.055 * pow(mapped, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), mapped * 12.92, mapped <= vec3<f32>(0.0031308));',
 '  let outputColor = select(srgb, linearColor, frame.lightCount.w > 0.5);',
@@ -388,9 +410,9 @@ function ensurePipeline(state, api, target = {}) {
     ]
   });
   const materialEntries = [
-    { binding: 0, visibility: shaderStage.FRAGMENT, buffer: { type: 'uniform', minBindingSize: 400 } }
+    { binding: 0, visibility: shaderStage.FRAGMENT, buffer: { type: 'uniform', minBindingSize: 512 } }
   ];
-  for (let slot = 0; slot < 8; slot += 1) {
+  for (let slot = 0; slot < 10; slot += 1) {
     materialEntries.push({ binding: 1 + slot * 2, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } });
     materialEntries.push({ binding: 2 + slot * 2, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } });
   }
@@ -521,7 +543,7 @@ function ensureDefaultMaterialTexture(state, device, slot) {
 
 const MATERIAL_TEXTURE_SLOTS = Object.freeze([
   'baseColor', 'normal', 'metallicRoughness', 'metalness',
-  'roughness', 'occlusion', 'emissive', 'alpha'
+  'roughness', 'occlusion', 'emissive', 'alpha', 'transmission', 'thickness'
 ]);
 function samplerForTexture(device, textureAsset) {
   return device.createSampler({
@@ -549,6 +571,8 @@ function ensureMaterial(state, device, material, textures) {
     sheen: material.sheen, sheenRoughness: material.sheenRoughness,
     sheenColor: material.sheenColor, specularColor: material.specularColor,
     specularIntensity: material.specularIntensity, emissiveStrength: material.emissiveStrength,
+    transmission: material.transmission, thickness: material.thickness, ior: material.ior,
+    attenuationDistance: material.attenuationDistance, attenuationColor: material.attenuationColor,
     unlit: material.unlit, textureIds: ids, textureTransforms: material.textureTransforms,
     textureRevisions: Object.fromEntries(MATERIAL_TEXTURE_SLOTS.map(slot => [
       slot, [textureAssets[slot]?.revision || 0, textureAssets[slot]?.fingerprint || 0]
@@ -563,10 +587,10 @@ function ensureMaterial(state, device, material, textures) {
   if (!record) {
     const buffer = device.createBuffer({
       label: 'PStudio Material Uniform ' + material.id,
-      size: 400,
+      size: 512,
       usage: bufferUsage('UNIFORM') | bufferUsage('COPY_DST')
     });
-    const entries = [{ binding: 0, resource: { buffer, offset: 0, size: 400 } }];
+    const entries = [{ binding: 0, resource: { buffer, offset: 0, size: 512 } }];
     const records = {};
     for (let index = 0; index < MATERIAL_TEXTURE_SLOTS.length; index += 1) {
       const slot = MATERIAL_TEXTURE_SLOTS[index];
@@ -583,7 +607,7 @@ function ensureMaterial(state, device, material, textures) {
     record = { buffer, bindGroup, signature, textures: records };
     state.materials.set(material.id, record);
   }
-  const data = new Float32Array(100);
+  const data = new Float32Array(128);
   data.set(material.baseColor || [1, 1, 1, 1], 0);
   data.set([
     material.metallic ?? 0, material.roughness ?? 0.7,
@@ -624,13 +648,19 @@ function ensureMaterial(state, device, material, textures) {
     ...(material.specularColor || [1, 1, 1]).slice(0, 3).map(Number),
     material.specularIntensity ?? 1
   ], 32);
+  data.set([ids.transmission ? 1 : 0, ids.thickness ? 1 : 0, 0, 0], 36);
+  data.set([
+    material.thickness ?? 0, material.ior ?? 1.5,
+    Number.isFinite(Number(material.attenuationDistance)) ? Number(material.attenuationDistance) : 0, 0
+  ], 40);
+  data.set([...(material.attenuationColor || [1, 1, 1]).slice(0, 3).map(Number), 1], 44);
   const transforms = material.textureTransforms || {};
   MATERIAL_TEXTURE_SLOTS.forEach((slot, index) => {
     const transform = transforms[slot] || {};
     const offset = transform.offset || [0, 0];
     const scale = transform.scale || [1, 1];
     const rotation = Number(transform.rotation || 0);
-    const base = 36 + index * 8;
+    const base = 48 + index * 8;
     data.set([Number(offset[0] || 0), Number(offset[1] || 0), Number(scale[0] ?? 1), Number(scale[1] ?? 1)], base);
     data.set([Math.cos(rotation), Math.sin(rotation), Number(transform.texCoord || 0), 0], base + 4);
   });
