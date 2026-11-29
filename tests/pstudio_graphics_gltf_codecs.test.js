@@ -48,8 +48,43 @@ test('PStudio Draco and Basis codecs fail closed when no native WASM decoder is 
   assert.equal(adapter.meshoptAvailable, true);
   assert.equal(adapter.dracoAvailable, false);
   assert.equal(adapter.basisAvailable, false);
-  await assert.rejects(adapter.decodeDracoPrimitive({ bytes: new Uint8Array([1]) }), /PStudio Draco WASM decoder callback/);
-  await assert.rejects(adapter.decodeBasisTexture({ bytes: new Uint8Array([1]) }), /PStudio Basis Universal transcoder callback/);
+  await assert.rejects(adapter.decodeDracoPrimitive({ bytes: new Uint8Array([1]) }), /requires a Web Worker/);
+  await assert.rejects(adapter.decodeBasisTexture({ bytes: new Uint8Array([1]) }), /requires a Web Worker/);
+});
+
+
+test('PStudio codec adapter routes Draco and Basis decoding through its isolated WASM worker', async () => {
+  const { createPStudioGLTFCodecAdapter } = await import('../static/pstudio_graphics_gltf_codecs.mjs');
+  const messages = [];
+  class FakeWorker {
+    constructor(url) { this.url = url; this.terminated = false; FakeWorker.instance = this; }
+    postMessage(message) {
+      messages.push(message);
+      const result = message.type === 'DECODE_BASIS'
+        ? { width: 1, height: 1, data: new Uint8Array([11,22,33,255]) }
+        : {
+            attributes: { POSITION: { data: new Float32Array([0,0,0]), components: 3, componentType: 5126 } },
+            indices: new Uint32Array([0,0,0])
+          };
+      queueMicrotask(() => this.onmessage?.({ data: { id: message.id, ok: true, result } }));
+    }
+    terminate() { this.terminated = true; }
+  }
+  const adapter = createPStudioGLTFCodecAdapter({ WorkerConstructor: FakeWorker });
+  assert.equal(adapter.dracoAvailable, true);
+  assert.equal(adapter.basisAvailable, true);
+  const draco = await adapter.decodeDracoPrimitive({
+    bytes: new Uint8Array([1,2,3]), attributes: { POSITION: 0 }
+  });
+  assert.equal(draco.attributes.POSITION.components, 3);
+  const basis = await adapter.decodeBasisTexture({
+    bytes: new Uint8Array([4,5,6]), mimeType: 'image/ktx2', textureIndex: 2, slot: 'baseColor'
+  });
+  assert.deepEqual(Array.from(basis.data), [11,22,33,255]);
+  assert.deepEqual(messages.map(message => message.type), ['DECODE_DRACO','DECODE_BASIS']);
+  assert.ok(FakeWorker.instance.url.endsWith('pstudio_graphics_codec_worker.js'));
+  adapter.dispose();
+  assert.equal(FakeWorker.instance.terminated, true);
 });
 
 test('PStudio Meshopt decoder rejects oversize and malformed compressed view metadata', async () => {
