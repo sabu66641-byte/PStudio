@@ -909,7 +909,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   const activeMaterialIds = new Set();
   const activeBatchKeys = new Set();
   const activeTextureIds = new Set();
-  const textureSlots = ['baseColor','normal','metallicRoughness','metalness','roughness','occlusion','emissive','alpha'];
+  const textureSlots = ['baseColor','normal','metallicRoughness','metalness','roughness','occlusion','emissive','alpha','transmission','thickness'];
   for (const entity of scene.entities) {
     if (!entity.visible) continue;
     const geometry = geometries.get(entity.geometryId);
