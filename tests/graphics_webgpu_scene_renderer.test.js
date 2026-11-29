@@ -73,12 +73,12 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.equal(stats.submits, 1);
   assert.equal(stats.indexedDraws, 1);
   assert.equal(stats.buffers, 7);
-  assert.equal(stats.textures, 14, 'depth, IBL, shadow, ten base material slots and one extension array are cached');
+  assert.equal(stats.textures, 15, 'depth, IBL, shadow, ten base material slots and one extension array are cached');
   assert.ok(stats.writeSizes.every(size => size % 4 === 0), 'WebGPU queue writes must be four-byte aligned');
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 2);
   assert.equal(stats.buffers, 7, 'geometry, frame, material, instance and identity-skin GPU buffers should be reused');
-  assert.equal(stats.textures, 14, 'depth, IBL, shadow, ten base material slots and one extension array are reused');
+  assert.equal(stats.textures, 15, 'depth, IBL, shadow, ten base material slots and one extension array are reused');
   assert.equal(handle.dispose(), true);
 });
 
@@ -136,7 +136,7 @@ test('independent WebGPU scene renderer batches repeated geometry and materials 
   renderPStudioGraphicsSceneFrame(frame, api, state);
   assert.equal(stats.drawCalls, 2);
   assert.equal(stats.buffers, 7, 'steady-state instanced frames must reuse their GPU buffers including the identity skin palette');
-  assert.equal(stats.textures, 14, 'depth, IBL, shadow, ten base material slots and one extension array must be reused');
+  assert.equal(stats.textures, 15, 'depth, IBL, shadow, ten base material slots and one extension array must be reused');
 });
 
 test('independent WebGPU PBR path samples PStudio-owned sRGB base-color textures', async () => {
@@ -157,8 +157,8 @@ test('independent WebGPU PBR path samples PStudio-owned sRGB base-color textures
     scene,
     view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
   }, api, {}), true);
-  assert.equal(stats.textureWrites, 11, 'Base Color, IBL and nine base-map fallback textures upload once');
-  assert.equal(stats.textures, 14, 'depth, IBL, shadow, Base Color, nine base fallbacks and one extension array are allocated');
+  assert.equal(stats.textureWrites, 12, 'Base Color, IBL and nine base-map fallback textures upload once');
+  assert.equal(stats.textures, 15, 'depth, IBL, shadow, Base Color, nine base fallbacks and one extension array are allocated');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(baseColorTexture, baseColorSampler/);
   assert.equal(scene.textures[0].format, 'rgba8unorm-srgb', 'the owned Base Color texture retains its sRGB encoding');
 });
@@ -227,7 +227,7 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   for (const id of ['glass.transmission','glass.thickness']) {
     assert.equal(state.textures.has(id), true, 'directly sampled GPU texture must survive consecutive frames: ' + id);
   }
-  assert.equal(stats.textureWrites, 18, 'seven extension-array maps, two direct extension maps, eight base-map fallbacks and neutral IBL upload once');
+  assert.equal(stats.textureWrites, 19, 'seven extension-array maps, two direct extension maps, eight base-map fallbacks and neutral IBL and BRDF fallback upload once');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(transmissionTexture, transmissionSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(thicknessTexture, thicknessSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatTexture, clearcoatSampler/);
@@ -241,6 +241,33 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /vec3<f32>\(materialUv\(select\(input\.uv, input\.uv2, material\.textureTransforms\[33\]/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\(-v, n/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /volumeAttenuation/);
+});
+
+
+test('independent PBR renderer binds a Render Graph integrated BRDF LUT instead of its neutral fallback', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame, PSTUDIO_WEBGPU_SCENE_WGSL }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.brdf-lut',
+    geometries: [{ id: 'geo', positions: [0,0,0,1,0,0,0,1,0] }],
+    materials: [{ id: 'mat', model: 'pbr', roughness: 0.45 }],
+    entities: [{ id: 'entity', geometryId: 'geo', materialId: 'mat' }]
+  });
+  const { device } = fakeDevice();
+  const api = { device, canvas: { width: 320, height: 180 }, getCapabilities: () => ({ format: 'rgba8unorm' }), getCurrentSurfaceView: () => ({}) };
+  const brdfLutView = { id: 'render-graph-brdf-lut-view' };
+  const state = {};
+  assert.equal(renderPStudioGraphicsSceneFrame({
+    scene,
+    view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] },
+    renderTarget: { brdfLutView }
+  }, api, state), true);
+  assert.equal(state.frameBindGroup.entries.find(entry => entry.binding === 6).resource, brdfLutView);
+  assert.ok(state.brdfLutSampler);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /brdfLutTexture/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /brdfLookup\.x/);
 });
 
 test('independent WebGPU renderer draws each geometry material group with correct element ranges', async () => {
