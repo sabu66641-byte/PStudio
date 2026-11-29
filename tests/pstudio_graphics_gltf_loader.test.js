@@ -128,7 +128,7 @@ test('GLB loader routes KHR_texture_basisu image sources through the PStudio tra
  };
  const {asset,report}=await loadPStudioGLB(basisGlb,{codecs});
  assert.equal(report.supported,true);
- assert.equal(calls,5);
+ assert.equal(calls,1,'the same embedded Basis image is transcoded once and shared by material slots');
  assert.ok(asset.textures.some(texture=>texture.format==='rgba8unorm-srgb'));
 });
 
