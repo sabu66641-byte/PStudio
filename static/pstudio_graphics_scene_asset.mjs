@@ -228,6 +228,9 @@ function entityDescriptor(input) {
     sourceObjectId: input.sourceObjectId == null ? null : String(input.sourceObjectId),
     nodeId: input.nodeId == null ? null : String(input.nodeId),
     skinId: input.skinId == null ? null : String(input.skinId),
+    skinPalette: input.skinPalette == null ? null : Object.freeze(Array.from(input.skinPalette, (matrix, index) =>
+      Object.freeze(vector(matrix, 16, 'Entity skin palette matrix ' + index))
+    )),
     morphWeights: Object.freeze(Array.from(input.morphWeights || [], (value, index) => {
       const number = Number(value);
       if (!Number.isFinite(number)) throw new TypeError('Entity morph weight ' + index + ' must be finite.');
