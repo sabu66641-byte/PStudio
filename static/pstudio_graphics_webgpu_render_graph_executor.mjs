@@ -432,32 +432,62 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     return async context => {
       if (disposed) throw new Error("PStudio WebGPU Render Graph executor is disposed.");
       const outputResource = getResource(context, outputName);
-      const outputView = viewOf(outputResource);
+      const outputTexture = textureOf(outputResource);
+      const mipCount = stage === "ibl-prefilter"
+        ? Math.max(1, Math.min(5, Number(outputResource.mipLevelCount || outputResource.descriptor?.mipLevelCount || 1)))
+        : 1;
+      if (mipCount > 1 && typeof outputTexture?.createView !== "function") {
+        throw new TypeError("GGX IBL prefilter requires a mipmapped GPU texture resource.");
+      }
       const outputFormat = outputResource.format || outputResource.descriptor?.format || (outputName === "outputSurface" ? options.outputFormat || "bgra8unorm" : "rgba16float");
       const pipeline = makeFullscreenPipeline(stage, outputFormat, inputNames);
-      const params = parametersFor(stage);
-      device.queue.writeBuffer(pipeline.parameterBuffer, 0, params);
-      const entries = [
-        { binding: 0, resource: { buffer: pipeline.parameterBuffer, offset: 0, size: 112 } },
-        { binding: 1, resource: sampler }
-      ];
-      inputNames.forEach((name, index) => entries.push({ binding: index + 2, resource: viewOf(getResource(context, name)) }));
-      const bindGroup = device.createBindGroup({ layout: pipeline.layout, entries });
+      const inputViews = inputNames.map(name => viewOf(getResource(context, name)));
       const encoder = device.createCommandEncoder({ label: "PStudio Render Graph " + stage });
-      const pass = encoder.beginRenderPass({
-        label: "PStudio Render Graph " + stage,
-        colorAttachments: [{
-          view: outputView,
-          clearValue: { r: 0, g: 0, b: 0, a: 1 },
-          loadOp: "clear", storeOp: "store"
-        }]
-      });
-      pass.setPipeline(pipeline.pipeline);
-      pass.setBindGroup(0, bindGroup);
-      pass.draw(3, 1, 0, 0);
-      pass.end();
+      for (let mipLevel = 0; mipLevel < mipCount; mipLevel += 1) {
+        let parameterBuffer = pipeline.parameterBuffer;
+        if (mipLevel > 0) {
+          pipeline.mipParameterBuffers ||= [];
+          parameterBuffer = pipeline.mipParameterBuffers[mipLevel - 1];
+          if (!parameterBuffer) {
+            parameterBuffer = device.createBuffer({
+              label: "PStudio Render Graph " + stage + " Mip " + mipLevel + " Parameters",
+              size: 112,
+              usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST")
+            });
+            pipeline.mipParameterBuffers[mipLevel - 1] = parameterBuffer;
+          }
+        }
+        const params = parametersFor(stage);
+        if (stage === "ibl-prefilter") {
+          params[22] = mipCount > 1
+            ? Math.max(0.045, mipLevel / Math.max(1, mipCount - 1))
+            : clamp(FINITE(frame.iblRoughness, 0.35), 0.045, 1.0);
+        }
+        device.queue.writeBuffer(parameterBuffer, 0, params);
+        const entries = [
+          { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 112 } },
+          { binding: 1, resource: sampler }
+        ];
+        inputViews.forEach((view, index) => entries.push({ binding: index + 2, resource: view }));
+        const bindGroup = device.createBindGroup({ layout: pipeline.layout, entries });
+        const outputView = mipCount > 1
+          ? outputTexture.createView({ baseMipLevel: mipLevel, mipLevelCount: 1 })
+          : viewOf(outputResource);
+        const pass = encoder.beginRenderPass({
+          label: "PStudio Render Graph " + stage + (mipCount > 1 ? " Mip " + mipLevel : ""),
+          colorAttachments: [{
+            view: outputView,
+            clearValue: { r: 0, g: 0, b: 0, a: 1 },
+            loadOp: "clear", storeOp: "store"
+          }]
+        });
+        pass.setPipeline(pipeline.pipeline);
+        pass.setBindGroup(0, bindGroup);
+        pass.draw(3, 1, 0, 0);
+        pass.end();
+      }
       device.queue.submit([encoder.finish()]);
-      return Object.freeze({ executed: true, stage, drawCount: 1, inputCount: inputNames.length });
+      return Object.freeze({ executed: true, stage, drawCount: mipCount, inputCount: inputNames.length });
     };
   }
 
@@ -583,7 +613,8 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
-          iblView: viewOf(ibl), brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
+          iblView: viewOf(ibl), iblMaxMipLevel: Math.max(0, Number(ibl?.mipLevelCount || ibl?.descriptor?.mipLevelCount || 1) - 1),
+          brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
           width: color.width, height: color.height,
           loadOp: "clear", depthLoadOp: "load", linearOutput: true
         }
@@ -639,6 +670,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     disposed = true;
     for (const pipeline of fullscreenCache.values()) {
       try { pipeline.parameterBuffer.destroy(); } catch (_) {}
+      for (const buffer of pipeline.mipParameterBuffers || []) try { buffer?.destroy?.(); } catch (_) {}
     }
     for (const pipeline of depthCache.pipelines.values()) {
       try { pipeline.frameBuffer.destroy(); } catch (_) {}
