@@ -72,12 +72,12 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 1);
   assert.equal(stats.indexedDraws, 1);
-  assert.equal(stats.buffers, 5);
+  assert.equal(stats.buffers, 6);
   assert.equal(stats.textures, 17, 'depth, IBL, shadow and fourteen material texture slots are cached');
   assert.ok(stats.writeSizes.every(size => size % 4 === 0), 'WebGPU queue writes must be four-byte aligned');
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 2);
-  assert.equal(stats.buffers, 5, 'geometry, frame, material and instance GPU buffers should be reused');
+  assert.equal(stats.buffers, 6, 'geometry, frame, material, instance and identity-skin GPU buffers should be reused');
   assert.equal(stats.textures, 17, 'depth, IBL, shadow and fourteen cached PBR texture slots should be reused');
   assert.equal(handle.dispose(), true);
 });
@@ -131,11 +131,11 @@ test('independent WebGPU scene renderer batches repeated geometry and materials 
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
   assert.equal(stats.drawCalls, 1, '128 entities sharing geometry/material should submit one draw call');
   assert.deepEqual(stats.instanceCounts, [128], 'all 128 transforms must be submitted as GPU instances');
-  assert.equal(stats.buffers, 5, 'GPU resource count should depend on unique geometry/material batches, not entity count');
+  assert.equal(stats.buffers, 6, 'GPU resource count should depend on unique geometry/material batches, not entity count');
   assert.equal(stats.writeSizes.every(size => size % 4 === 0), true, 'instance and uniform uploads must be four-byte aligned');
   renderPStudioGraphicsSceneFrame(frame, api, state);
   assert.equal(stats.drawCalls, 2);
-  assert.equal(stats.buffers, 5, 'steady-state instanced frames must reuse their GPU buffers');
+  assert.equal(stats.buffers, 6, 'steady-state instanced frames must reuse their GPU buffers');
   assert.equal(stats.textures, 17, 'depth, IBL, shadow and ten cached PBR texture slots must be reused');
 });
 
@@ -335,12 +335,57 @@ test('independent WebGPU renderer resolves static skin and morph deformation bef
  assert.equal(stats.submits,1);
  assert.equal(state.bindPoseCache.size,1);
  const resolved=[...state.bindPoseCache.values()][0];
- assert.equal(resolved.entities[0].skinId,null);
- assert.equal(resolved.entities[0].morphWeights.length,0);
+ assert.equal(resolved.entities[0].skinId,'skin','skin remains attached so the vertex stage can execute the joint palette');
+ assert.equal(resolved.entities[0].morphWeights.length,0,'morph targets are resolved once before the skinned vertex stream is uploaded');
+ assert.ok(Math.abs(resolved.entities[0].skinPalette[0][12]+2)<1e-6,'mesh-local joint palette includes the inverse mesh-world transform');
  const deformed=resolved.geometries.find(item=>item.id===resolved.entities[0].geometryId);
- assert.ok(deformed);
- assert.equal(deformed.jointIndices,null);
+ assert.ok(deformed,'morph deltas are resolved before GPU skinning');
+ assert.equal(deformed.jointIndices.length,12);
+ assert.equal(deformed.jointWeights.length,12);
  assert.equal(deformed.morphTargets.length,0);
+ assert.match((await import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')).PSTUDIO_WEBGPU_SCENE_WGSL,/skin\.matrices\[indices\.x\]/);
+});
+
+
+test('independent WebGPU renderer validates and uploads GPU joint palettes for skinned draws', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { createPStudioSkinDescriptor }, { renderPStudioGraphicsSceneFrame, PSTUDIO_WEBGPU_SCENE_WGSL }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_animation_core.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const identity = [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.gpu-skinning',
+    geometries: [{
+      id: 'geo.skinned',
+      positions: [0,0,0, 1,0,0, 0,1,0],
+      jointIndices: [0,0,0,0, 0,0,0,0, 0,0,0,0],
+      jointWeights: [1,0,0,0, 1,0,0,0, 1,0,0,0]
+    }],
+    materials: [{ id: 'mat', model: 'pbr' }],
+    nodes: [
+      { id: 'mesh', translation: [0,0,0], rotation: [0,0,0,1], scale: [1,1,1], matrix: identity, worldMatrix: identity },
+      { id: 'joint', translation: [0.5,0,0], rotation: [0,0,0,1], scale: [1,1,1], matrix: identity, worldMatrix: identity }
+    ],
+    skins: [createPStudioSkinDescriptor({ id: 'skin', joints: ['joint'], inverseBindMatrices: [identity] })],
+    entities: [{ id: 'skinned', nodeId: 'mesh', geometryId: 'geo.skinned', materialId: 'mat', skinId: 'skin' }]
+  });
+  const { device, stats } = fakeDevice();
+  const api = { device, canvas: { width: 640, height: 360 }, getCapabilities: () => ({ format: 'rgba8unorm' }), getCurrentSurfaceView: () => ({}) };
+  const state = {};
+  const frame = {
+    scene,
+    view: { viewProjectionMatrix: new Float32Array(identity), cameraPosition: [0,0,3] }
+  };
+  assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
+  assert.equal(stats.drawCalls, 1);
+  assert.equal(state.skinPalettes.has('skinned'), true);
+  assert.equal(state.skinPalettes.get('skinned').buffer.size, 64);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /@group\(2\) @binding\(0\) var<storage, read> skin/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /input\.skinEnabled > 0\.5/);
+  assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
+  assert.equal(state.skinPalettes.size, 1, 'the unchanged joint palette reuses its GPU storage buffer');
+  assert.equal(stats.buffers, 6, 'one geometry, frame, material, instance, joint palette and no per-frame CPU deformation buffer');
 });
 
 test('independent WebGPU renderer supports authored toon materials for the anime-facing shading path',async()=>{
