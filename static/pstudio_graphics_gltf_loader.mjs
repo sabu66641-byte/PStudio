@@ -218,14 +218,23 @@ export async function loadPStudioGLB(input, options = {}) {
     const index = Number(info.index);
     const sourceTexture = document.textures?.[index];
     if (!sourceTexture) throw new RangeError("glTF " + slot + " texture index is invalid: " + index);
-    const image = extractImage(document, sourceTexture.source, reader.buffers);
-    if (typeof options.decodeImage !== "function") {
+    const basisSource = sourceTexture.extensions?.KHR_texture_basisu?.source;
+    const imageIndex = basisSource ?? sourceTexture.source;
+    const image = extractImage(document, imageIndex, reader.buffers);
+    const isBasisTexture = basisSource != null || /ktx2/i.test(String(image.mimeType || ""));
+    const decodeKey = String(imageIndex) + (isBasisTexture ? ":basis" : ":image");
+    if (isBasisTexture && !hasBasisDecoder) {
+      throw new Error("KHR_texture_basisu requires a standalone PStudio Basis Universal transcoder callback.");
+    }
+    if (!isBasisTexture && typeof options.decodeImage !== "function") {
       throw new Error("An injected decodeImage(bytes, mimeType) function is required to decode GLB images into PStudio RGBA8 textures.");
     }
-    let decoded = decodedImages.get(sourceTexture.source);
+    let decoded = decodedImages.get(decodeKey);
     if (!decoded) {
-      decoded = await options.decodeImage(image.bytes, image.mimeType);
-      decodedImages.set(sourceTexture.source, decoded);
+      decoded = isBasisTexture
+        ? await codecs.decodeBasisTexture({ bytes: image.bytes, mimeType: image.mimeType, textureIndex: index, slot })
+        : await options.decodeImage(image.bytes, image.mimeType);
+      decodedImages.set(decodeKey, decoded);
     }
     if (!decoded || !Number.isSafeInteger(decoded.width) || !Number.isSafeInteger(decoded.height) ||
         !(decoded.data instanceof Uint8Array) || decoded.data.length !== decoded.width * decoded.height * 4) {
