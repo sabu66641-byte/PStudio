@@ -4,6 +4,7 @@ import { getPStudioRenderingShaderLibraries } from "./pstudio_graphics_rendering
 const PASS_DEFINITIONS = Object.freeze([
   { id:"shadow-map", reads:[], writes:[["shadowDepth","depth-attachment"]], feature:"shadows", stageId:"shadow-map" },
   { id:"sky-atmosphere", reads:[], writes:[["skyRadiance","color-attachment"]], feature:"atmosphere", stageId:"sky-atmosphere" },
+  { id:"ibl-diffuse", reads:[["skyRadiance","sampled"]], writes:[["iblDiffuse","color-attachment"]], feature:"ibl", stageId:"ibl-diffuse" },
   { id:"ibl-prefilter", reads:[["skyRadiance","sampled"]], writes:[["iblSpecular","color-attachment"]], feature:"atmosphere", stageId:"ibl-prefilter" },
   { id:"ibl-brdf", reads:[], writes:[["iblBrdfLut","color-attachment"]], feature:"ibl", stageId:"ibl-brdf" },
   { id:"depth-prepass", reads:[], writes:[["sceneDepth","depth-attachment"]], feature:"depth", stageId:"depth-prepass" },
@@ -36,10 +37,13 @@ function readsForPass(definition, features) {
         features.shadows ? "shadowDepth" : null,
         features.atmosphere ? "skyRadiance" : null,
         features.atmosphere ? "iblSpecular" : null,
+        features.ibl ? "iblDiffuse" : null,
         features.ibl ? "iblBrdfLut" : null
       );
     case "water-depth":
       return sourceList(features.depth ? "sceneDepth" : null);
+    case "ibl-diffuse":
+      return sourceList("skyRadiance");
     case "ibl-prefilter":
       return sourceList("skyRadiance");
     case "ibl-brdf":
@@ -48,7 +52,8 @@ function readsForPass(definition, features) {
       return sourceList(
         features.depth ? "sceneDepth" : null,
         features.atmosphere ? "skyRadiance" : null,
-        features.ibl ? "iblBrdfLut" : null
+        features.ibl ? "iblBrdfLut" : null,
+        features.ibl ? "iblDiffuse" : null
       );
     case "water-surface":
       return sourceList(
@@ -113,6 +118,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     shadowDepth: prefix + ".shadow-depth",
     skyRadiance: prefix + ".sky-radiance",
     iblSpecular: prefix + ".ibl-specular",
+    iblDiffuse: prefix + ".ibl-diffuse",
     iblBrdfLut: prefix + ".ibl-brdf-lut",
     sceneDepth: prefix + ".scene-depth",
     opaqueHdr: prefix + ".opaque-hdr",
@@ -130,6 +136,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     resourceDescriptor(ids.skyRadiance,width,height,"rgba16float"),
     resourceDescriptor(ids.iblSpecular,Math.max(16,Math.floor(width/4)),Math.max(16,Math.floor(height/4)),"rgba16float",{mipLevelCount:5}),
     resourceDescriptor(ids.iblBrdfLut,128,128,"rgba16float"),
+    resourceDescriptor(ids.iblDiffuse,128,64,"rgba16float"),
     resourceDescriptor(ids.sceneDepth,width,height,"depth32float"),
     resourceDescriptor(ids.opaqueHdr,width,height,"rgba16float"),
     resourceDescriptor(ids.waterLinearDepth,width,height,"r32float"),
