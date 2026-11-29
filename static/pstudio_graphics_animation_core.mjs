@@ -363,6 +363,7 @@ export function evaluatePStudioSceneAnimation(sceneAsset, clipId, timeSeconds, o
     const morphWeights = source.morphTargets?.length && requestedMorphWeights.length === 0
       ? new Array(source.morphTargets.length).fill(0) : requestedMorphWeights;
     let geometryId = entity.geometryId, skinId = entity.skinId, finalMorphWeights = morphWeights;
+    let skinPalette = null;
     if (skinId) {
       const skin = skinMap.get(skinId);
       if (!skin) throw new Error("Renderable entity skin is missing: " + skinId);
@@ -370,21 +371,38 @@ export function evaluatePStudioSceneAnimation(sceneAsset, clipId, timeSeconds, o
       const palette = skin.joints.map((jointId, index) =>
         multiply4(multiply4(meshInverse, worldMatrices.get(jointId) || (() => { throw new Error("Skin joint node is missing: " + jointId); })()), skin.inverseBindMatrices[index])
       );
-      const deformed = deformPStudioSkinnedGeometry({
-        positions: source.positions, normals: source.normals,
-        jointIndices: source.jointIndices, jointWeights: source.jointWeights,
-        jointMatrices: palette,
-        morphTargets: source.morphTargets || [], morphWeights,
-        revision: source.revision
-      });
-      geometryId = source.id + "@deformed@" + entity.id + "@" + frame.time;
-      geometries.push({
-        id: geometryId, positions: deformed.positions, normals: deformed.normals,
-        uvs: source.uvs, uv2s: source.uv2s, tangents: source.tangents,
-        indices: source.indices, groups: source.groups, revision: deformed.revision
-      });
-      skinId = null;
-      finalMorphWeights = [];
+      if (options.gpuSkinning === true) {
+        if (!source.jointIndices || !source.jointWeights) throw new Error("GPU skinning requires JOINTS_0 and WEIGHTS_0 attributes: " + entity.id);
+        if (source.morphTargets?.length) {
+          const morphed = morphPStudioGeometry(source, morphWeights);
+          geometryId = source.id + "@morphed@" + entity.id + "@" + frame.time;
+          geometries.push({
+            id: geometryId, positions: morphed.positions, normals: morphed.normals,
+            uvs: source.uvs, uv2s: source.uv2s, tangents: source.tangents,
+            indices: source.indices, groups: source.groups,
+            jointIndices: source.jointIndices, jointWeights: source.jointWeights,
+            revision: morphed.revision
+          });
+        }
+        skinPalette = palette;
+        finalMorphWeights = [];
+      } else {
+        const deformed = deformPStudioSkinnedGeometry({
+          positions: source.positions, normals: source.normals,
+          jointIndices: source.jointIndices, jointWeights: source.jointWeights,
+          jointMatrices: palette,
+          morphTargets: source.morphTargets || [], morphWeights,
+          revision: source.revision
+        });
+        geometryId = source.id + "@deformed@" + entity.id + "@" + frame.time;
+        geometries.push({
+          id: geometryId, positions: deformed.positions, normals: deformed.normals,
+          uvs: source.uvs, uv2s: source.uv2s, tangents: source.tangents,
+          indices: source.indices, groups: source.groups, revision: deformed.revision
+        });
+        skinId = null;
+        finalMorphWeights = [];
+      }
     } else if (source.morphTargets?.length) {
       const deformed = morphPStudioGeometry(source, morphWeights);
       geometryId = source.id + "@morphed@" + entity.id + "@" + frame.time;
@@ -396,7 +414,9 @@ export function evaluatePStudioSceneAnimation(sceneAsset, clipId, timeSeconds, o
       finalMorphWeights = [];
     }
     return Object.freeze({
-      ...entity, geometryId, skinId, morphWeights: Object.freeze(finalMorphWeights),
+      ...entity, geometryId, skinId,
+      skinPalette: skinPalette ? Object.freeze(skinPalette.map(matrix => Object.freeze(Array.from(matrix)))) : null,
+      morphWeights: Object.freeze(finalMorphWeights),
       matrixWorld: Object.freeze(Array.from(world))
     });
   });
@@ -414,7 +434,7 @@ export function evaluatePStudioSceneAnimation(sceneAsset, clipId, timeSeconds, o
  * used by animated playback. This keeps static skinned GLTF assets renderable even
  * when the file contains no animation clips.
  */
-export function evaluatePStudioSceneBindPose(sceneAsset) {
+export function evaluatePStudioSceneBindPose(sceneAsset, options = {}) {
   if (sceneAsset?.kind !== "pstudio-graphics-scene-asset") throw new TypeError("A PStudio-owned scene asset is required.");
   const tracks = [];
   for (const node of sceneAsset.nodes || []) {
@@ -431,7 +451,7 @@ export function evaluatePStudioSceneBindPose(sceneAsset) {
   }
   const temporary = createPStudioAnimationClip({ id: "pstudio.internal.bind-pose", tracks });
   const working = { ...sceneAsset, animations: [...(sceneAsset.animations || []), temporary] };
-  const evaluated = evaluatePStudioSceneAnimation(working, temporary.id, 0);
+  const evaluated = evaluatePStudioSceneAnimation(working, temporary.id, 0, { gpuSkinning: options.gpuSkinning === true });
   return createPStudioGraphicsSceneAsset({
     id: sceneAsset.id, revision: evaluated.revision,
     geometries: evaluated.geometries, materials: evaluated.materials, textures: evaluated.textures,
