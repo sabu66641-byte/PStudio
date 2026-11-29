@@ -137,16 +137,42 @@ function fullscreenFragment(stage, inputCount) {
       break;
     case "ibl-prefilter":
       body = `
-        let dimensions = vec2<f32>(textureDimensions(input0));
-        let texel = 1.0 / max(dimensions, vec2<f32>(1.0));
-        var sum = vec3<f32>(0.0);
-        for (var y: i32 = -2; y <= 2; y += 1) {
-          for (var x: i32 = -2; x <= 2; x += 1) {
-            let offset = vec2<f32>(f32(x), f32(y)) * texel * max(params.data[5].z, 1.0);
-            sum += textureSample(input0, linearSampler, input.uv + offset).rgb;
+        let longitude = (input.uv.x - 0.5) * 6.28318530718;
+        let latitude = (input.uv.y - 0.5) * 3.14159265359;
+        let normal = normalize(vec3<f32>(cos(latitude) * cos(longitude), sin(latitude), cos(latitude) * sin(longitude)));
+        let viewDirection = normal;
+        let up = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(normal.y) > 0.98);
+        let tangent = normalize(cross(up, normal));
+        let bitangent = normalize(cross(normal, tangent));
+        let roughness = clamp(params.data[5].z, 0.045, 1.0);
+        let alpha = roughness * roughness;
+        let alphaSquared = alpha * alpha;
+        var radianceSum = vec3<f32>(0.0);
+        var weightSum = 0.0;
+        for (var sampleIndex: u32 = 0u; sampleIndex < 128u; sampleIndex += 1u) {
+          var bits = sampleIndex;
+          bits = (bits << 16u) | (bits >> 16u);
+          bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+          bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+          bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+          bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+          let xi = vec2<f32>((f32(sampleIndex) + 0.5) / 128.0, f32(bits) * 2.3283064365386963e-10);
+          let phi = 6.28318530718 * xi.x;
+          let cosTheta = sqrt((1.0 - xi.y) / max(1.0 + (alphaSquared - 1.0) * xi.y, 0.000001));
+          let sinTheta = sqrt(max(1.0 - cosTheta * cosTheta, 0.0));
+          let halfTangent = vec3<f32>(cos(phi) * sinTheta, sin(phi) * sinTheta, cosTheta);
+          let halfVector = normalize(tangent * halfTangent.x + bitangent * halfTangent.y + normal * halfTangent.z);
+          let lightDirection = normalize(2.0 * dot(viewDirection, halfVector) * halfVector - viewDirection);
+          let nDotL = max(dot(normal, lightDirection), 0.0);
+          if (nDotL > 0.0) {
+            let sampleLongitude = atan2(lightDirection.z, lightDirection.x) / 6.28318530718 + 0.5;
+            let sampleLatitude = asin(clamp(lightDirection.y, -1.0, 1.0)) / 3.14159265359 + 0.5;
+            let environmentUv = vec2<f32>(fract(sampleLongitude), clamp(sampleLatitude, 0.001, 0.999));
+            radianceSum += textureSample(input0, linearSampler, environmentUv).rgb * nDotL;
+            weightSum += nDotL;
           }
         }
-        return vec4<f32>(sum / 25.0, 1.0);`;
+        return vec4<f32>(radianceSum / max(weightSum, 0.000001), 1.0);`;
       break;
     case "water-depth":
       body = `
@@ -382,7 +408,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   }
   function parametersFor(stage) {
     const data = makeParams(frame);
-    if (stage === "ibl-prefilter") data[22] = 1.5;
+    if (stage === "ibl-prefilter") data[22] = clamp(FINITE(frame.iblRoughness, 0.35), 0.045, 1.0);
     if (stage === "water-surface") {
       const water = frame.water || frame.scene?.water || {};
       const absorption = Array.isArray(water.absorption) ? water.absorption : [0.08, 0.035, 0.018];
