@@ -115,7 +115,7 @@ test('GLB loader decodes KHR_draco_mesh_compression semantic attributes without 
  assert.equal(report.supported,true);
  assert.equal(calls,1);
  assert.deepEqual(Array.from(asset.geometries[0].indices),[0,1,2]);
- assert.deepEqual(asset.geometries[0].positions.slice(3,6),[1,0,0]);
+ assert.deepEqual(Array.from(asset.geometries[0].positions.slice(3,6)),[1,0,0]);
 });
 
 test('GLB loader routes KHR_texture_basisu image sources through the PStudio transcoder',async()=>{
