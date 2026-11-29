@@ -281,7 +281,7 @@ const WGSL = [
 '  }',
 '  let diffuseIbl = textureSample(iblTexture, iblSampler, directionToLatLong(n)).rgb;',
 '  let reflectionDirection = reflect(-v, n);',
-'  let specularIbl = textureSample(iblTexture, iblSampler, directionToLatLong(reflectionDirection)).rgb;',
+'  let specularIbl = textureSampleLevel(iblTexture, iblSampler, directionToLatLong(reflectionDirection), roughness * frame.lightCount.z).rgb;',
 '  let iblFresnel = fresnelSchlick(max(dot(n, v), 0.0), mix(vec3<f32>(0.04), albedo, metallic));',
 '  let brdfLookup = textureSample(brdfLutTexture, brdfLutSampler, vec2<f32>(max(dot(n, v), 0.0), roughness)).rg;',
 '  let spatialIrradiance = evaluateSHProbeIrradiance(input.worldPosition, n);',
@@ -1026,7 +1026,7 @@ function updateFrameUniforms(state, device, frame, scene) {
   data.set([sun[0], sun[1], sun[2], Number(lighting.sunIntensity ?? 3)], 20);
   data.set([sunColor[0], sunColor[1], sunColor[2], Number(lighting.sunIntensity ?? 3)], 24);
   data.set([ambient[0], ambient[1], ambient[2], Number(lighting.ambientIntensity ?? 1)], 28);
-  data.set([lights.length, frame.renderTarget?.shadowView ? 1 : 0, 0, frame.renderTarget?.linearOutput === true ? 1 : 0], 32);
+  data.set([lights.length, frame.renderTarget?.shadowView ? 1 : 0, Math.max(0, Number(frame.renderTarget?.iblMaxMipLevel) || 0), frame.renderTarget?.linearOutput === true ? 1 : 0], 32);
   const shadowViewProjection = frame.renderTarget?.shadowViewProjection || frame.shadowViewProjection ||
     [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
   data.set(matrix4(shadowViewProjection, 'shadowViewProjection'), 164);
