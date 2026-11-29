@@ -230,7 +230,7 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   assert.equal(stats.textureWrites, 19, 'seven extension-array maps, two direct extension maps, eight base-map fallbacks and neutral IBL and BRDF fallback upload once');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(transmissionTexture, transmissionSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(thicknessTexture, thicknessSampler/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatTexture, clearcoatSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(extensionMapTexture, extensionMapSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatRoughnessTexture, clearcoatRoughnessSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatNormalTexture, clearcoatNormalSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.x/);
@@ -401,7 +401,7 @@ test('independent WebGPU PBR evaluates a validated spatial SH probe volume', asy
     geometries: [{ id: 'geo', positions: [0,0,0,1,0,0,0,1,0] }],
     materials: [{ id: 'mat', model: 'pbr', baseColor: [0.8,0.7,0.6,1] }],
     lighting: {
-      shGrid: { min: [0,0,0], max: [2,0,0], dimensions: [2,1,1] },
+      shGrid: { min: [0,0,0], max: [2,1,1], dimensions: [2,1,1] },
       shProbes: [
         { position: [0,0,0], coefficients },
         { position: [2,0,0], coefficients: coefficients.map(rgb => rgb.map(value => value * 0.5)) }
