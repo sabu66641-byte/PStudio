@@ -74,6 +74,28 @@ test('browser runner measures explicit asynchronous work and memory estimates',a
  assert.equal((await runner.runVariant({variant:'baseline',domain:'asynchronous',context:CONTEXT})).metrics.asyncElapsedMs,8);
  assert.equal((await runner.runVariant({variant:'baseline',domain:'memory',context:CONTEXT})).metrics.memoryBytes,4096);
 });
+
+test('browser runner does not substitute estimated GPU allocation for measured heap memory',async()=>{
+ const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');
+ const engine=fakeEngine();
+ engine.capturePVCSFrame=async()=>{
+  engine.state.sequence++;
+  return{
+   frame:frame(),context:CONTEXT,
+   metrics:{...stats(engine.state.sequence),memoryBytes:null,gpuEstimatedBytes:65536,memorySource:'unavailable'}
+  };
+ };
+ const runner=createPStudioPVCSBrowserRunner({getEngine:()=>engine,settleFrames:0});
+ await assert.rejects(runner.runVariant({variant:'baseline',domain:'memory',context:CONTEXT}),/must be finite/);
+});
+
+test('browser runner requires at least two captures for temporal comparison',async()=>{
+ const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');
+ const engine=fakeEngine();
+ const runner=createPStudioPVCSBrowserRunner({getEngine:()=>engine,settleFrames:0,maxMetricFrames:1});
+ await assert.rejects(runner.runVariant({variant:'baseline',domain:'temporal',context:CONTEXT}),/at least two frame captures/);
+});
+
 test('browser runner rolls back alternative profile even when capture fails',async()=>{
  const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');const engine=fakeEngine();engine.capturePVCSFrame=async()=>{throw new Error('capture failed');};
  const runner=createPStudioPVCSBrowserRunner({getEngine:()=>engine,settleFrames:0});
