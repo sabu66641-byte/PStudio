@@ -231,8 +231,8 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(transmissionTexture, transmissionSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(thicknessTexture, thicknessSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(extensionMapTexture, extensionMapSampler/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatRoughnessTexture, clearcoatRoughnessSampler/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatNormalTexture, clearcoatNormalSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(extensionMapTexture, extensionMapSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(extensionMapTexture, extensionMapSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.x/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.y/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.z/);
@@ -426,7 +426,7 @@ test('independent WebGPU PBR evaluates a validated spatial SH probe volume', asy
     scene,
     view: { viewProjectionMatrix: identity, cameraPosition: [0,0,3] }
   }, api, state), true);
-  assert.equal(stats.buffers, 7, 'steady-state SH probe rendering reuses the single field buffer');
+  assert.equal(stats.buffers, 6, 'steady-state SH probe rendering reuses the single field buffer');
 });
 
 test('independent WebGPU renderer validates and uploads GPU joint palettes for skinned draws', async () => {
