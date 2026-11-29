@@ -1535,11 +1535,31 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
     };
     return lastFrameRenderStats;
   }
+  function getFreshGpuTimingSample(now=window.performance?.now?.()??Date.now()){
+    try{
+      const bridgeSample=productionRendererBridge?.getMetrics?.();
+      const sampleAt=Number(bridgeSample?.gpuRenderSampleAt);
+      const durationMs=Number(bridgeSample?.gpuRenderMs);
+      if(bridgeSample?.gpuTimingFresh===true&&Number.isFinite(durationMs)&&durationMs>=0&&Number.isFinite(sampleAt)&&now-sampleAt<1500){
+        lastGpuRenderDurationMs=durationMs;
+        lastGpuTimerTimestamp=sampleAt;
+        lastGpuRenderSampleSequence=Number(bridgeSample.gpuRenderSampleSequence)||lastGpuRenderSampleSequence;
+        lastGpuRenderSourceFrameSequence=Number(bridgeSample.gpuRenderSourceFrameSequence)||lastGpuRenderSourceFrameSequence;
+        lastGpuRenderContext=bridgeSample.gpuRenderSampleContext||null;
+        return Object.freeze({durationMs,sampleAt,sampleSequence:lastGpuRenderSampleSequence,sourceFrameSequence:lastGpuRenderSourceFrameSequence,context:lastGpuRenderContext,source:'webgpu-timestamp-query'});
+      }
+    }catch(_){}
+    if(gpuTimerGl&&lastGpuRenderDurationMs>0&&now-lastGpuTimerTimestamp<1500){
+      return Object.freeze({durationMs:lastGpuRenderDurationMs,sampleAt:lastGpuTimerTimestamp,sampleSequence:lastGpuRenderSampleSequence,sourceFrameSequence:lastGpuRenderSourceFrameSequence,context:lastGpuRenderContext,source:'webgl-timer-query'});
+    }
+    return null;
+  }
+
   function performanceStatsSnapshot(){
     const memory=memorySnapshot(),render=lastFrameRenderStats;
     const activeRenderer=productionRendererBridge?.getRenderer?.()||renderer;
     const now=window.performance?.now?.()??Date.now();
-    const gpuFresh=!!gpuTimerGl&&lastGpuRenderDurationMs>0&&now-lastGpuTimerTimestamp<1500;
+    const gpuSample=getFreshGpuTimingSample(now),gpuFresh=!!gpuSample,gpuDurationMs=gpuSample?.durationMs||0;
     const meanInterval=metricMean(frameIntervalSamples);
     return{
       fps:meanInterval&&meanInterval>0?Number((1000/meanInterval).toFixed(1)):null,
@@ -1554,20 +1574,20 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
       cpuRenderP95Ms:metricPercentile(cpuRenderSamples,95),
       cpuRenderSubmitP99Ms:metricPercentile(cpuRenderSamples,99),
       cpuRenderSampleCount:cpuRenderSamples.length,
-      gpuRenderMs:gpuFresh?Number(lastGpuRenderDurationMs.toFixed(2)):null,
+      gpuRenderMs:gpuFresh?Number(gpuDurationMs.toFixed(2)):null,
       gpuRenderP50Ms:gpuFresh?metricPercentile(gpuRenderSamples,50):null,
       gpuRenderP95Ms:gpuFresh?metricPercentile(gpuRenderSamples,95):null,
       gpuRenderP99Ms:gpuFresh?metricPercentile(gpuRenderSamples,99):null,
       gpuRenderSampleCount:gpuRenderSamples.length,
       gpuTimingFresh:gpuFresh,
-      gpuRenderSampleSequence:lastGpuRenderSampleSequence,gpuRenderSampleAt:lastGpuTimerTimestamp||null,
-      gpuRenderSourceFrameSequence:lastGpuRenderSourceFrameSequence,gpuRenderSampleContext:lastGpuRenderContext,
+      gpuRenderSampleSequence:gpuSample?.sampleSequence||null,gpuRenderSampleAt:gpuSample?.sampleAt||null,
+      gpuRenderSourceFrameSequence:gpuSample?.sourceFrameSequence||null,gpuRenderSampleContext:gpuSample?.context||null,
       gpuStageMetrics:Object.fromEntries(lastGpuStageMetrics.entries()),
       cpuStageMetrics:Object.fromEntries(lastCpuStageMetrics.entries()),
-      gpuFrameBudgetPercent:gpuFresh?Number((lastGpuRenderDurationMs/16.67*100).toFixed(1)):null,
-      timingSource:gpuFresh?'gpu-timer-query':'cpu-render-submission',
+      gpuFrameBudgetPercent:gpuFresh?Number((gpuDurationMs/16.67*100).toFixed(1)):null,
+      timingSource:gpuSample?.source||'cpu-render-submission',
       postProcessing:{available:!!composer,failed:postProcessingFailed,reason:postProcessingFailureReason||null},
-      gpuTimerQuerySupported:!!gpuTimerExtension,
+      gpuTimerQuerySupported:!!gpuTimerExtension||gpuSample?.source==='webgpu-timestamp-query',
       drawCalls:Number(render.calls)||0,triangles:Number(render.triangles)||0,points:Number(render.points)||0,
       geometries:Number(renderer?.info?.memory?.geometries)||0,
       textures:Number(renderer?.info?.memory?.textures)||0,
@@ -1586,7 +1606,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
       frameBudget:{source:renderingFrameBudget.source,scale:Number(renderingFrameBudget.scale.toFixed(3)),mirrorIntervalFrames:renderingFrameBudget.mirrorIntervalFrames,mirrorResolutionScale:Number(renderingFrameBudget.mirrorResolutionScale.toFixed(3)),giCaptureAllowed:renderingFrameBudget.giCaptureAllowed,giCadenceMultiplier:renderingFrameBudget.giCadenceMultiplier,cloudStepScale:Number(renderingFrameBudget.cloudStepScale.toFixed(3)),fogStepScale:Number(renderingFrameBudget.fogStepScale.toFixed(3)),contactShadowStepScale:Number(renderingFrameBudget.contactShadowStepScale.toFixed(3))},
       renderPixelRatio:activeRenderer?.getPixelRatio?.()||renderer?.getPixelRatio?.()||null,memorySafety:memorySafetyApplied,
       dynamicGI:{enabled:dynamicGIEnabled,status:dynamicGIStatus,validProbes:dynamicProbeCache.filter(item=>item.valid).length,totalProbes:dynamicProbeCache.length,updates:dynamicProbeUpdates,captureResolution:qualityPreset==='ultra'?192:qualityPreset==='maximum'?128:qualityPreset==='high'?96:64,nextCaptureIntervalMs:dynamicProbeCaptureIntervalMs(gpuFresh?lastGpuRenderDurationMs:lastRenderDurationMs,gpuFresh)},
-      note:'FPS is based on renderer redraw intervals. GPU memory is a resource-registry estimate, not a complete hardware VRAM measurement. GPU frame-budget percentage is GPU render time divided by 16.67 ms, not total GPU utilization.'
+      note:'FPS is based on renderer redraw intervals. GPU time is taken only from a fresh WebGL or WebGPU timestamp query; no CPU timing is substituted. GPU memory is a resource-registry estimate, not complete hardware VRAM. GPU frame-budget percentage is GPU render time divided by 16.67 ms, not total GPU utilization.'
     };
   }
   async function capturePVCSFrame(options={}){
