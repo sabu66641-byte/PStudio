@@ -128,7 +128,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
   const resources = [
     resourceDescriptor(ids.shadowDepth,width,height,"depth32float"),
     resourceDescriptor(ids.skyRadiance,width,height,"rgba16float"),
-    resourceDescriptor(ids.iblSpecular,Math.max(16,Math.floor(width/4)),Math.max(16,Math.floor(height/4)),"rgba16float"),
+    resourceDescriptor(ids.iblSpecular,Math.max(16,Math.floor(width/4)),Math.max(16,Math.floor(height/4)),"rgba16float",{mipLevelCount:5}),
     resourceDescriptor(ids.iblBrdfLut,128,128,"rgba16float"),
     resourceDescriptor(ids.sceneDepth,width,height,"depth32float"),
     resourceDescriptor(ids.opaqueHdr,width,height,"rgba16float"),
