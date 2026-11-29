@@ -195,10 +195,17 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   });
   const { device, stats } = fakeDevice();
   const api = { device, canvas: { width: 640, height: 360 }, getCapabilities: () => ({ format: 'rgba8unorm' }), getCurrentSurfaceView: () => ({}) };
-  assert.equal(renderPStudioGraphicsSceneFrame({
+  const state = {};
+  const frame = {
     scene,
     view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
-  }, api, {}), true);
+  };
+  assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
+  assert.equal(state.textures.has('glass.transmission'), true);
+  assert.equal(state.textures.has('glass.thickness'), true);
+  assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
+  assert.equal(state.textures.has('glass.transmission'), true, 'Transmission GPU texture must survive consecutive frames');
+  assert.equal(state.textures.has('glass.thickness'), true, 'Volume GPU texture must survive consecutive frames');
   assert.equal(stats.textureWrites, 3, 'Transmission, Volume and neutral IBL textures upload once');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\\(transmissionTexture, transmissionSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\\(thicknessTexture, thicknessSampler/);
