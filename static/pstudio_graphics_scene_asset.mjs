@@ -341,13 +341,49 @@ function sceneLightingDescriptor(input) {
     });
   });
   if (lights.length > 8) throw new RangeError('PStudio direct PBR scene renderer currently supports up to eight additional lights per scene.');
+  const shProbes = (input.shProbes || []).map((probe, index) => {
+    const position = sceneVector3Like(probe.position, [0, 0, 0], 'SH probe position ' + index);
+    const raw = probe.coefficients;
+    let coefficients;
+    if (Array.isArray(raw) && raw.length === 9 && raw.every(item => (Array.isArray(item) || ArrayBuffer.isView(item)) && item.length >= 3)) {
+      coefficients = raw.flatMap(item => [Number(item[0]), Number(item[1]), Number(item[2])]);
+    } else if ((Array.isArray(raw) || ArrayBuffer.isView(raw)) && raw.length === 27) {
+      coefficients = Array.from(raw, Number);
+    } else {
+      throw new TypeError('SH probe ' + index + ' must contain nine RGB coefficients.');
+    }
+    if (!coefficients.every(Number.isFinite)) throw new TypeError('SH probe coefficients must be finite at index ' + index + '.');
+    return Object.freeze({
+      position: Object.freeze(position),
+      coefficients: Object.freeze(coefficients)
+    });
+  });
+  if (shProbes.length > 32) throw new RangeError('PStudio direct WebGPU renderer supports up to 32 spatial SH probes per scene.');
+  let shGrid = null;
+  if (input.shGrid != null) {
+    const grid = input.shGrid;
+    const min = sceneVector3Like(grid.min, [0, 0, 0], 'SH grid minimum');
+    const max = sceneVector3Like(grid.max, [1, 1, 1], 'SH grid maximum');
+    const dimensions = Array.from(grid.dimensions || [], Number);
+    if (dimensions.length !== 3 || !dimensions.every(value => Number.isSafeInteger(value) && value >= 1 && value <= 4) ||
+        dimensions[0] * dimensions[1] * dimensions[2] !== shProbes.length ||
+        max.some((value, axis) => value <= min[axis])) {
+      throw new RangeError('SH grid dimensions must be 1–4 per axis, match the probe count and have positive bounds.');
+    }
+    shGrid = Object.freeze({
+      min: Object.freeze(min), max: Object.freeze(max),
+      dimensions: Object.freeze(dimensions)
+    });
+  }
   return Object.freeze({
     sunDirection: Object.freeze(sceneVector3Like(input.sunDirection, [0.35, -0.85, -0.38], 'Scene sun direction')),
     sunColor: Object.freeze(sceneVector3Like(input.sunColor, [1, 0.96, 0.9], 'Scene sun color')),
     sunIntensity: sceneScalar(input.sunIntensity, 3, 'Scene sun intensity'),
     ambientColor: Object.freeze(sceneVector3Like(input.ambientColor, [0.12, 0.15, 0.2], 'Scene ambient color')),
     ambientIntensity: sceneScalar(input.ambientIntensity, 1, 'Scene ambient intensity'),
-    lights: Object.freeze(lights)
+    lights: Object.freeze(lights),
+    shProbes: Object.freeze(shProbes),
+    shGrid
   });
 }
 
