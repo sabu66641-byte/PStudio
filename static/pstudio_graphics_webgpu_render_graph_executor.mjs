@@ -158,15 +158,42 @@ function fullscreenFragment(stage, inputCount) {
       break;
     case "water-surface":
       body = `
-        let opaque = ${sample(0)}.rgb;
-        let depth = ${sample(1)}.r;
+        let sceneDepth = ${sample(1)}.r;
+        let dimensions = vec2<i32>(textureDimensions(input1));
+        let pixel = vec2<i32>(input.position.xy);
+        let left = textureLoad(input1, clamp(pixel + vec2<i32>(-1, 0), vec2<i32>(0), dimensions - vec2<i32>(1)), 0).r;
+        let right = textureLoad(input1, clamp(pixel + vec2<i32>(1, 0), vec2<i32>(0), dimensions - vec2<i32>(1)), 0).r;
+        let up = textureLoad(input1, clamp(pixel + vec2<i32>(0, -1), vec2<i32>(0), dimensions - vec2<i32>(1)), 0).r;
+        let down = textureLoad(input1, clamp(pixel + vec2<i32>(0, 1), vec2<i32>(0), dimensions - vec2<i32>(1)), 0).r;
+        let texel = 1.0 / max(vec2<f32>(dimensions), vec2<f32>(1.0));
+        let depthGradient = vec2<f32>(right - left, down - up);
+        let depthNormal = normalize(vec3<f32>(-depthGradient * 0.015, 1.0));
+        let time = params.data[4].y;
+        let wind = normalize(select(vec2<f32>(1.0, 0.0), params.data[5].xy, dot(params.data[5].xy, params.data[5].xy) > 0.0001));
+        let waveSpeed = max(params.data[4].w, 0.05);
+        let waveAmplitude = clamp(params.data[4].x, 0.0, 0.5);
+        let broad = sin(dot(input.uv / max(texel, vec2<f32>(0.0001)), wind * 0.035) + time * waveSpeed * 0.72);
+        let crossWave = sin(dot(input.uv / max(texel, vec2<f32>(0.0001)), vec2<f32>(-wind.y, wind.x) * 0.071) - time * waveSpeed * 1.13);
+        let micro = sin(dot(input.uv / max(texel, vec2<f32>(0.0001)), wind * 0.19 + vec2<f32>(0.037, -0.061)) + time * waveSpeed * 2.7);
+        let rippleNormal = vec2<f32>(cos(broad + time) * wind.x + cos(micro) * (wind.x + 0.2), cos(crossWave) * wind.y + sin(micro) * (wind.y - 0.2));
+        let normal = normalize(vec3<f32>(depthNormal.xy + rippleNormal * waveAmplitude * 0.018, max(depthNormal.z, 0.1)));
+        let viewCosine = clamp(normal.z, 0.0, 1.0);
+        let ior = clamp(params.data[4].z, 1.01, 2.5);
+        let f0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
+        let fresnel = f0 + (1.0 - f0) * pow(1.0 - viewCosine, 5.0);
+        let refractionScale = max(params.data[5].z, 0.0);
+        let refractedUv = clamp(input.uv + normal.xy * texel * refractionScale * (1.0 - viewCosine), vec2<f32>(0.001), vec2<f32>(0.999));
+        let refracted = textureSample(input0, linearSampler, refractedUv).rgb;
         let reflection = ${sample(2)}.rgb;
         let sky = ${sample(3)}.rgb;
-        let fresnel = 0.02 + 0.98 * pow(1.0 - clamp(abs(input.uv.y * 2.0 - 1.0), 0.0, 1.0), 5.0);
-        let absorption = exp(-vec3<f32>(0.18, 0.065, 0.025) * max(depth, 0.0) * 0.001);
-        let transmitted = opaque * absorption;
-        let color = mix(transmitted, reflection, fresnel) + sky * (0.01 * fresnel);
-        return vec4<f32>(max(color, vec3<f32>(0.0)), 1.0);`;
+        let absorption = exp(-max(params.data[6].rgb, vec3<f32>(0.0)) * max(sceneDepth, 0.0) * max(params.data[5].w, 0.0));
+        let scattering = mix(vec3<f32>(0.015, 0.12, 0.16), sky, 0.18);
+        let transmitted = refracted * absorption + scattering * (vec3<f32>(1.0) - absorption);
+        let shoreline = 1.0 - smoothstep(0.0, max(0.0001, params.data[6].w), abs(right - left) + abs(down - up));
+        let crest = clamp((broad * 0.5 + crossWave * 0.35 + 0.5) * waveAmplitude, 0.0, 1.0);
+        let foam = clamp((shoreline * 0.65 + crest * 0.35) * max(params.data[4].x, 0.0), 0.0, 1.0);
+        let color = mix(transmitted, reflection + sky * (0.015 * fresnel), fresnel);
+        return vec4<f32>(mix(max(color, vec3<f32>(0.0)), vec3<f32>(0.86, 0.9, 0.92), foam * 0.72), 1.0);`;
       break;
     case "gi-probes":
       body = `
@@ -356,6 +383,22 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   function parametersFor(stage) {
     const data = makeParams(frame);
     if (stage === "ibl-prefilter") data[22] = 1.5;
+    if (stage === "water-surface") {
+      const water = frame.water || frame.scene?.water || {};
+      const absorption = Array.isArray(water.absorption) ? water.absorption : [0.08, 0.035, 0.018];
+      const wind = Array.isArray(water.windDirection) ? water.windDirection : frame.atmosphere?.windDirection || [1, 0];
+      data[16] = clamp(Number(water.waveAmplitude ?? 0.08), 0, 0.5);
+      data[18] = clamp(Number(water.ior ?? 1.333), 1.01, 2.5);
+      data[19] = Math.max(0.05, FINITE(water.waveSpeed, 1));
+      data[20] = FINITE(wind[0], 1);
+      data[21] = FINITE(wind[1], 0);
+      data[22] = Math.max(0, FINITE(water.refractionScale, 1.5));
+      data[23] = Math.max(0, FINITE(water.thicknessScale, 0.002));
+      data[24] = Math.max(0, FINITE(absorption[0], 0.08));
+      data[25] = Math.max(0, FINITE(absorption[1], 0.035));
+      data[26] = Math.max(0, FINITE(absorption[2], 0.018));
+      data[27] = Math.max(0.0001, FINITE(water.foamDepth, 0.05));
+    }
     if (stage === "volumetric-lighting") data[27] = Math.max(0.00001, FINITE(frame.atmosphere?.fogDensity, 0.001));
     return data;
   }
