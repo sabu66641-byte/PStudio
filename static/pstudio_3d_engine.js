@@ -467,10 +467,10 @@
   function applyAdaptiveQuality(){
     if(!adaptiveQualityEnabled||!renderer)return;
     const now=window.performance?.now?.()??Date.now();
-    const hasRecentGpuSample=!!gpuTimerGl&&lastGpuRenderDurationMs>0&&now-lastGpuTimerTimestamp<1500;
+    const gpuSample=getFreshGpuTimingSample(now),hasRecentGpuSample=!!gpuSample;
     updateDynamicResolutionFromMetrics(now,hasRecentGpuSample);
     const fallbackFrameMs=Math.max(Number(lastRenderDurationMs)||0,Number(lastFrameIntervalMs)||0);
-    adaptiveMetricSource=hasRecentGpuSample?'gpu-timer-query':lastFrameIntervalMs>0?'frame-interval-fallback':'cpu-render-submission';
+    adaptiveMetricSource=hasRecentGpuSample?gpuSample.source:lastFrameIntervalMs>0?'frame-interval-fallback':'cpu-render-submission';
     // GPU timer queries are unavailable on some mobile browsers. In that case,
     // use observed frame cadence as well as CPU submission time so GPU-bound
     // Ultra scenes can still step down their real render resolution.
@@ -1785,7 +1785,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
     frameBudgetPreviousPosition.copy(frameBudgetCurrentPosition);
     frameBudgetPreviousDirection.copy(frameBudgetCurrentDirection);
     frameBudgetCameraValid=true;
-    const gpuFresh=!!gpuTimerGl&&lastGpuRenderDurationMs>0&&now-lastGpuTimerTimestamp<1500;
+    const gpuSample=getFreshGpuTimingSample(now),gpuFresh=!!gpuSample;
     const frameFresh=lastFrameIntervalSampleAt>0&&now-lastFrameIntervalSampleAt<250;
     const touch=Number(window.navigator?.maxTouchPoints||0)>0;
     const dynamicScene=dynamicLights.size>0||dynamicGIEnabled||
@@ -2115,8 +2115,8 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
       pvcsGpuStageSampleConsumed=false;
       const now=window.performance?.now?.()??Date.now();
       sampleMemoryPressure();
-      const hasRecentGpuSample=!!gpuTimerGl&&lastGpuRenderDurationMs>0&&now-lastGpuTimerTimestamp<1500;
-      adaptiveMetricSource=hasRecentGpuSample?'gpu-timer-query':'cpu-render-submission';
+      const gpuSample=getFreshGpuTimingSample(now),hasRecentGpuSample=!!gpuSample;
+      adaptiveMetricSource=hasRecentGpuSample?gpuSample.source:'cpu-render-submission';
       applyAdaptiveQuality();
       updatePerformanceMonitor(now);
       // Probe captures remain visible in frame pacing, but must not contaminate render-submit/GPU timings or per-frame render counters.
@@ -2767,7 +2767,7 @@ transformed.y+=uPStudioWaveAmplitude*pstudioWaveA+uPStudioWaveAmplitude*0.34*pst
     }
     if(!dynamicProbeDirty||!dynamicProbeDirty.length)return;
     if(!dynamicProbeDirty.some(Boolean)){dynamicGIStatus='ready';return;}
-    const gpuFresh=!!gpuTimerGl&&lastGpuRenderDurationMs>0&&now-lastGpuTimerTimestamp<1500;
+    const gpuSample=getFreshGpuTimingSample(now),gpuFresh=!!gpuSample;
     const recentRenderMs=gpuFresh?lastGpuRenderDurationMs:lastRenderDurationMs;
     if(renderingFrameBudgetController&&!renderingFrameBudget.giCaptureAllowed)return;
     const captureInterval=dynamicProbeCaptureIntervalMs(recentRenderMs,gpuFresh)*
