@@ -22,6 +22,7 @@ function fakeDevice() {
         stats.textureUploadLevels.push({
           label: destination?.texture?.descriptor?.label || '',
           mipLevel: Number(destination?.mipLevel || 0),
+          layer: Number(destination?.origin?.z || 0),
           width: Number(size?.width || 0), height: Number(size?.height || 0)
         });
       },
@@ -697,3 +698,36 @@ test('independent WebGPU uploads sRGB and renormalized normal mip chains with an
   assert.ok(stats.samplerDescriptors.some(item => item.maxAnisotropy === 8 && item.lodMaxClamp === 2));
   assert.equal(handle.dispose(), true);
 });
+test('independent WebGPU packs semantic mip chains for PBR extension texture layers', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { createPStudioWebGPUSceneAdapter }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.extension-mips',
+    geometries: [{ id: 'geo.extension-mips', positions: new Float32Array([0,0,0, 1,0,0, 0,1,0]), indices: new Uint16Array([0,1,2]) }],
+    textures: [
+      { id: 'tex.coat-normal', width: 4, height: 4, data: Uint8Array.from({ length: 64 }, (_, index) => [128,128,255,255][index % 4]), format: 'rgba8unorm', mipSemantic: 'normal' },
+      { id: 'tex.sheen-color', width: 4, height: 4, data: new Uint8Array(64).fill(128), format: 'rgba8unorm-srgb', mipSemantic: 'color-srgb' }
+    ],
+    materials: [{ id: 'mat.extension-mips', model: 'pbr', textureIds: { clearcoatNormal: 'tex.coat-normal', sheenColor: 'tex.sheen-color' } }],
+    entities: [{ id: 'entity.extension-mips', geometryId: 'geo.extension-mips', materialId: 'mat.extension-mips' }]
+  });
+  const { device, stats } = fakeDevice();
+  const canvas = { width: 320, height: 180 };
+  const context = { configure() {}, unconfigure() {}, getCurrentTexture() { return { createView() { return {}; } }; } };
+  const adapter = createPStudioWebGPUSceneAdapter({ device, canvas, context, gpu: { getPreferredCanvasFormat: () => 'rgba8unorm' } });
+  const handle = await adapter.initialize({ canvas });
+  const frame = { scene, view: { viewProjectionMatrix: new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]), cameraPosition: [0,0,3] } };
+  assert.equal(handle.render(frame), true);
+  const descriptor = stats.textureDescriptors.find(item => item.label === 'PStudio Packed Material Extension Maps');
+  assert.equal(descriptor?.mipLevelCount, 3);
+  const uploads = stats.textureUploadLevels.filter(item => item.label === 'PStudio Packed Material Extension Maps');
+  assert.deepEqual(uploads.map(item => [item.layer,item.mipLevel,item.width,item.height]), [
+    [2,0,4,4], [2,1,2,2], [2,2,1,1],
+    [3,0,4,4], [3,1,2,2], [3,2,1,1]
+  ]);
+  assert.ok(stats.samplerDescriptors.some(item => item.maxAnisotropy === 8 && item.lodMaxClamp === 2));
+  assert.equal(handle.dispose(), true);
+});
+
