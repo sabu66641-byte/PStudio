@@ -1,5 +1,6 @@
 import { createPStudioGraphicsSceneAsset } from "./pstudio_graphics_scene_asset.mjs";
 import { createPStudioAnimationClip, createPStudioSkinDescriptor } from "./pstudio_graphics_animation_core.mjs";
+import { createPStudioGLTFCodecAdapter } from "./pstudio_graphics_gltf_codecs.mjs";
 
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
@@ -76,7 +77,7 @@ function multiply4(a,b) {
   for(let c=0;c<4;c++)for(let r=0;r<4;r++)for(let k=0;k<4;k++)out[c*4+r]+=a[k*4+r]*b[c*4+k];
   return out;
 }
-function makeReader(document, binary) {
+function makeReader(document, binary, decodedBufferViews = new Map()) {
   const buffers = (document.buffers || []).map((buffer, index) => {
     if (buffer.uri) throw new Error("External glTF buffers are not supported by the single-file GLB loader.");
     if (index !== 0 || !binary) throw new Error("GLB is missing its embedded BIN chunk.");
@@ -94,11 +95,13 @@ function makeReader(document, binary) {
     if (accessor.bufferView != null) {
       const bufferView = document.bufferViews?.[accessor.bufferView];
       if (!bufferView) throw new RangeError("glTF accessor references a missing bufferView.");
-      const data = buffers[bufferView.buffer || 0];
+      const decodedView = decodedBufferViews.get(accessor.bufferView);
+      if (bufferView.extensions?.EXT_meshopt_compression && !decodedView) throw new Error('EXT_meshopt_compression bufferView ' + accessor.bufferView + ' was not decoded by the PStudio Meshopt codec.');
+      const data = decodedView?.data || buffers[bufferView.buffer || 0];
       if (!data) throw new RangeError("glTF accessor references an unavailable buffer.");
-      const bufferOffset = Number(bufferView.byteOffset || 0) + Number(accessor.byteOffset || 0);
+      const bufferOffset = (decodedView ? 0 : Number(bufferView.byteOffset || 0)) + Number(accessor.byteOffset || 0);
       const packedSize = components * bytesPerComponent;
-      const stride = Number(bufferView.byteStride || packedSize);
+      const stride = Number(decodedView?.byteStride || bufferView.byteStride || packedSize);
       if (stride < packedSize || stride % bytesPerComponent || bufferOffset < 0 || !Number.isSafeInteger(stride)) throw new RangeError("glTF accessor byteStride is invalid.");
       const end = count ? bufferOffset + (count - 1) * stride + packedSize : bufferOffset;
       if (end > data.byteLength) throw new RangeError("glTF accessor exceeds its bufferView.");
@@ -169,16 +172,46 @@ export async function loadPStudioGLB(input, options = {}) {
   const { document, binary, byteLength } = parseGlb(input);
   if (String(document.asset?.version || "") !== "2.0") throw new TypeError("glTF asset version 2.0 is required.");
   const unsupported = [];
+  const codecs = options.codecs || createPStudioGLTFCodecAdapter(options);
+  const hasMeshoptDecoder = typeof codecs.decodeMeshoptBufferView === 'function';
+  const hasDracoDecoder = typeof codecs.decodeDracoPrimitive === 'function' && codecs.dracoAvailable !== false;
+  const hasBasisDecoder = typeof codecs.decodeBasisTexture === 'function' && codecs.basisAvailable !== false;
   const supportedRequiredExtensions = new Set([
     "KHR_lights_punctual", "KHR_texture_transform", "KHR_materials_unlit",
     "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_transmission",
     "KHR_materials_volume", "KHR_materials_clearcoat", "KHR_materials_sheen",
-    "KHR_materials_specular"
+    "KHR_materials_specular",
+    ...(hasMeshoptDecoder ? ["EXT_meshopt_compression"] : []),
+    ...(hasDracoDecoder ? ["KHR_draco_mesh_compression"] : []),
+    ...(hasBasisDecoder ? ["KHR_texture_basisu"] : [])
   ]);
   for (const extension of document.extensionsRequired || []) {
     if (!supportedRequiredExtensions.has(extension)) unsupported.push({ feature: "required-extension", extension });
   }
-  const reader=makeReader(document,binary), geometries=new Map(),materials=[],textures=[],entities=[],sceneNodes=[];
+  const decodedBufferViews = new Map();
+  const binaryBytes = binary ? new Uint8Array(binary.buffer, binary.byteOffset, binary.byteLength) : null;
+  for (let bufferViewIndex = 0; bufferViewIndex < (document.bufferViews || []).length; bufferViewIndex += 1) {
+    const view = document.bufferViews[bufferViewIndex];
+    const extension = view.extensions?.EXT_meshopt_compression;
+    if (!extension) continue;
+    if (!hasMeshoptDecoder) throw new Error('EXT_meshopt_compression requires the standalone PStudio Meshopt decoder.');
+    if (Number(extension.buffer || 0) !== 0 || !binaryBytes) throw new Error('PStudio Meshopt decoder currently requires the embedded GLB BIN buffer.');
+    const start = Number(extension.byteOffset || 0), byteLength = Number(extension.byteLength);
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(byteLength) || start < 0 || byteLength < 1 || start + byteLength > binaryBytes.byteLength) {
+      throw new RangeError('EXT_meshopt_compression source range is outside the GLB BIN buffer.');
+    }
+    const decoded = await codecs.decodeMeshoptBufferView({
+      bytes: binaryBytes.subarray(start, start + byteLength), extension,
+      bufferViewIndex, bufferView: view
+    });
+    const decodedBytes = decoded?.data instanceof Uint8Array ? decoded.data : null;
+    const expectedBytes = Number(extension.count) * Number(extension.byteStride);
+    if (!decodedBytes || !Number.isSafeInteger(expectedBytes) || decodedBytes.byteLength !== expectedBytes) {
+      throw new TypeError('PStudio Meshopt decoder returned an invalid decompressed bufferView.');
+    }
+    decodedBufferViews.set(bufferViewIndex, Object.freeze({ data: decodedBytes, byteStride: Number(extension.byteStride) }));
+  }
+  const reader=makeReader(document,binary,decodedBufferViews), geometries=new Map(),materials=[],textures=[],entities=[],sceneNodes=[];
   const decodedImages=new Map();
   async function textureFor(info, slot) {
     if (!info) return null;
