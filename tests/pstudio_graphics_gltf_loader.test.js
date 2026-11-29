@@ -13,6 +13,35 @@ function makeGlb(){
  out.setUint32(20+jsonLength,36,true);out.setUint32(24+jsonLength,0x004e4942,true);new Uint8Array(glb,28+jsonLength,36).set(new Uint8Array(bin));
  return glb;
 }
+function rewriteGlbJson(source, mutate){
+ const bytes=new Uint8Array(source),view=new DataView(source);
+ const jsonLength=view.getUint32(12,true),json=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/\\0+$/g,'').trimEnd());
+ const binOffset=20+jsonLength+8,binLength=view.getUint32(20+jsonLength,true);
+ mutate(json);
+ const encoded=new TextEncoder().encode(JSON.stringify(json)),padded=(encoded.length+3)&~3;
+ const total=12+8+padded+8+binLength,glb=new ArrayBuffer(total),out=new DataView(glb);
+ out.setUint32(0,0x46546c67,true);out.setUint32(4,2,true);out.setUint32(8,total,true);
+ out.setUint32(12,padded,true);out.setUint32(16,0x4e4f534a,true);new Uint8Array(glb,20,encoded.length).set(encoded);
+ out.setUint32(20+padded,binLength,true);out.setUint32(24+padded,0x004e4942,true);
+ new Uint8Array(glb,28+padded,binLength).set(bytes.slice(binOffset,binOffset+binLength));
+ return glb;
+}
+function withMeshoptCompressedPositions(source){
+ return rewriteGlbJson(source,json=>{
+  json.bufferViews[0].extensions={EXT_meshopt_compression:{
+   buffer:0,byteOffset:0,byteLength:36,byteStride:12,count:3,mode:'ATTRIBUTES',filter:'NONE'
+  }};
+  json.extensionsUsed=['EXT_meshopt_compression'];
+  json.extensionsRequired=['EXT_meshopt_compression'];
+ });
+}
+function withDracoCompressedPrimitive(source){
+ return rewriteGlbJson(source,json=>{
+  json.meshes[0].primitives[0].extensions={KHR_draco_mesh_compression:{bufferView:0,attributes:{POSITION:0}}};
+  json.extensionsUsed=['KHR_draco_mesh_compression'];
+  json.extensionsRequired=['KHR_draco_mesh_compression'];
+ });
+}
 function withPunctualLight(source){
  const bytes=new Uint8Array(source),view=new DataView(source);
  const jsonLength=view.getUint32(12,true),json=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/\0+$/g,'').trimEnd());
@@ -37,6 +66,72 @@ function withPunctualLight(source){
  new Uint8Array(glb,28+padded,binLength).set(bytes.slice(binOffset,binOffset+binLength));
  return glb;
 }
+
+test('GLB loader decodes EXT_meshopt_compression bufferViews into PStudio-owned geometry',async()=>{
+ const source=withMeshoptCompressedPositions(makeGlb());
+ let calls=0;
+ const codecs={
+  decodeMeshoptBufferView:async input=>{
+   calls++;
+   assert.equal(input.extension.byteStride,12);
+   assert.equal(input.extension.count,3);
+   return {data:new Uint8Array(input.bytes),byteStride:12,count:3};
+  },
+  decodeDracoPrimitive:async()=>{throw new Error('unused Draco decoder');},
+  decodeBasisTexture:async()=>{throw new Error('unused Basis decoder');}
+ };
+ const {asset,report}=await loadPStudioGLB(source,{codecs});
+ assert.equal(report.supported,true);
+ assert.equal(calls,1);
+ assert.equal(asset.geometries[0].positions.length,9);
+ assert.deepEqual(asset.geometries[0].positions.slice(3,6),[1,0,0]);
+});
+
+test('GLB loader decodes KHR_draco_mesh_compression semantic attributes without Three.js objects',async()=>{
+ const source=withDracoCompressedPrimitive(makeGlb());
+ let calls=0;
+ const codecs={
+  decodeMeshoptBufferView:async()=>{throw new Error('unused Meshopt decoder');},
+  decodeDracoPrimitive:async input=>{
+   calls++;
+   assert.deepEqual(input.attributes,{POSITION:0});
+   return {
+    attributes:{POSITION:{data:new Float32Array([0,0,0,1,0,0,0,1,0]),components:3,componentType:5126}},
+    indices:new Uint32Array([0,1,2])
+   };
+  },
+  decodeBasisTexture:async()=>{throw new Error('unused Basis decoder');}
+ };
+ const {asset,report}=await loadPStudioGLB(source,{codecs});
+ assert.equal(report.supported,true);
+ assert.equal(calls,1);
+ assert.deepEqual(asset.geometries[0].indices,[0,1,2]);
+ assert.deepEqual(asset.geometries[0].positions.slice(3,6),[1,0,0]);
+});
+
+test('GLB loader routes KHR_texture_basisu image sources through the PStudio transcoder',async()=>{
+ const source=makePbrTextureGlb();
+ const basisGlb=rewriteGlbJson(source,json=>{
+  json.textures[0].extensions={KHR_texture_basisu:{source:0}};
+  json.extensionsUsed=[...(json.extensionsUsed||[]),'KHR_texture_basisu'];
+  json.extensionsRequired=[...(json.extensionsRequired||[]),'KHR_texture_basisu'];
+ });
+ let calls=0;
+ const codecs={
+  decodeMeshoptBufferView:async()=>{throw new Error('unused Meshopt decoder');},
+  decodeDracoPrimitive:async()=>{throw new Error('unused Draco decoder');},
+  decodeBasisTexture:async input=>{
+   calls++;
+   assert.equal(input.mimeType,'image/png');
+   return {width:1,height:1,data:new Uint8Array([20,40,60,255])};
+  }
+ };
+ const {asset,report}=await loadPStudioGLB(basisGlb,{codecs});
+ assert.equal(report.supported,true);
+ assert.equal(calls,5);
+ assert.ok(asset.textures.some(texture=>texture.format==='rgba8unorm-srgb'));
+});
+
 test('PStudio-native GLB loader creates owned geometry, material and transformed entities',async()=>{
  const {asset,report}=await loadPStudioGLB(makeGlb());
  assert.equal(report.supported,true);assert.equal(asset.geometries.length,1);assert.equal(asset.entities.length,1);
