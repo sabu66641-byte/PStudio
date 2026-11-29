@@ -2,7 +2,7 @@ import { createPStudioWebGPUCoreAdapter } from './pstudio_graphics_webgpu_backen
 import { evaluatePStudioSceneAnimation, evaluatePStudioSceneBindPose } from './pstudio_graphics_animation_core.mjs';
 import { solvePStudioSHMultiBounce } from './pstudio_graphics_gi.mjs';
 
-const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128 });
+const BUFFER_USAGE = Object.freeze({ MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 });
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
 const SH_PROBE_COUNT = 32;
 const SH_PROBE_BYTES = 64 + SH_PROBE_COUNT * 160;
