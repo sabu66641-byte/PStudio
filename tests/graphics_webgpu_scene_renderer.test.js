@@ -73,12 +73,12 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.equal(stats.submits, 1);
   assert.equal(stats.indexedDraws, 1);
   assert.equal(stats.buffers, 5);
-  assert.equal(stats.textures, 11, 'depth, IBL, shadow and eight material texture slots are cached');
+  assert.equal(stats.textures, 13, 'depth, IBL, shadow and ten material texture slots are cached');
   assert.ok(stats.writeSizes.every(size => size % 4 === 0), 'WebGPU queue writes must be four-byte aligned');
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 2);
   assert.equal(stats.buffers, 5, 'geometry, frame, material and instance GPU buffers should be reused');
-  assert.equal(stats.textures, 11, 'depth, IBL, shadow and eight cached PBR texture slots should be reused');
+  assert.equal(stats.textures, 13, 'depth, IBL, shadow and ten cached PBR texture slots should be reused');
   assert.equal(handle.dispose(), true);
 });
 
@@ -136,7 +136,7 @@ test('independent WebGPU scene renderer batches repeated geometry and materials 
   renderPStudioGraphicsSceneFrame(frame, api, state);
   assert.equal(stats.drawCalls, 2);
   assert.equal(stats.buffers, 5, 'steady-state instanced frames must reuse their GPU buffers');
-  assert.equal(stats.textures, 11, 'depth, IBL, shadow and eight cached PBR texture slots must be reused');
+  assert.equal(stats.textures, 13, 'depth, IBL, shadow and ten cached PBR texture slots must be reused');
 });
 
 test('independent WebGPU PBR path samples PStudio-owned sRGB base-color textures', async () => {
@@ -157,12 +157,54 @@ test('independent WebGPU PBR path samples PStudio-owned sRGB base-color textures
     scene,
     view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
   }, api, {}), true);
-  assert.equal(stats.textureWrites, 9, 'the owned Base Color, IBL and seven typed fallback textures upload once');
-  assert.equal(stats.textures, 11, 'depth, IBL, shadow, Base Color and seven typed fallback textures are allocated');
+  assert.equal(stats.textureWrites, 11, 'the owned Base Color, IBL and nine typed fallback textures upload once');
+  assert.equal(stats.textures, 13, 'depth, IBL, shadow, Base Color and nine typed fallback textures are allocated');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(baseColorTexture, baseColorSampler/);
   assert.equal(scene.textures[0].format, 'rgba8unorm-srgb', 'the owned Base Color texture retains its sRGB encoding');
 });
 
+
+
+test('independent WebGPU material samples glTF Transmission and Volume textures', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame, PSTUDIO_WEBGPU_SCENE_WGSL }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.transmission-volume',
+    geometries: [{
+      id: 'geo.glass',
+      positions: [0,0,0,1,0,0,0,1,0],
+      uvs: [0,0,1,0,0,1],
+      indices: [0,1,2]
+    }],
+    textures: [
+      { id: 'glass.transmission', width: 1, height: 1, data: new Uint8Array([192,0,0,255]), format: 'rgba8unorm' },
+      { id: 'glass.thickness', width: 1, height: 1, data: new Uint8Array([0,160,0,255]), format: 'rgba8unorm' }
+    ],
+    materials: [{
+      id: 'mat.glass', model: 'pbr', transmission: 0.8, thickness: 0.6, ior: 1.45,
+      attenuationDistance: 3, attenuationColor: [0.8,0.9,0.7],
+      textureIds: { transmission: 'glass.transmission', thickness: 'glass.thickness' },
+      textureTransforms: {
+        transmission: { offset: [0,0], scale: [1,1], rotation: 0, texCoord: 0 },
+        thickness: { offset: [0,0], scale: [1,1], rotation: 0, texCoord: 0 }
+      }
+    }],
+    entities: [{ id: 'entity.glass', geometryId: 'geo.glass', materialId: 'mat.glass' }]
+  });
+  const { device, stats } = fakeDevice();
+  const api = { device, canvas: { width: 640, height: 360 }, getCapabilities: () => ({ format: 'rgba8unorm' }), getCurrentSurfaceView: () => ({}) };
+  assert.equal(renderPStudioGraphicsSceneFrame({
+    scene,
+    view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
+  }, api, {}), true);
+  assert.equal(stats.textureWrites, 3, 'Transmission, Volume and neutral IBL textures upload once');
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\\(transmissionTexture, transmissionSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\\(thicknessTexture, thicknessSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\\(-v, n/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /volumeAttenuation/);
+});
 
 test('independent WebGPU renderer draws each geometry material group with correct element ranges', async () => {
   const { createPStudioGraphicsSceneAsset } = await import('../static/pstudio_graphics_scene_asset.mjs');
