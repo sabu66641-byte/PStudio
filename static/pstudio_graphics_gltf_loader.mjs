@@ -139,6 +139,25 @@ function makeReader(document, binary, decodedBufferViews = new Map()) {
   }
   return { accessor: view, buffers };
 }
+function normalizedDecodedAttribute(value, expectedComponents, label) {
+  if (value == null) return null;
+  const data = value.data ?? value;
+  const components = Number(value.components ?? expectedComponents);
+  if ((!Array.isArray(data) && !ArrayBuffer.isView(data)) || data instanceof DataView ||
+      components !== expectedComponents || data.length === 0 || data.length % components) {
+    throw new TypeError('PStudio Draco decoder returned an invalid ' + label + ' attribute.');
+  }
+  const values = Array.from(data, Number);
+  if (!values.every(Number.isFinite)) throw new TypeError('PStudio Draco ' + label + ' contains non-finite values.');
+  let componentType = Number(value.componentType);
+  if (!Number.isSafeInteger(componentType)) {
+    componentType = data instanceof Uint8Array ? 5121
+      : data instanceof Uint16Array ? 5123
+      : data instanceof Uint32Array ? 5125 : 5126;
+  }
+  return { data: values, count: values.length / components, components, componentType };
+}
+
 function bytesFromDataUri(uri) {
   const match = /^data:([^;,]+)?;base64,(.*)$/s.exec(String(uri||""));
   if (!match) throw new TypeError("Only base64 embedded glTF image data URIs are supported.");
@@ -358,23 +377,45 @@ export async function loadPStudioGLB(input, options = {}) {
     for(let primitiveIndex=0;primitiveIndex<(mesh.primitives||[]).length;primitiveIndex++){
       const primitive=mesh.primitives[primitiveIndex];
       if((primitive.mode??4)!==4){unsupported.push({feature:"primitive-mode",meshIndex,primitiveIndex,mode:primitive.mode});continue;}
-      const positionIndex=primitive.attributes?.POSITION;
-      if(positionIndex==null)throw new Error("glTF triangle primitive has no POSITION accessor.");
-      const position=reader.accessor(positionIndex);
+      const dracoExtension = primitive.extensions?.KHR_draco_mesh_compression || null;
+      let dracoDecoded = null;
+      if (dracoExtension && hasDracoDecoder) {
+        const compressedView = document.bufferViews?.[dracoExtension.bufferView];
+        if (!compressedView || Number(compressedView.buffer || 0) !== 0 || !binaryBytes) throw new RangeError('KHR_draco_mesh_compression references an unavailable GLB bufferView.');
+        const decodedCompressedView = decodedBufferViews.get(dracoExtension.bufferView);
+        const source = decodedCompressedView?.data || binaryBytes.subarray(
+          Number(compressedView.byteOffset || 0),
+          Number(compressedView.byteOffset || 0) + Number(compressedView.byteLength)
+        );
+        dracoDecoded = await codecs.decodeDracoPrimitive({
+          bytes: source, attributes: dracoExtension.attributes || {},
+          meshIndex, primitiveIndex, materialIndex: primitive.material ?? null
+        });
+      }
+      const readAttribute = (semantic, accessorIndex, components) => {
+        const decoded = dracoDecoded?.attributes?.[semantic];
+        if (decoded != null) return normalizedDecodedAttribute(decoded, components, semantic);
+        return accessorIndex == null ? null : reader.accessor(accessorIndex);
+      };
+      const position=readAttribute('POSITION',primitive.attributes?.POSITION,3);
+      if(!position)throw new Error('glTF triangle primitive has no decodable POSITION attribute.');
       if(position.components!==3)throw new TypeError("glTF POSITION accessor must be VEC3.");
-      const normals=primitive.attributes.NORMAL==null?null:reader.accessor(primitive.attributes.NORMAL).data;
-      const uvs=primitive.attributes.TEXCOORD_0==null?null:reader.accessor(primitive.attributes.TEXCOORD_0).data;
-      const uv2s=primitive.attributes.TEXCOORD_1==null?null:reader.accessor(primitive.attributes.TEXCOORD_1).data;
-      if(primitive.attributes.TEXCOORD_2!=null)unsupported.push({feature:"more-than-two-uv-sets",meshIndex,primitiveIndex});
-      const tangentAccessor=primitive.attributes.TANGENT==null?null:reader.accessor(primitive.attributes.TANGENT);
+      const normalAccessor=readAttribute('NORMAL',primitive.attributes?.NORMAL,3);
+      const uvAccessor=readAttribute('TEXCOORD_0',primitive.attributes?.TEXCOORD_0,2);
+      const uv2Accessor=readAttribute('TEXCOORD_1',primitive.attributes?.TEXCOORD_1,2);
+      const normals=normalAccessor?.data||null;
+      const uvs=uvAccessor?.data||null;
+      const uv2s=uv2Accessor?.data||null;
+      if(primitive.attributes?.TEXCOORD_2!=null)unsupported.push({feature:"more-than-two-uv-sets",meshIndex,primitiveIndex});
+      const tangentAccessor=readAttribute('TANGENT',primitive.attributes?.TANGENT,4);
       if(tangentAccessor&&tangentAccessor.components!==4)throw new TypeError("glTF TANGENT accessor must be VEC4.");
-      const jointAccessor=primitive.attributes.JOINTS_0==null?null:reader.accessor(primitive.attributes.JOINTS_0);
-      const weightAccessor=primitive.attributes.WEIGHTS_0==null?null:reader.accessor(primitive.attributes.WEIGHTS_0);
+      const jointAccessor=readAttribute('JOINTS_0',primitive.attributes?.JOINTS_0,4);
+      const weightAccessor=readAttribute('WEIGHTS_0',primitive.attributes?.WEIGHTS_0,4);
       if((jointAccessor==null)!==(weightAccessor==null))throw new TypeError("glTF skinning requires both JOINTS_0 and WEIGHTS_0.");
       if(jointAccessor&&jointAccessor.components!==4)throw new TypeError("glTF JOINTS_0 accessor must be VEC4.");
       if(weightAccessor&&weightAccessor.components!==4)throw new TypeError("glTF WEIGHTS_0 accessor must be VEC4.");
       if(jointAccessor&&![5121,5123].includes(jointAccessor.componentType))throw new TypeError("glTF JOINTS_0 must use UNSIGNED_BYTE or UNSIGNED_SHORT components.");
-      if(primitive.attributes.JOINTS_1!=null||primitive.attributes.WEIGHTS_1!=null)unsupported.push({feature:"more-than-four-skin-influences",meshIndex,primitiveIndex});
+      if(primitive.attributes?.JOINTS_1!=null||primitive.attributes?.WEIGHTS_1!=null)unsupported.push({feature:"more-than-four-skin-influences",meshIndex,primitiveIndex});
       const jointIndices=jointAccessor?jointAccessor.data:null;
       const jointWeights=weightAccessor?weightAccessor.data:null;
       const morphTargets=(primitive.targets||[]).map((target,targetIndex)=>{
@@ -385,7 +426,9 @@ export async function loadPStudioGLB(input, options = {}) {
         if(targetNormals&&normals&&targetNormals.length!==normals.length)throw new RangeError("glTF morph NORMAL count does not match the base geometry.");
         return {positions:targetPositions,normals:targetNormals};
       });
-      const indices=primitive.indices==null?null:reader.accessor(primitive.indices).data;
+      const indices=dracoDecoded?.indices != null
+        ? Array.from(dracoDecoded.indices, Number)
+        : primitive.indices==null?null:reader.accessor(primitive.indices).data;
       const geometryId="glb.geometry."+meshIndex+"."+primitiveIndex;
       geometries.set(geometryId,{id:geometryId,positions:position.data,normals,uvs,uv2s,tangents:tangentAccessor?.data||null,indices,jointIndices,jointWeights,morphTargets,revision:1});
       const materialId=await materialFor(primitive.material);
