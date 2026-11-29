@@ -12,7 +12,7 @@ test('PStudio rendering suite defines canonical atmosphere-to-present graph orde
  assert.equal(suite.passes.at(-1),'pstudio.rendering.tone-map-present');
  assert.ok(suite.shaderLibraries.atmosphere.includes('pstudioRayleighPhase'));
  assert.ok(suite.shaderLibraries.water.includes('pstudioWaterBeerLambert'));
- assert.deepEqual(getPStudioGraphicsRenderingPassOrder().map(x=>x.id).slice(0,3),['shadow-map','sky-atmosphere','ibl-prefilter']);
+ assert.deepEqual(getPStudioGraphicsRenderingPassOrder().map(x=>x.id).slice(0,4),['shadow-map','sky-atmosphere','ibl-diffuse','ibl-prefilter']);
  suite.dispose();
 });
 
