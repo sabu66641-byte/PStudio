@@ -107,6 +107,8 @@ export function createPStudioPVCSBrowserRunner(options={}){
    if(!capture?.frame||!capture?.context)throw new Error('PStudio frame capture returned no image or render context.');
    if(!input.warmup&&selectedMetric==null){if(domain==='gpu-frame')throw new Error('A fresh GPU-frame timer-query sample from the active variant is unavailable; no CPU fallback was used.');if(domain==='gpu-stage')throw new Error('A fresh GPU-stage timer-query sample for '+stageId+' is unavailable.');throw new Error('The requested PVCS metric '+metricKey+' is unavailable.');}
    const metrics=input.warmup?{}:{[metricKey]:finite(selectedMetric,input.variant+'.'+metricKey)};
+   if(capture?.metrics&&Number.isFinite(Number(capture.metrics.gpuEstimatedBytes)))metrics.gpuEstimatedBytes=Number(capture.metrics.gpuEstimatedBytes);
+   if(capture?.metrics?.memorySource)metrics.memorySource=String(capture.metrics.memorySource);
    if(domain==='temporal'&&!input.warmup&&temporalSamples.length){
     metrics.temporalSampleCount=temporalSamples.length;
     metrics.temporalP95Difference=temporalSamples.reduce((sum,sample)=>sum+sample.p95PixelDifference,0)/temporalSamples.length;
