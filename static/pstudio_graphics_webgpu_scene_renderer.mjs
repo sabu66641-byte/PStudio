@@ -1,7 +1,7 @@
 import { createPStudioWebGPUCoreAdapter } from './pstudio_graphics_webgpu_backend.mjs';
 import { evaluatePStudioSceneAnimation, evaluatePStudioSceneBindPose } from './pstudio_graphics_animation_core.mjs';
 
-const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64 });
+const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128 });
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
 const WGSL = [
 'struct LightData {',
@@ -19,6 +19,9 @@ const WGSL = [
 '  lightCount: vec4<f32>,',
 '  lights: array<LightData, 8>,',
 '  shadowViewProjection: mat4x4<f32>,',
+'};',
+'struct SkinData {',
+'  matrices: array<mat4x4<f32>>,',
 '};',
 'struct MaterialData {',
 '  baseColor: vec4<f32>,',
@@ -66,6 +69,7 @@ const WGSL = [
 '@group(1) @binding(23) var clearcoatRoughnessTexture: texture_2d<f32>;','@group(1) @binding(24) var clearcoatRoughnessSampler: sampler;',
 '@group(1) @binding(25) var clearcoatNormalTexture: texture_2d<f32>;','@group(1) @binding(26) var clearcoatNormalSampler: sampler;',
 '@group(1) @binding(27) var sheenColorTexture: texture_2d<f32>;','@group(1) @binding(28) var sheenColorSampler: sampler;',
+'@group(2) @binding(0) var<storage, read> skin: SkinData;',
 'fn directionToLatLong(direction: vec3<f32>) -> vec2<f32> {',
 '  let d = normalize(direction);',
 '  return vec2<f32>(atan2(d.z, d.x) / 6.28318530718 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.14159265359 + 0.5);',
@@ -98,6 +102,9 @@ const WGSL = [
 '  @location(8) normal0: vec4<f32>,',
 '  @location(9) normal1: vec4<f32>,',
 '  @location(10) normal2: vec4<f32>,',
+'  @location(11) skinEnabled: f32,',
+'  @location(12) jointIndices: vec4<f32>,',
+'  @location(13) jointWeights: vec4<f32>,',
 '};',
 'struct VertexOutput {',
 '  @builtin(position) clipPosition: vec4<f32>,',
@@ -110,10 +117,24 @@ const WGSL = [
 '  var output: VertexOutput;',
 '  let model = mat4x4<f32>(input.model0, input.model1, input.model2, input.model3);',
 '  let normalMatrix = mat3x3<f32>(input.normal0.xyz, input.normal1.xyz, input.normal2.xyz);',
-'  let world = model * vec4<f32>(input.position, 1.0);',
+'  var localPosition = input.position;',
+'  var localNormal = input.normal;',
+'  if (input.skinEnabled > 0.5) {',
+'    let rawWeights = max(input.jointWeights, vec4<f32>(0.0));',
+'    let weightSum = dot(rawWeights, vec4<f32>(1.0));',
+'    if (weightSum > 0.000001) {',
+'      let weights = rawWeights / weightSum;',
+'      let indices = vec4<u32>(input.jointIndices);',
+'      let skinMatrix = skin.matrices[indices.x] * weights.x + skin.matrices[indices.y] * weights.y + skin.matrices[indices.z] * weights.z + skin.matrices[indices.w] * weights.w;',
+'      localPosition = (skinMatrix * vec4<f32>(input.position, 1.0)).xyz;',
+'      let skinNormalMatrix = mat3x3<f32>(skinMatrix[0].xyz, skinMatrix[1].xyz, skinMatrix[2].xyz);',
+'      localNormal = normalize(skinNormalMatrix * input.normal);',
+'    }',
+'  }',
+'  let world = model * vec4<f32>(localPosition, 1.0);',
 '  output.clipPosition = frame.viewProjection * world;',
 '  output.worldPosition = world.xyz;',
-'  output.worldNormal = normalize(normalMatrix * input.normal);',
+'  output.worldNormal = normalize(normalMatrix * localNormal);',
 '  output.uv = input.uv;',
 '  output.uv2 = input.uv2;',
 '  return output;',
@@ -337,8 +358,11 @@ function geometryVertexData(geometry) {
   }
   const uv2s = geometry.uv2s || new Float32Array((positions.length / 3) * 2);
   if (uv2s.length !== positions.length / 3 * 2) throw new TypeError('PStudio WebGPU renderer received an invalid secondary UV set.');
-  const vertices = new Float32Array((positions.length / 3) * 10);
-  for (let index = 0, vertex = 0; index < positions.length / 3; index += 1, vertex += 10) {
+  const jointIndices = geometry.jointIndices || new Float32Array((positions.length / 3) * 4);
+  const jointWeights = geometry.jointWeights || new Float32Array((positions.length / 3) * 4);
+  if (jointIndices.length !== positions.length / 3 * 4 || jointWeights.length !== positions.length / 3 * 4) throw new TypeError('PStudio WebGPU renderer received invalid skin attributes.');
+  const vertices = new Float32Array((positions.length / 3) * 18);
+  for (let index = 0, vertex = 0; index < positions.length / 3; index += 1, vertex += 18) {
     vertices[vertex] = positions[index * 3];
     vertices[vertex + 1] = positions[index * 3 + 1];
     vertices[vertex + 2] = positions[index * 3 + 2];
@@ -349,6 +373,10 @@ function geometryVertexData(geometry) {
     vertices[vertex + 7] = uvs[index * 2 + 1];
     vertices[vertex + 8] = uv2s[index * 2];
     vertices[vertex + 9] = uv2s[index * 2 + 1];
+    for (let influence = 0; influence < 4; influence += 1) {
+      vertices[vertex + 10 + influence] = Number(jointIndices[index * 4 + influence] || 0);
+      vertices[vertex + 14 + influence] = Number(jointWeights[index * 4 + influence] || 0);
+    }
   }
   return vertices;
 }
@@ -358,6 +386,7 @@ function validateScene(scene, renderTarget = {}) {
     throw new TypeError('A PStudio-owned scene asset is required; Three.js objects are not accepted by this renderer.');
   }
   const geometries = new Map(scene.geometries.map(item => [item.id, item]));
+  const skins = new Map((scene.skins || []).map(item => [item.id, item]));
   const materials = new Map(scene.materials.map(item => [item.id, item]));
   const textures = new Map((scene.textures || []).map(item => [item.id, item]));
   for (const texture of textures.values()) {
@@ -389,7 +418,19 @@ function validateScene(scene, renderTarget = {}) {
       }
     }
     if (entity.skinId || geometry.jointIndices || geometry.jointWeights) {
-      throw new Error('Independent WebGPU scene renderer does not yet execute skeletal skinning: ' + entity.id);
+      const skin = entity.skinId ? skins.get(entity.skinId) : null;
+      if (!skin || !geometry.jointIndices || !geometry.jointWeights || !Array.isArray(entity.skinPalette) || entity.skinPalette.length !== skin.joints.length) {
+        throw new Error('Independent WebGPU renderer requires a valid GPU skin palette and four joint influences per vertex: ' + entity.id);
+      }
+      if (geometry.jointIndices.length !== geometry.positions.length / 3 * 4 || geometry.jointWeights.length !== geometry.jointIndices.length) {
+        throw new Error('GPU skin attributes do not match the geometry vertex count: ' + entity.id);
+      }
+      for (let influence = 0; influence < geometry.jointIndices.length; influence += 1) {
+        const jointIndex = Number(geometry.jointIndices[influence]), weight = Number(geometry.jointWeights[influence]);
+        if (!Number.isSafeInteger(jointIndex) || jointIndex < 0 || jointIndex >= skin.joints.length || !Number.isFinite(weight) || weight < 0) {
+          throw new RangeError('GPU skin influence is outside its palette or has an invalid weight: ' + entity.id);
+        }
+      }
     }
     if (geometry.morphTargets?.length || entity.morphWeights?.length) {
       throw new Error('Independent WebGPU scene renderer does not yet execute morph-target deformation: ' + entity.id);
@@ -439,19 +480,25 @@ function ensurePipeline(state, api, target = {}) {
     materialEntries.push({ binding: 2 + slot * 2, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } });
   }
   state.materialLayout = device.createBindGroupLayout({ label: 'PStudio Material Bind Group Layout', entries: materialEntries });
-  state.pipelineLayout = device.createPipelineLayout({ label: 'PStudio Scene Pipeline Layout', bindGroupLayouts: [state.frameLayout, state.materialLayout] });
+  state.skinLayout = device.createBindGroupLayout({
+    label: 'PStudio Skin Palette Layout',
+    entries: [{ binding: 0, visibility: shaderStage.VERTEX, buffer: { type: 'read-only-storage', minBindingSize: 64 } }]
+  });
+  state.pipelineLayout = device.createPipelineLayout({ label: 'PStudio Scene Pipeline Layout', bindGroupLayouts: [state.frameLayout, state.materialLayout, state.skinLayout] });
   const vertex = {
     module, entryPoint: 'vs_main',
     buffers: [{
-      arrayStride: 40, stepMode: 'vertex',
+      arrayStride: 72, stepMode: 'vertex',
       attributes: [
         { shaderLocation: 0, offset: 0, format: 'float32x3' },
         { shaderLocation: 1, offset: 12, format: 'float32x3' },
         { shaderLocation: 2, offset: 24, format: 'float32x2' },
-        { shaderLocation: 3, offset: 32, format: 'float32x2' }
+        { shaderLocation: 3, offset: 32, format: 'float32x2' },
+        { shaderLocation: 12, offset: 40, format: 'float32x4' },
+        { shaderLocation: 13, offset: 56, format: 'float32x4' }
       ]
     }, {
-      arrayStride: 112, stepMode: 'instance',
+      arrayStride: 128, stepMode: 'instance',
       attributes: [
         { shaderLocation: 4, offset: 0, format: 'float32x4' },
         { shaderLocation: 5, offset: 16, format: 'float32x4' },
@@ -459,7 +506,8 @@ function ensurePipeline(state, api, target = {}) {
         { shaderLocation: 7, offset: 48, format: 'float32x4' },
         { shaderLocation: 8, offset: 64, format: 'float32x4' },
         { shaderLocation: 9, offset: 80, format: 'float32x4' },
-        { shaderLocation: 10, offset: 96, format: 'float32x4' }
+        { shaderLocation: 10, offset: 96, format: 'float32x4' },
+        { shaderLocation: 11, offset: 112, format: 'float32' }
       ]
     }]
   };
@@ -694,7 +742,7 @@ function ensureMaterial(state, device, material, textures) {
 
 function ensureInstanceBatch(state, device, key, entities) {
   const instanceCount = entities.length;
-  const floatsPerInstance = 28;
+  const floatsPerInstance = 32;
   const bytesPerInstance = floatsPerInstance * Float32Array.BYTES_PER_ELEMENT;
   let record = state.instances.get(key);
   if (!record || record.capacity < instanceCount) {
@@ -719,12 +767,13 @@ function ensureInstanceBatch(state, device, key, entities) {
     data.set([normal[0], normal[1], normal[2], 0], offset + 16);
     data.set([normal[3], normal[4], normal[5], 0], offset + 20);
     data.set([normal[6], normal[7], normal[8], 0], offset + 24);
+    data[offset + 28] = entity.skinId ? 1 : 0;
   }
   device.queue.writeBuffer(record.buffer, 0, data);
   return Object.freeze({ buffer: record.buffer, instanceCount });
 }
 
-function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBatchKeys, activeTextureIds) {
+function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBatchKeys, activeTextureIds, activeSkinEntityIds) {
   for (const [id, record] of state.geometries) {
     if (activeGeometryIds.has(id)) continue;
     try { record.vertexBuffer.destroy(); record.indexBuffer?.destroy(); } catch (_) {}
@@ -744,6 +793,11 @@ function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBat
     if (activeTextureIds.has(id)) continue;
     try { record.texture.destroy(); } catch (_) {}
     state.textures.delete(id);
+  }
+  for (const [id, record] of state.skinPalettes) {
+    if (activeSkinEntityIds.has(id)) continue;
+    try { record.buffer.destroy(); } catch (_) {}
+    state.skinPalettes.delete(id);
   }
 }
 
