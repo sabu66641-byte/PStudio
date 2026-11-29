@@ -135,6 +135,34 @@ function fullscreenFragment(stage, inputCount) {
         }
         return vec4<f32>(integratedA / 64.0, integratedB / 64.0, 0.0, 1.0);`;
       break;
+    case "ibl-diffuse":
+      body = `
+        let longitude = (input.uv.x - 0.5) * 6.28318530718;
+        let latitude = (input.uv.y - 0.5) * 3.14159265359;
+        let normal = normalize(vec3<f32>(cos(latitude) * cos(longitude), sin(latitude), cos(latitude) * sin(longitude)));
+        let up = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(normal.y) > 0.98);
+        let tangent = normalize(cross(up, normal));
+        let bitangent = normalize(cross(normal, tangent));
+        var irradiance = vec3<f32>(0.0);
+        for (var sampleIndex: u32 = 0u; sampleIndex < 128u; sampleIndex += 1u) {
+          var bits = sampleIndex;
+          bits = (bits << 16u) | (bits >> 16u);
+          bits = ((bits & 0x55555555u) << 1u) | ((bits & 0xAAAAAAAAu) >> 1u);
+          bits = ((bits & 0x33333333u) << 2u) | ((bits & 0xCCCCCCCCu) >> 2u);
+          bits = ((bits & 0x0F0F0F0Fu) << 4u) | ((bits & 0xF0F0F0F0u) >> 4u);
+          bits = ((bits & 0x00FF00FFu) << 8u) | ((bits & 0xFF00FF00u) >> 8u);
+          let xi = vec2<f32>((f32(sampleIndex) + 0.5) / 128.0, f32(bits) * 2.3283064365386963e-10);
+          let radius = sqrt(xi.x);
+          let phi = 6.28318530718 * xi.y;
+          let local = vec3<f32>(radius * cos(phi), radius * sin(phi), sqrt(max(1.0 - xi.x, 0.0)));
+          let direction = normalize(tangent * local.x + bitangent * local.y + normal * local.z);
+          let sampleLongitude = atan2(direction.z, direction.x) / 6.28318530718 + 0.5;
+          let sampleLatitude = asin(clamp(direction.y, -1.0, 1.0)) / 3.14159265359 + 0.5;
+          let environmentUv = vec2<f32>(fract(sampleLongitude), clamp(sampleLatitude, 0.001, 0.999));
+          irradiance += textureSample(input0, linearSampler, environmentUv).rgb;
+        }
+        return vec4<f32>(irradiance * (3.14159265359 / 128.0), 1.0);`;
+      break;
     case "ibl-prefilter":
       body = `
         let longitude = (input.uv.x - 0.5) * 6.28318530718;
@@ -600,6 +628,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   const handlers = Object.freeze({
     "shadow-map": context => renderDepthScene(context, "shadowDepth", frame.shadowViewProjection, true),
     "sky-atmosphere": executeFullscreen("sky-atmosphere", [], "skyRadiance"),
+    "ibl-diffuse": executeFullscreen("ibl-diffuse", ["skyRadiance"], "iblDiffuse"),
     "ibl-prefilter": executeFullscreen("ibl-prefilter", ["skyRadiance"], "iblSpecular"),
     "ibl-brdf": executeFullscreen("ibl-brdf", [], "iblBrdfLut"),
     "depth-prepass": context => renderDepthScene(context, "sceneDepth", frame.view?.viewProjectionMatrix || frame.view?.viewProjection, false),
@@ -614,6 +643,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
           iblView: viewOf(ibl), iblMaxMipLevel: Math.max(0, Number(ibl?.mipLevelCount || ibl?.descriptor?.mipLevelCount || 1) - 1),
+          iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
           brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
           width: color.width, height: color.height,
           loadOp: "clear", depthLoadOp: "load", linearOutput: true
@@ -637,7 +667,8 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
-          iblView: viewOf(ibl), brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
+          iblView: viewOf(ibl), iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
+          brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
           width: color.width, height: color.height,
           loadOp: "clear", depthLoadOp: "clear", linearOutput: true
         }
