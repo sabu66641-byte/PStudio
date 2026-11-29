@@ -417,7 +417,7 @@ function validateScene(scene, renderTarget = {}) {
       if (!['pbr', 'unlit', 'toon'].includes(material.model) || material.textures?.length) {
         throw new Error('Independent WebGPU renderer requires PStudio PBR or unlit material records without legacy texture feature flags: ' + material.id);
       }
-      const supportedTextureSlots = new Set(['baseColor','normal','metallicRoughness','metalness','roughness','occlusion','emissive','alpha','transmission','thickness','clearcoat','clearcoatRoughness','clearcoatNormal','sheenColor']);
+      const supportedTextureSlots = new Set(['baseColor','normal','metallicRoughness','metalness','roughness','occlusion','emissive','alpha','transmission','thickness','clearcoat','clearcoatRoughness','clearcoatNormal','sheenColor','sheenRoughness','specular','specularColor']);
       for (const [slot, textureId] of Object.entries(material.textureIds || { baseColor: material.baseColorTextureId })) {
         if (textureId && !supportedTextureSlots.has(slot)) throw new Error('Independent WebGPU renderer does not yet sample the PBR texture slot ' + slot + ': ' + material.id);
         if (textureId && !textures.has(textureId)) throw new Error('PStudio material references a missing ' + slot + ' texture: ' + textureId);
@@ -931,7 +931,7 @@ function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBat
   }
   for (const [id, record] of state.materials) {
     if (activeMaterialIds.has(id)) continue;
-    try { record.buffer.destroy(); } catch (_) {}
+    try { record.buffer.destroy(); record.extensionTexture?.destroy?.(); } catch (_) {}
     state.materials.delete(id);
   }
   for (const [key, record] of state.instances) {
@@ -1035,7 +1035,7 @@ function disposeSceneRuntime(state) {
   for (const record of state.geometries.values()) {
     try { record.vertexBuffer.destroy(); record.indexBuffer?.destroy(); } catch (_) {}
   }
-  for (const record of state.materials.values()) try { record.buffer.destroy(); } catch (_) {}
+  for (const record of state.materials.values()) { try { record.buffer.destroy(); record.extensionTexture?.destroy?.(); } catch (_) {} }
   for (const record of state.instances.values()) try { record.buffer.destroy(); } catch (_) {}
   for (const record of state.textures.values()) try { record.texture.destroy(); } catch (_) {}
   for (const record of state.skinPalettes?.values?.() || []) try { record.buffer.destroy(); } catch (_) {}
@@ -1145,7 +1145,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   const activeBatchKeys = new Set();
   const activeTextureIds = new Set();
   const activeSkinEntityIds = new Set();
-  const textureSlots = ['baseColor','normal','metallicRoughness','metalness','roughness','occlusion','emissive','alpha','transmission','thickness','clearcoat','clearcoatRoughness','clearcoatNormal','sheenColor'];
+  const textureSlots = MATERIAL_TEXTURE_SLOTS;
   for (const entity of scene.entities) {
     if (!entity.visible) continue;
     const geometry = geometries.get(entity.geometryId);
