@@ -496,16 +496,6 @@ test('independent WebGPU renderer measures GPU frame duration with timestamp-que
   });
   device.createBuffer = descriptor => {
     stats.buffers++;
-    return {
-      size: descriptor.size, descriptor, data: new ArrayBuffer(descriptor.size),
-      mapAsync: async () => true,
-      getMappedRange: () => this.data,
-      unmap() {},
-      destroy() {}
-    };
-  };
-  device.createBuffer = descriptor => {
-    stats.buffers++;
     const data = new ArrayBuffer(descriptor.size);
     return {
       size: descriptor.size, descriptor, data,
