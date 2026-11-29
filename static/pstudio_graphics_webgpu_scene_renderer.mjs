@@ -1,5 +1,6 @@
 import { createPStudioWebGPUCoreAdapter } from './pstudio_graphics_webgpu_backend.mjs';
 import { evaluatePStudioSceneAnimation, evaluatePStudioSceneBindPose } from './pstudio_graphics_animation_core.mjs';
+import { solvePStudioSHMultiBounce } from './pstudio_graphics_gi.mjs';
 
 const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128 });
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
@@ -1201,6 +1202,22 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
     );
   }
   state = state && typeof state === 'object' ? state : {};
+  const sourceProbes = scene.lighting?.shProbes || [];
+  if (sourceProbes.length) {
+    const bounceSettings = {
+      bounces: frame.gi?.bounces ?? frame.giBounces ?? 2,
+      bounceEnergy: frame.gi?.bounceEnergy ?? frame.giBounceEnergy ?? 0.22,
+      radius: frame.gi?.radius ?? frame.giRadius ?? 8
+    };
+    const cacheKey = String(scene.id) + '@' + String(scene.revision) + ':' +
+      JSON.stringify([bounceSettings, sourceProbes]);
+    state.giProbeCache ||= { key: '', probes: null, diagnostics: null };
+    if (state.giProbeCache.key !== cacheKey) {
+      const solution = solvePStudioSHMultiBounce({ probes: sourceProbes, ...bounceSettings });
+      state.giProbeCache = { key: cacheKey, probes: solution.probes, diagnostics: solution.diagnostics };
+    }
+    scene = { ...scene, lighting: { ...scene.lighting, shProbes: state.giProbeCache.probes } };
+  }
   const geometryById = new Map((scene.geometries || []).map(geometry => [geometry.id, geometry]));
   const requiresBindPose = scene.entities?.some(entity => {
     if (!entity.visible) return false;
