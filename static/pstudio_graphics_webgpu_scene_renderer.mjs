@@ -53,6 +53,8 @@ const WGSL = [
 '@group(0) @binding(5) var<storage, read> shField: SHProbeField;',
 '@group(0) @binding(6) var brdfLutTexture: texture_2d<f32>;',
 '@group(0) @binding(7) var brdfLutSampler: sampler;',
+'@group(0) @binding(8) var iblDiffuseTexture: texture_2d<f32>;',
+'@group(0) @binding(9) var iblDiffuseSampler: sampler;',
 '@group(1) @binding(0) var<uniform> material: MaterialData;',
 '@group(1) @binding(1) var baseColorTexture: texture_2d<f32>;',
 '@group(1) @binding(2) var baseColorSampler: sampler;',
@@ -280,7 +282,7 @@ const WGSL = [
 '    let ao = textureSample(occlusionTexture, occlusionSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[11].z > 0.5), 10u)).r;',
 '    ambientOcclusion = mix(1.0, ao, material.materialFlags.z);',
 '  }',
-'  let diffuseIbl = textureSample(iblTexture, iblSampler, directionToLatLong(n)).rgb;',
+'  let diffuseIbl = textureSample(iblDiffuseTexture, iblDiffuseSampler, directionToLatLong(n)).rgb;',
 '  let reflectionDirection = reflect(-v, n);',
 '  let specularIbl = textureSampleLevel(iblTexture, iblSampler, directionToLatLong(reflectionDirection), roughness * frame.lightCount.z).rgb;',
 '  let iblFresnel = fresnelSchlick(max(dot(n, v), 0.0), mix(vec3<f32>(0.04), albedo, metallic));',
@@ -543,7 +545,9 @@ function ensurePipeline(state, api, target = {}) {
       { binding: 4, visibility: shaderStage.FRAGMENT, sampler: { type: 'comparison' } },
       { binding: 5, visibility: shaderStage.FRAGMENT, buffer: { type: 'read-only-storage', minBindingSize: SH_PROBE_BYTES } },
       { binding: 6, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } },
-      { binding: 7, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } }
+      { binding: 7, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } },
+      { binding: 8, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } },
+      { binding: 9, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } }
     ]
   });
   const materialEntries = [
@@ -1106,10 +1110,17 @@ function ensureFrameBindGroup(state, device, target = {}) {
     state.defaultBrdfLutView = state.defaultBrdfLutTexture.createView();
   }
   const brdfLutView = target.brdfLutView || state.defaultBrdfLutView;
-  if (state.frameBindGroup && state.frameIblView === iblView && state.frameShadowView === shadowView && state.frameBrdfLutView === brdfLutView) return;
+  if (!state.defaultDiffuseIblTexture) {
+    state.defaultDiffuseIblTexture = device.createTexture({ label: 'PStudio Neutral Diffuse IBL', size: [1,1,1], format: 'rgba8unorm', usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST });
+    device.queue.writeTexture({ texture: state.defaultDiffuseIblTexture }, new Uint8Array([128,128,128,255]), { bytesPerRow:4, rowsPerImage:1 }, { width:1,height:1,depthOrArrayLayers:1 });
+    state.defaultDiffuseIblView = state.defaultDiffuseIblTexture.createView();
+  }
+  const diffuseIblView = target.iblDiffuseView || state.defaultDiffuseIblView;
+  if (state.frameBindGroup && state.frameIblView === iblView && state.frameShadowView === shadowView && state.frameBrdfLutView === brdfLutView && state.frameDiffuseIblView === diffuseIblView) return;
   state.iblSampler ||= device.createSampler({ addressModeU: 'repeat', addressModeV: 'clamp-to-edge', magFilter: 'linear', minFilter: 'linear' });
   state.shadowSampler ||= device.createSampler({ compare: 'less-equal', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
   state.brdfLutSampler ||= device.createSampler({ addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', magFilter: 'linear', minFilter: 'linear' });
+  state.diffuseIblSampler ||= device.createSampler({ addressModeU: 'repeat', addressModeV: 'clamp-to-edge', magFilter: 'linear', minFilter: 'linear' });
   state.frameBindGroup = device.createBindGroup({
     layout: state.frameLayout,
     entries: [
@@ -1120,12 +1131,15 @@ function ensureFrameBindGroup(state, device, target = {}) {
       { binding: 4, resource: state.shadowSampler },
       { binding: 5, resource: { buffer: state.shProbeBuffer, offset: 0, size: SH_PROBE_BYTES } },
       { binding: 6, resource: brdfLutView },
-      { binding: 7, resource: state.brdfLutSampler }
+      { binding: 7, resource: state.brdfLutSampler },
+      { binding: 8, resource: diffuseIblView },
+      { binding: 9, resource: state.diffuseIblSampler }
     ]
   });
   state.frameIblView = iblView;
   state.frameShadowView = shadowView;
   state.frameBrdfLutView = brdfLutView;
+  state.frameDiffuseIblView = diffuseIblView;
 }
 
 function ensureDepthTarget(state, api, target = {}) {
@@ -1152,7 +1166,7 @@ function disposeSceneRuntime(state) {
   try { state.defaultSkinBuffer?.destroy?.(); } catch (_) {}
   try {
     state.frameBuffer?.destroy?.(); state.depthTexture?.destroy?.(); state.shProbeBuffer?.destroy?.();
-    state.defaultIblTexture?.destroy?.(); state.defaultShadowTexture?.destroy?.(); state.defaultBrdfLutTexture?.destroy?.();
+    state.defaultIblTexture?.destroy?.(); state.defaultShadowTexture?.destroy?.(); state.defaultBrdfLutTexture?.destroy?.(); state.defaultDiffuseIblTexture?.destroy?.();
   } catch (_) {}
   state.geometries.clear();
   state.materials.clear();
@@ -1174,9 +1188,11 @@ function disposeSceneRuntime(state) {
   state.frameIblView = null;
   state.frameShadowView = null;
   state.frameBrdfLutView = null;
+  state.frameDiffuseIblView = null;
   state.defaultIblTexture = null;
   state.defaultShadowTexture = null;
   state.defaultBrdfLutTexture = null;
+  state.defaultDiffuseIblTexture = null;
   state.defaultIblView = null;
   state.defaultShadowView = null;
   state.iblSampler = null;
