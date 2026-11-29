@@ -1049,6 +1049,7 @@ function readGpuTimestampFrame(state, sequence) {
           gpuTimingSource: 'timestamp-query',
           gpuRenderSourceFrameSequence: sequence,
           gpuRenderSampleSequence: sampleSequence,
+          gpuRenderSampleAt: globalThis.performance?.now?.() ?? Date.now(),
           gpuRenderUnit: 'ms'
         };
       } else {
@@ -1316,6 +1317,13 @@ function disposeSceneRuntime(state) {
   state.defaultShadowTexture = null;
   state.defaultBrdfLutTexture = null;
   state.defaultDiffuseIblTexture = null;
+  state.gpuTimestampQuerySet = null;
+  state.gpuTimestampResolveBuffer = null;
+  state.gpuTimestampReadBuffer = null;
+  state.gpuTimestampAvailable = false;
+  state.gpuTimestampEndPending = false;
+  state.gpuTimestampReadPending = false;
+  state.gpuTiming = null;
   state.defaultIblView = null;
   state.defaultShadowView = null;
   state.iblSampler = null;
