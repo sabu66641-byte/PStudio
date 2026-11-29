@@ -295,7 +295,7 @@ export async function loadPStudioGLB(input, options = {}) {
     decodedBufferViews.set(bufferViewIndex, Object.freeze({ data: decodedBytes, byteStride: Number(extension.byteStride) }));
   }
   const geometries=new Map(),materials=[],textures=[],entities=[],sceneNodes=[];
-  const decodedImages=new Map();
+  const decodedImages=new Map(), imageSources=new Map();
   async function textureFor(info, slot) {
     if (!info) return null;
     const index = Number(info.index);
@@ -303,7 +303,12 @@ export async function loadPStudioGLB(input, options = {}) {
     if (!sourceTexture) throw new RangeError("glTF " + slot + " texture index is invalid: " + index);
     const basisSource = sourceTexture.extensions?.KHR_texture_basisu?.source;
     const imageIndex = basisSource ?? sourceTexture.source;
-    const image = await extractImage(document, imageIndex, reader.buffers, options);
+    let imagePromise = imageSources.get(imageIndex);
+    if (!imagePromise) {
+      imagePromise = extractImage(document, imageIndex, reader.buffers, options);
+      imageSources.set(imageIndex, imagePromise);
+    }
+    const image = await imagePromise;
     const isBasisTexture = basisSource != null || /ktx2/i.test(String(image.mimeType || ""));
     const decodeKey = String(imageIndex) + (isBasisTexture ? ":basis" : ":image");
     if (isBasisTexture && !hasBasisDecoder) {
