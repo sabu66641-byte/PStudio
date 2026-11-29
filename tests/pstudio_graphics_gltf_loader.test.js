@@ -199,7 +199,7 @@ test('PStudio-native GLB loader creates owned geometry, material and transformed
 test('PStudio-native JSON glTF loader resolves external buffers through an injected URI resolver', async () => {
  const source=makeGlb(),bytes=new Uint8Array(source),view=new DataView(source);
  const jsonLength=view.getUint32(12,true),binOffset=20+jsonLength+8,binLength=view.getUint32(20+jsonLength,true);
- const document=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/[\\u0000\\u0020]+$/g,''));
+ const document=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/[\u0000\u0020]+$/g,''));
  document.buffers[0].uri='meshes/scene.bin';
  let calls=0;
  const {asset,report}=await loadPStudioGLTF(JSON.stringify(document),{
@@ -222,7 +222,7 @@ test('PStudio-native JSON glTF loader resolves external image URIs independently
  const source=makePbrTextureGlb(),bytes=new Uint8Array(source),view=new DataView(source);
  const jsonLength=view.getUint32(12,true),binOffset=20+jsonLength+8,binLength=view.getUint32(20+jsonLength,true);
  const bin=bytes.slice(binOffset,binOffset+binLength);
- const document=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/[\\u0000\\u0020]+$/g,''));
+ const document=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/[\u0000\u0020]+$/g,''));
  document.buffers[0].uri='meshes/scene.bin';
  document.images[0]={uri:'textures/albedo.png',mimeType:'image/png'};
  const requests=[];
