@@ -759,7 +759,8 @@ function ensureExtensionTextureArray(device, textureAssets) {
   if (samplerSource) {
     const samplerKey = source => [
       source.addressModeU || 'repeat', source.addressModeV || 'repeat',
-      source.magFilter || 'linear', source.minFilter || 'linear'
+      source.magFilter || 'linear', source.minFilter || 'linear',
+      source.mipmapFilter || 'linear', source.useMipmaps !== false
     ].join('|');
     const expectedSampler = samplerKey(samplerSource);
     for (const slot of EXTENSION_TEXTURE_SLOTS) {
@@ -769,47 +770,84 @@ function ensureExtensionTextureArray(device, textureAssets) {
       }
     }
   }
+  const useMipmaps = samplerSource?.useMipmaps !== false;
+  const mipLevelCount = useMipmaps ? 1 + Math.floor(Math.log2(Math.max(width, height))) : 1;
   const texture = device.createTexture({
     label: 'PStudio Packed Material Extension Maps',
     size: { width, height, depthOrArrayLayers: EXTENSION_TEXTURE_SLOTS.length },
     dimension: '2d',
+    mipLevelCount,
     format: 'rgba8unorm',
     usage: TEXTURE_USAGE.TEXTURE_BINDING | TEXTURE_USAGE.COPY_DST
   });
   const ratios = {};
-  for (let layer = 0; layer < EXTENSION_TEXTURE_SLOTS.length; layer += 1) {
-    const slot = EXTENSION_TEXTURE_SLOTS[layer];
-    const source = textureAssets[slot];
-    if (!source) { ratios[slot] = [1, 1]; continue; }
-    const sourceWidth = Number(source.width), sourceHeight = Number(source.height);
-    if (!Number.isSafeInteger(sourceWidth) || !Number.isSafeInteger(sourceHeight) ||
-        sourceWidth < 1 || sourceHeight < 1 ||
-        !(source.data instanceof Uint8Array) || source.data.length !== sourceWidth * sourceHeight * 4) {
-      texture.destroy();
-      throw new TypeError('PStudio extension map is not a valid RGBA8 image: ' + slot);
+  const semanticBySlot = Object.freeze({
+    clearcoat: 'data',
+    clearcoatRoughness: 'data',
+    clearcoatNormal: 'normal',
+    sheenColor: 'color-srgb',
+    sheenRoughness: 'data',
+    specular: 'data',
+    specularColor: 'color-srgb'
+  });
+  try {
+    for (let layer = 0; layer < EXTENSION_TEXTURE_SLOTS.length; layer += 1) {
+      const slot = EXTENSION_TEXTURE_SLOTS[layer];
+      const source = textureAssets[slot];
+      let sourceWidth = 1, sourceHeight = 1;
+      const padded = new Uint8Array(width * height * 4);
+      padded.fill(255);
+      if (source) {
+        sourceWidth = Number(source.width);
+        sourceHeight = Number(source.height);
+        if (!Number.isSafeInteger(sourceWidth) || !Number.isSafeInteger(sourceHeight) ||
+            sourceWidth < 1 || sourceHeight < 1 ||
+            !(source.data instanceof Uint8Array) || source.data.length !== sourceWidth * sourceHeight * 4) {
+          throw new TypeError('PStudio extension map is not a valid RGBA8 image: ' + slot);
+        }
+        const sourceRowBytes = sourceWidth * 4, targetRowBytes = width * 4;
+        for (let row = 0; row < height; row += 1) {
+          const targetStart = row * targetRowBytes;
+          if (row < sourceHeight) {
+            padded.set(source.data.subarray(row * sourceRowBytes, (row + 1) * sourceRowBytes), targetStart);
+            const edge = targetStart + (sourceWidth - 1) * 4;
+            for (let column = sourceWidth; column < width; column += 1) {
+              padded.set(padded.subarray(edge, edge + 4), targetStart + column * 4);
+            }
+          } else {
+            padded.set(padded.subarray(targetStart - targetRowBytes, targetStart), targetStart);
+          }
+        }
+      }
+      const semantic = source?.mipSemantic || semanticBySlot[slot];
+      const mipLevels = useMipmaps
+        ? buildPStudioRgba8MipChain({ width, height, data: padded, semantic, copyBaseLevel: false })
+        : [{ width, height, data: padded }];
+      if (mipLevels.length !== mipLevelCount) {
+        throw new Error('PStudio extension texture mip chain does not match the packed array dimensions: ' + slot);
+      }
+      for (let mipLevel = 0; mipLevel < mipLevels.length; mipLevel += 1) {
+        const level = mipLevels[mipLevel];
+        device.queue.writeTexture(
+          { texture, mipLevel, origin: { x: 0, y: 0, z: layer } },
+          level.data,
+          { bytesPerRow: level.width * 4, rowsPerImage: level.height },
+          { width: level.width, height: level.height, depthOrArrayLayers: 1 }
+        );
+      }
+      ratios[slot] = [sourceWidth / width, sourceHeight / height];
     }
-    const padded = new Uint8Array(width * height * 4);
-    padded.fill(255);
-    const sourceRowBytes = sourceWidth * 4, targetRowBytes = width * 4;
-    for (let row = 0; row < sourceHeight; row += 1) {
-      padded.set(source.data.subarray(row * sourceRowBytes, (row + 1) * sourceRowBytes), row * targetRowBytes);
-    }
-    device.queue.writeTexture(
-      { texture, origin: { x: 0, y: 0, z: layer } },
-      padded,
-      { bytesPerRow: targetRowBytes, rowsPerImage: height },
-      { width, height, depthOrArrayLayers: 1 }
-    );
-    ratios[slot] = [sourceWidth / width, sourceHeight / height];
+  } catch (error) {
+    texture.destroy();
+    throw error;
   }
   return Object.freeze({
     texture,
     view: texture.createView({ dimension: '2d-array', baseArrayLayer: 0, arrayLayerCount: EXTENSION_TEXTURE_SLOTS.length }),
-    sampler: samplerForTexture(device, samplerSource, 1),
+    sampler: samplerForTexture(device, samplerSource, mipLevelCount),
     ratios: Object.freeze(ratios)
   });
 }
-
 function ensureMaterial(state, device, material, textures) {
   const ids = material.textureIds || { baseColor: material.baseColorTextureId };
   const textureAssets = Object.fromEntries(MATERIAL_TEXTURE_SLOTS.map(slot => [
