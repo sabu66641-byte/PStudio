@@ -184,7 +184,10 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
       { id: 'glass.clearcoat', width: 1, height: 1, data: new Uint8Array([180,0,0,255]), format: 'rgba8unorm' },
       { id: 'glass.clearcoat-roughness', width: 1, height: 1, data: new Uint8Array([0,96,0,255]), format: 'rgba8unorm' },
       { id: 'glass.clearcoat-normal', width: 1, height: 1, data: new Uint8Array([128,128,255,255]), format: 'rgba8unorm' },
-      { id: 'glass.sheen-color', width: 1, height: 1, data: new Uint8Array([200,120,180,255]), format: 'rgba8unorm-srgb' }
+      { id: 'glass.sheen-color', width: 1, height: 1, data: new Uint8Array([200,120,180,255]), format: 'rgba8unorm-srgb' },
+      { id: 'glass.sheen-roughness', width: 1, height: 1, data: new Uint8Array([0,0,0,210]), format: 'rgba8unorm' },
+      { id: 'glass.specular', width: 1, height: 1, data: new Uint8Array([0,0,0,180]), format: 'rgba8unorm' },
+      { id: 'glass.specular-color', width: 1, height: 1, data: new Uint8Array([180,190,210,255]), format: 'rgba8unorm-srgb' }
     ],
     materials: [{
       id: 'mat.glass', model: 'pbr', transmission: 0.8, thickness: 0.6, ior: 1.45,
@@ -194,7 +197,9 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
       textureIds: {
         transmission: 'glass.transmission', thickness: 'glass.thickness',
         clearcoat: 'glass.clearcoat', clearcoatRoughness: 'glass.clearcoat-roughness',
-        clearcoatNormal: 'glass.clearcoat-normal', sheenColor: 'glass.sheen-color'
+        clearcoatNormal: 'glass.clearcoat-normal', sheenColor: 'glass.sheen-color',
+        sheenRoughness: 'glass.sheen-roughness', specular: 'glass.specular',
+        specularColor: 'glass.specular-color'
       },
       textureTransforms: {
         transmission: { offset: [0,0], scale: [1,1], rotation: 0, texCoord: 0 },
@@ -211,20 +216,25 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
     view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
   };
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
-  for (const id of ['glass.transmission','glass.thickness','glass.clearcoat','glass.clearcoat-roughness','glass.clearcoat-normal','glass.sheen-color']) {
+  for (const id of ['glass.transmission','glass.thickness','glass.clearcoat','glass.clearcoat-roughness','glass.clearcoat-normal','glass.sheen-color','glass.sheen-roughness','glass.specular','glass.specular-color']) {
     assert.equal(state.textures.has(id), true, 'GPU extension texture must be retained: ' + id);
   }
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
   for (const id of ['glass.transmission','glass.thickness','glass.clearcoat','glass.clearcoat-roughness','glass.clearcoat-normal','glass.sheen-color']) {
     assert.equal(state.textures.has(id), true, 'GPU extension texture must survive consecutive frames: ' + id);
   }
-  assert.equal(stats.textureWrites, 15, 'four extension-array maps, two direct extension maps, eight base-map fallbacks and neutral IBL upload once');
+  assert.equal(stats.textureWrites, 18, 'seven extension-array maps, two direct extension maps, eight base-map fallbacks and neutral IBL upload once');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(transmissionTexture, transmissionSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(thicknessTexture, thicknessSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatTexture, clearcoatSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatRoughnessTexture, clearcoatRoughnessSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(clearcoatNormalTexture, clearcoatNormalSampler/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(sheenColorTexture, sheenColorSampler/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.x/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.y/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.z/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /vec3<f32>\(materialUv\(select\(input\.uv, input\.uv2, material\.textureTransforms\[29\]/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /vec3<f32>\(materialUv\(select\(input\.uv, input\.uv2, material\.textureTransforms\[31\]/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /vec3<f32>\(materialUv\(select\(input\.uv, input\.uv2, material\.textureTransforms\[33\]/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\(-v, n/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /volumeAttenuation/);
 });
