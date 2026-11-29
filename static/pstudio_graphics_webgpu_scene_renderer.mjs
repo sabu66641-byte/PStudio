@@ -37,7 +37,8 @@ const WGSL = [
 '  volume: vec4<f32>,',
 '  volumeColor: vec4<f32>,',
 '  textureFlags4: vec4<f32>,',
-'  textureTransforms: array<vec4<f32>, 28>,',
+'  textureFlags5: vec4<f32>,',
+'  textureTransforms: array<vec4<f32>, 34>,',
 '};',
 '@group(0) @binding(0) var<uniform> frame: FrameData;',
 '@group(0) @binding(1) var iblTexture: texture_2d<f32>;',
@@ -65,11 +66,11 @@ const WGSL = [
 '@group(1) @binding(18) var transmissionSampler: sampler;',
 '@group(1) @binding(19) var thicknessTexture: texture_2d<f32>;',
 '@group(1) @binding(20) var thicknessSampler: sampler;',
-'@group(1) @binding(21) var clearcoatTexture: texture_2d<f32>;','@group(1) @binding(22) var clearcoatSampler: sampler;',
-'@group(1) @binding(23) var clearcoatRoughnessTexture: texture_2d<f32>;','@group(1) @binding(24) var clearcoatRoughnessSampler: sampler;',
-'@group(1) @binding(25) var clearcoatNormalTexture: texture_2d<f32>;','@group(1) @binding(26) var clearcoatNormalSampler: sampler;',
-'@group(1) @binding(27) var sheenColorTexture: texture_2d<f32>;','@group(1) @binding(28) var sheenColorSampler: sampler;',
+'@group(1) @binding(21) var extensionMapTexture: texture_2d_array<f32>;',
+'@group(1) @binding(22) var extensionMapSampler: sampler;',
 '@group(2) @binding(0) var<storage, read> skin: SkinData;',
+'fn srgbToLinearChannel(value: f32) -> f32 { return select(pow((value + 0.055) / 1.055, 2.4), value / 12.92, value <= 0.04045); }',
+'fn srgbToLinear(value: vec3<f32>) -> vec3<f32> { return vec3<f32>(srgbToLinearChannel(value.r), srgbToLinearChannel(value.g), srgbToLinearChannel(value.b)); }',
 'fn directionToLatLong(direction: vec3<f32>) -> vec2<f32> {',
 '  let d = normalize(direction);',
 '  return vec2<f32>(atan2(d.z, d.x) / 6.28318530718 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.14159265359 + 0.5);',
@@ -234,13 +235,13 @@ const WGSL = [
 '  var emissive = material.emissiveColor.rgb;',
 '  if (material.textureFlags2.x > 0.5) { emissive *= textureSample(emissiveTexture, emissiveSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[13].z > 0.5), 12u)).rgb; }',
 '  var clearcoat = clamp(material.physical.x, 0.0, 1.0);',
-'  if (material.textureFlags4.x > 0.5) { clearcoat *= textureSample(clearcoatTexture, clearcoatSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[21].z > 0.5), 20u)).r; }',
+'  if (material.textureFlags4.x > 0.5) { clearcoat *= textureSample(extensionMapTexture, extensionMapSampler, vec3<f32>(materialUv(select(input.uv, input.uv2, material.textureTransforms[21].z > 0.5), 20u), 0.0)).r; }',
 '  var clearcoatRoughness = clamp(material.physical.y, 0.045, 1.0);',
-'  if (material.textureFlags4.y > 0.5) { clearcoatRoughness = clamp(clearcoatRoughness * textureSample(clearcoatRoughnessTexture, clearcoatRoughnessSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[23].z > 0.5), 22u)).g, 0.045, 1.0); }',
+'  if (material.textureFlags4.y > 0.5) { clearcoatRoughness = clamp(clearcoatRoughness * textureSample(extensionMapTexture, extensionMapSampler, vec3<f32>(materialUv(select(input.uv, input.uv2, material.textureTransforms[23].z > 0.5), 22u), 1.0)).g, 0.045, 1.0); }',
 '  var clearcoatNormal = n;',
 '  if (material.textureFlags4.z > 0.5) {',
 '    let clearcoatUv = materialUv(select(input.uv, input.uv2, material.textureTransforms[25].z > 0.5), 24u);',
-'    let mappedCoat = textureSample(clearcoatNormalTexture, clearcoatNormalSampler, clearcoatUv).xyz * 2.0 - vec3<f32>(1.0);',
+'    let mappedCoat = textureSample(extensionMapTexture, extensionMapSampler, vec3<f32>(clearcoatUv, 2.0)).xyz * 2.0 - vec3<f32>(1.0);',
 '    let dp1 = dpdx(input.worldPosition); let dp2 = dpdy(input.worldPosition);',
 '    let duv1 = dpdx(clearcoatUv); let duv2 = dpdy(clearcoatUv);',
 '    let tangent = normalize(dp1 * duv2.y - dp2 * duv1.y);',
@@ -252,10 +253,15 @@ const WGSL = [
 '    ambient += clearcoat * specularIbl * fresnelSchlick(max(dot(clearcoatNormal, v), 0.0), vec3<f32>(0.04));',
 '  }',
 '  var sheenColor = material.sheen.rgb * material.sheen.a;',
-'  if (material.textureFlags4.w > 0.5) { sheenColor *= textureSample(sheenColorTexture, sheenColorSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[27].z > 0.5), 26u)).rgb; }',
+'  if (material.textureFlags4.w > 0.5) { sheenColor *= srgbToLinear(textureSample(extensionMapTexture, extensionMapSampler, vec3<f32>(materialUv(select(input.uv, input.uv2, material.textureTransforms[27].z > 0.5), 26u), 3.0)).rgb); }',
+'  if (material.textureFlags5.x > 0.5) { sheenColor *= textureSample(extensionMapTexture, extensionMapSampler, vec3<f32>(materialUv(select(input.uv, input.uv2, material.textureTransforms[29].z > 0.5), 28u), 4.0)).a; }',
 '  let sheenResponse = pow(1.0 - max(dot(n, v), 0.0), 5.0);',
 '  direct += sheenColor * sheenResponse * (1.0 - roughness) * 0.25;',
-'  let specularTint = mix(vec3<f32>(1.0), material.specular.rgb, clamp(material.specular.a, 0.0, 1.0));',
+'  var specularIntensity = clamp(material.specular.a, 0.0, 1.0);',
+'  if (material.textureFlags5.y > 0.5) { specularIntensity *= textureSample(extensionMapTexture, extensionMapSampler, vec3<f32>(materialUv(select(input.uv, input.uv2, material.textureTransforms[31].z > 0.5), 30u), 5.0)).a; }',
+'  var specularColor = material.specular.rgb;',
+'  if (material.textureFlags5.z > 0.5) { specularColor *= srgbToLinear(textureSample(extensionMapTexture, extensionMapSampler, vec3<f32>(materialUv(select(input.uv, input.uv2, material.textureTransforms[33].z > 0.5), 32u), 6.0)).rgb; }',
+'  let specularTint = mix(vec3<f32>(1.0), specularColor, specularIntensity);',
 '  direct *= specularTint;',
 '  var transmission = clamp(material.physical.z, 0.0, 1.0);',
 '  if (material.textureFlags3.x > 0.5) {',
@@ -480,12 +486,14 @@ function ensurePipeline(state, api, target = {}) {
     ]
   });
   const materialEntries = [
-    { binding: 0, visibility: shaderStage.FRAGMENT, buffer: { type: 'uniform', minBindingSize: 656 } }
+    { binding: 0, visibility: shaderStage.FRAGMENT, buffer: { type: 'uniform', minBindingSize: 768 } }
   ];
-  for (let slot = 0; slot < 14; slot += 1) {
+  for (let slot = 0; slot < 10; slot += 1) {
     materialEntries.push({ binding: 1 + slot * 2, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } });
     materialEntries.push({ binding: 2 + slot * 2, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } });
   }
+  materialEntries.push({ binding: 21, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d-array', multisampled: false } });
+  materialEntries.push({ binding: 22, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } });
   state.materialLayout = device.createBindGroupLayout({ label: 'PStudio Material Bind Group Layout', entries: materialEntries });
   state.skinLayout = device.createBindGroupLayout({
     label: 'PStudio Skin Palette Layout',
@@ -665,10 +673,10 @@ function ensureMaterial(state, device, material, textures) {
   if (!record) {
     const buffer = device.createBuffer({
       label: 'PStudio Material Uniform ' + material.id,
-      size: 656,
+      size: 768,
       usage: bufferUsage('UNIFORM') | bufferUsage('COPY_DST')
     });
-    const entries = [{ binding: 0, resource: { buffer, offset: 0, size: 656 } }];
+    const entries = [{ binding: 0, resource: { buffer, offset: 0, size: 768 } }];
     const records = {};
     for (let index = 0; index < MATERIAL_TEXTURE_SLOTS.length; index += 1) {
       const slot = MATERIAL_TEXTURE_SLOTS[index];
@@ -685,7 +693,7 @@ function ensureMaterial(state, device, material, textures) {
     record = { buffer, bindGroup, signature, textures: records };
     state.materials.set(material.id, record);
   }
-  const data = new Float32Array(164);
+  const data = new Float32Array(192);
   data.set(material.baseColor || [1, 1, 1, 1], 0);
   data.set([
     material.metallic ?? 0, material.roughness ?? 0.7,
@@ -733,13 +741,14 @@ function ensureMaterial(state, device, material, textures) {
   ], 40);
   data.set([...(material.attenuationColor || [1, 1, 1]).slice(0, 3).map(Number), 1], 44);
   data.set([ids.clearcoat ? 1 : 0, ids.clearcoatRoughness ? 1 : 0, ids.clearcoatNormal ? 1 : 0, ids.sheenColor ? 1 : 0], 48);
+  data.set([ids.sheenRoughness ? 1 : 0, ids.specular ? 1 : 0, ids.specularColor ? 1 : 0, 0], 52);
   const transforms = material.textureTransforms || {};
-  MATERIAL_TEXTURE_SLOTS.forEach((slot, index) => {
+  ALL_MATERIAL_TEXTURE_SLOTS.forEach((slot, index) => {
     const transform = transforms[slot] || {};
     const offset = transform.offset || [0, 0];
     const scale = transform.scale || [1, 1];
     const rotation = Number(transform.rotation || 0);
-    const base = 52 + index * 8;
+    const base = 56 + index * 8;
     data.set([Number(offset[0] || 0), Number(offset[1] || 0), Number(scale[0] ?? 1), Number(scale[1] ?? 1)], base);
     data.set([Math.cos(rotation), Math.sin(rotation), Number(transform.texCoord || 0), 0], base + 4);
   });
