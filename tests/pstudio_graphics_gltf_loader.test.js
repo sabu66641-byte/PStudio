@@ -129,6 +129,21 @@ test('GLB loader resolves Meshopt-compressed sparse accessor index and value vie
  assert.deepEqual(Array.from(asset.geometries[0].positions),[0,0,0,2,0,0,0,0,0]);
 });
 
+test('GLB loader rejects out-of-range Draco compressed bufferViews before invoking the decoder',async()=>{
+ const source=rewriteGlbJson(withDracoCompressedPrimitive(makeGlb()),json=>{
+  json.bufferViews[0].byteOffset=35;
+  json.bufferViews[0].byteLength=36;
+ });
+ let calls=0;
+ const codecs={
+  decodeMeshoptBufferView:async()=>new Uint8Array(0),
+  decodeDracoPrimitive:async()=>{calls++;return {attributes:{POSITION:{data:[0,0,0],components:3,componentType:5126}}};},
+  decodeBasisTexture:async()=>new Uint8Array(0)
+ };
+ await assert.rejects(loadPStudioGLB(source,{codecs}),/source bufferView is outside the GLB BIN buffer/);
+ assert.equal(calls,0,'invalid compressed ranges must be rejected before WASM decoding');
+});
+
 test('GLB loader decodes KHR_draco_mesh_compression semantic attributes without Three.js objects',async()=>{
  const source=withDracoCompressedPrimitive(makeGlb());
  let calls=0;
