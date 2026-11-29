@@ -131,11 +131,11 @@ test('independent WebGPU scene renderer batches repeated geometry and materials 
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
   assert.equal(stats.drawCalls, 1, '128 entities sharing geometry/material should submit one draw call');
   assert.deepEqual(stats.instanceCounts, [128], 'all 128 transforms must be submitted as GPU instances');
-  assert.equal(stats.buffers, 6, 'GPU resource count should depend on unique geometry/material batches, not entity count');
+  assert.equal(stats.buffers, 5, 'geometry, frame, material, instance and identity-skin GPU buffers are shared by the foliage batch');
   assert.equal(stats.writeSizes.every(size => size % 4 === 0), true, 'instance and uniform uploads must be four-byte aligned');
   renderPStudioGraphicsSceneFrame(frame, api, state);
   assert.equal(stats.drawCalls, 2);
-  assert.equal(stats.buffers, 6, 'steady-state instanced frames must reuse their GPU buffers');
+  assert.equal(stats.buffers, 5, 'steady-state instanced frames must reuse their GPU buffers');
   assert.equal(stats.textures, 17, 'depth, IBL, shadow and ten cached PBR texture slots must be reused');
 });
 
@@ -385,7 +385,7 @@ test('independent WebGPU renderer validates and uploads GPU joint palettes for s
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /input\.skinEnabled > 0\.5/);
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
   assert.equal(state.skinPalettes.size, 1, 'the unchanged joint palette reuses its GPU storage buffer');
-  assert.equal(stats.buffers, 6, 'one geometry, frame, material, instance, joint palette and no per-frame CPU deformation buffer');
+  assert.equal(stats.buffers, 5, 'one geometry, frame, material, instance and joint palette buffer are reused');
 });
 
 test('independent WebGPU renderer supports authored toon materials for the anime-facing shading path',async()=>{
