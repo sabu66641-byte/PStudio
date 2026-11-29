@@ -16,6 +16,41 @@ test('browser runner applies alternative profile, captures pixels and rolls back
  const result=await runner.runVariant({variant:'alternative',domain:'cpu-frame',profile:{scale:.9},context:CONTEXT});
  assert.equal(result.metrics.cpuFrameMs,12.5);assert.equal(result.frame.data.length,64);assert.equal(engine.state.applied,1);assert.equal(engine.state.rolledBack,1);assert.equal(engine.state.profile,null);
 });
+
+test('browser runner captures consecutive RGBA8 frames and reports temporal difference statistics',async()=>{
+ const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');
+ const engine=fakeEngine();let sequence=0;
+ engine.capturePVCSFrame=async()=>{
+  engine.state.sequence++;
+  const pixels=new Uint8Array(4*4*4);
+  pixels.fill(sequence*10);
+  sequence++;
+  return{frame:{width:4,height:4,channels:4,data:pixels},context:CONTEXT,metrics:stats(engine.state.sequence)};
+ };
+ const runner=createPStudioPVCSBrowserRunner({getEngine:()=>engine,settleFrames:0,maxMetricFrames:3,maxWidth:64,maxHeight:36});
+ const result=await runner.runVariant({variant:'baseline',domain:'temporal',context:CONTEXT});
+ assert.equal(result.metrics.temporalDifference,10);
+ assert.equal(result.metrics.temporalP95Difference,10);
+ assert.equal(result.metrics.temporalChangedPixelRatio,1);
+ assert.equal(result.metrics.temporalHighChangePixelRatio,0);
+ assert.equal(result.metrics.temporalSampleCount,2);
+ assert.equal(result.metrics.temporalPixelCount,16);
+ assert.equal(result.metrics.temporalCaptureMode,'consecutive-frame-pixel-difference');
+});
+
+test('browser runner refuses temporal comparisons across changed render contexts',async()=>{
+ const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');
+ const engine=fakeEngine();let sequence=0;
+ engine.capturePVCSFrame=async()=>{
+  engine.state.sequence++;
+  const context=sequence===0?CONTEXT:{...CONTEXT,quality:'ultra'};
+  sequence++;
+  return{frame:frame(),context,metrics:stats(engine.state.sequence)};
+ };
+ const runner=createPStudioPVCSBrowserRunner({getEngine:()=>engine,settleFrames:0,maxMetricFrames:3});
+ await assert.rejects(runner.runVariant({variant:'baseline',domain:'temporal',context:CONTEXT}),/identical renderer context/);
+});
+
 test('browser runner rejects stale GPU metrics rather than substituting CPU timing',async()=>{
  const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');const engine=fakeEngine();
  const runner=createPStudioPVCSBrowserRunner({getEngine:()=>engine,settleFrames:0,maxMetricFrames:2});
