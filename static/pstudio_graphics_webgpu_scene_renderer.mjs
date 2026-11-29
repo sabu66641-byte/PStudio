@@ -1036,6 +1036,13 @@ function updateFrameUniforms(state, device, frame, scene) {
   updateSHProbeBuffer(state, device, lighting);
 }
 function updateSHProbeBuffer(state, device, lighting = {}) {
+  if (!state.shProbeBuffer) {
+    state.shProbeBuffer = device.createBuffer({
+      label: 'PStudio Spatial SH Probe Field',
+      size: SH_PROBE_BYTES,
+      usage: bufferUsage('STORAGE') | bufferUsage('COPY_DST')
+    });
+  }
   const probes = lighting.shProbes || [];
   const data = new ArrayBuffer(SH_PROBE_BYTES);
   const floats = new Float32Array(data);
