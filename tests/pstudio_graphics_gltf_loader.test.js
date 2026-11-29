@@ -67,6 +67,15 @@ function withPunctualLight(source){
  return glb;
 }
 
+
+test('GLB loader fails closed for Draco-compressed geometry when no decoder is available',async()=>{
+ const source=withDracoCompressedPrimitive(makeGlb());
+ await assert.rejects(
+  loadPStudioGLB(source,{codecs:{decodeMeshoptBufferView:async()=>new Uint8Array(0)}}),
+  /KHR_draco_mesh_compression requires the standalone PStudio Draco WASM worker/
+ );
+});
+
 test('GLB loader decodes EXT_meshopt_compression bufferViews into PStudio-owned geometry',async()=>{
  const source=withMeshoptCompressedPositions(makeGlb());
  let calls=0;
