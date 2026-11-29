@@ -773,6 +773,58 @@ function ensureInstanceBatch(state, device, key, entities) {
   return Object.freeze({ buffer: record.buffer, instanceCount });
 }
 
+function ensureDefaultSkinBindGroup(state, device) {
+  if (!state.defaultSkinBuffer) {
+    const identity = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+    state.defaultSkinBuffer = device.createBuffer({
+      label: 'PStudio Identity Skin Palette',
+      size: identity.byteLength,
+      usage: bufferUsage('STORAGE') | bufferUsage('COPY_DST')
+    });
+    device.queue.writeBuffer(state.defaultSkinBuffer, 0, identity);
+  }
+  if (!state.defaultSkinBindGroup) {
+    state.defaultSkinBindGroup = device.createBindGroup({
+      layout: state.skinLayout,
+      entries: [{ binding: 0, resource: { buffer: state.defaultSkinBuffer, offset: 0, size: 64 } }]
+    });
+  }
+  return state.defaultSkinBindGroup;
+}
+
+function ensureSkinPalette(state, device, entity) {
+  if (!entity.skinId) return ensureDefaultSkinBindGroup(state, device);
+  const matrices = entity.skinPalette;
+  if (!Array.isArray(matrices) || !matrices.length || matrices.length > 256) {
+    throw new TypeError('GPU skinning requires a 1–256 matrix palette: ' + entity.id);
+  }
+  const values = new Float32Array(matrices.length * 16);
+  matrices.forEach((matrix, index) => values.set(matrix4(matrix, 'skin palette matrix ' + index), index * 16));
+  let signature = '';
+  for (let index = 0; index < values.length; index += 1) signature += (index ? ',' : '') + values[index];
+  let record = state.skinPalettes.get(entity.id);
+  if (record && record.signature !== signature) {
+    try { record.buffer.destroy(); } catch (_) {}
+    state.skinPalettes.delete(entity.id);
+    record = null;
+  }
+  if (!record) {
+    const buffer = device.createBuffer({
+      label: 'PStudio Skin Palette ' + entity.id,
+      size: values.byteLength,
+      usage: bufferUsage('STORAGE') | bufferUsage('COPY_DST')
+    });
+    device.queue.writeBuffer(buffer, 0, values);
+    const bindGroup = device.createBindGroup({
+      layout: state.skinLayout,
+      entries: [{ binding: 0, resource: { buffer, offset: 0, size: values.byteLength } }]
+    });
+    record = { signature, buffer, bindGroup };
+    state.skinPalettes.set(entity.id, record);
+  }
+  return record.bindGroup;
+}
+
 function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBatchKeys, activeTextureIds, activeSkinEntityIds) {
   for (const [id, record] of state.geometries) {
     if (activeGeometryIds.has(id)) continue;
@@ -888,6 +940,8 @@ function disposeSceneRuntime(state) {
   for (const record of state.materials.values()) try { record.buffer.destroy(); } catch (_) {}
   for (const record of state.instances.values()) try { record.buffer.destroy(); } catch (_) {}
   for (const record of state.textures.values()) try { record.texture.destroy(); } catch (_) {}
+  for (const record of state.skinPalettes?.values?.() || []) try { record.buffer.destroy(); } catch (_) {}
+  try { state.defaultSkinBuffer?.destroy?.(); } catch (_) {}
   try {
     state.frameBuffer?.destroy?.(); state.depthTexture?.destroy?.();
     state.defaultIblTexture?.destroy?.(); state.defaultShadowTexture?.destroy?.();
@@ -896,6 +950,10 @@ function disposeSceneRuntime(state) {
   state.materials.clear();
   state.instances.clear();
   state.textures.clear();
+  state.skinPalettes?.clear?.();
+  state.defaultSkinBuffer = null;
+  state.defaultSkinBindGroup = null;
+  state.skinLayout = null;
   state.pipeline = null;
   state.pipelineTransparent = null;
   state.pipelineKey = null;
@@ -929,7 +987,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   if (animation?.clipId) {
     scene = evaluatePStudioSceneAnimation(
       scene, animation.clipId, animation.timeSeconds ?? frame.timeSeconds ?? 0,
-      { loop: animation.loop === true }
+      { loop: animation.loop === true, gpuSkinning: true }
     );
   }
   state = state && typeof state === 'object' ? state : {};
@@ -944,7 +1002,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
     state.bindPoseCache ||= new Map();
     if (!state.bindPoseCache.has(cacheKey)) {
       state.bindPoseCache.clear();
-      state.bindPoseCache.set(cacheKey, evaluatePStudioSceneBindPose(scene));
+      state.bindPoseCache.set(cacheKey, evaluatePStudioSceneBindPose(scene, { gpuSkinning: true }));
     }
     scene = state.bindPoseCache.get(cacheKey);
   }
@@ -952,6 +1010,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   state.materials ||= new Map();
   state.instances ||= new Map();
   state.textures ||= new Map();
+  state.skinPalettes ||= new Map();
   state.pipelineTransparent ||= null;
   const { geometries, materials, textures } = validateScene(scene, frame.renderTarget);
   const device = api?.device;
@@ -987,6 +1046,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   const activeMaterialIds = new Set();
   const activeBatchKeys = new Set();
   const activeTextureIds = new Set();
+  const activeSkinEntityIds = new Set();
   const textureSlots = ['baseColor','normal','metallicRoughness','metalness','roughness','occlusion','emissive','alpha','transmission','thickness','clearcoat','clearcoatRoughness','clearcoatNormal','sheenColor'];
   for (const entity of scene.entities) {
     if (!entity.visible) continue;
@@ -996,13 +1056,14 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
       const materialId = entity.materialIds[group.materialIndex];
       const material = materials.get(materialId);
       const transparent = material.alphaMode === 'blend' || Number(material.opacity ?? 1) < 1 || Number(material.baseColor?.[3] ?? 1) < 1;
-      const key = JSON.stringify([entity.geometryId, materialId, group.start, group.count, transparent ? entity.id : null]);
+      const key = JSON.stringify([entity.geometryId, materialId, group.start, group.count, transparent || entity.skinId ? entity.id : null]);
       let batch = batches.get(key);
       if (!batch) {
         batch = { key, geometryId: entity.geometryId, materialId, start: group.start, count: group.count, entities: [], transparent };
         batches.set(key, batch);
       }
       batch.entities.push(entity);
+      if (entity.skinId) activeSkinEntityIds.add(entity.id);
       activeGeometryIds.add(entity.geometryId);
       activeMaterialIds.add(materialId);
       const ids = material.textureIds || { baseColor: material.baseColorTextureId };
@@ -1013,7 +1074,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
       activeBatchKeys.add(key);
     }
   }
-  pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBatchKeys, activeTextureIds);
+  pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBatchKeys, activeTextureIds, activeSkinEntityIds);
   const camera = vector3(frame.view?.cameraPosition || frame.view?.camera?.position, [0, 0, 3]);
   const batchDistance = batch => {
     const entity = batch.entities[0], matrix = entity.matrixWorld;
@@ -1032,6 +1093,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
     const gpuInstances = ensureInstanceBatch(state, device, batch.key, batch.entities);
     pass.setPipeline(batch.transparent ? state.pipelineTransparent : state.pipeline);
     pass.setBindGroup(1, gpuMaterial.bindGroup);
+    pass.setBindGroup(2, ensureSkinPalette(state, device, batch.entities[0]));
     pass.setVertexBuffer(0, gpuGeometry.vertexBuffer);
     pass.setVertexBuffer(1, gpuInstances.buffer);
     if (gpuGeometry.indexBuffer) {
@@ -1049,7 +1111,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
  * but no Three.js object or runtime is retained by this renderer.
  */
 export function createPStudioWebGPUSceneAdapter(options = {}) {
-  const state = { pipeline: null, frameBuffer: null, frameBindGroup: null, depthTexture: null, depthWidth: 0, depthHeight: 0, geometries: new Map(), materials: new Map(), textures: new Map(), instances: new Map() };
+  const state = { pipeline: null, frameBuffer: null, frameBindGroup: null, depthTexture: null, depthWidth: 0, depthHeight: 0, geometries: new Map(), materials: new Map(), textures: new Map(), instances: new Map(), skinPalettes: new Map() };
   const core = createPStudioWebGPUCoreAdapter({
     ...options,
     renderFrame: (frame, backend) => renderPStudioGraphicsSceneFrame(frame, backend, state)
