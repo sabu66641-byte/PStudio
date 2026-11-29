@@ -65,10 +65,10 @@ export async function decodePStudioMeshoptBufferView(input = {}, options = {}) {
  * Create callbacks consumed by loadPStudioGLB. Draco and Basis decoders must
  * return renderer-neutral CPU data; no Three.js object is accepted or retained.
  */
-function createDracoWorkerClient(options = {}) {
+function createCodecWorkerClient(options = {}) {
   const WorkerConstructor = options.WorkerConstructor || globalThis.Worker;
   if (typeof WorkerConstructor !== 'function') return null;
-  const workerUrl = options.dracoWorkerUrl || new URL('./pstudio_graphics_codec_worker.js', import.meta.url).href;
+  const workerUrl = options.codecWorkerUrl || options.dracoWorkerUrl || new URL('./pstudio_graphics_codec_worker.js', import.meta.url).href;
   let worker = null;
   let sequence = 0;
   const pending = new Map();
@@ -81,38 +81,48 @@ function createDracoWorkerClient(options = {}) {
       if (!job) return;
       pending.delete(message.id);
       if (message.ok) job.resolve(message.result);
-      else job.reject(new Error(String(message.error || 'PStudio Draco worker failed.')));
+      else job.reject(new Error(String(message.error || 'PStudio codec worker failed.')));
     };
     worker.onerror = event => {
-      const error = new Error(String(event?.message || 'PStudio Draco worker crashed.'));
+      const error = new Error(String(event?.message || 'PStudio codec worker crashed.'));
       for (const job of pending.values()) job.reject(error);
       pending.clear();
     };
     return worker;
   }
+  function request(type, input, label, extra = {}) {
+    const source = byteView(input.bytes, label).slice();
+    const id = ++sequence;
+    return new Promise((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+      try {
+        getWorker().postMessage({
+          id, type,
+          payload: { ...extra, bytes: source, decoderBaseUrl: extra.decoderBaseUrl }
+        }, [source.buffer]);
+      } catch (error) {
+        pending.delete(id);
+        reject(error);
+      }
+    });
+  }
   return Object.freeze({
-    decode(input) {
-      const source = byteView(input.bytes, 'Draco compressed primitive').slice();
-      const id = ++sequence;
-      return new Promise((resolve, reject) => {
-        pending.set(id, { resolve, reject });
-        try {
-          getWorker().postMessage({
-            id, type: 'DECODE_DRACO',
-            payload: {
-              bytes: source,
-              attributes: input.attributes,
-              decoderBaseUrl: options.dracoDecoderBaseUrl
-            }
-          }, [source.buffer]);
-        } catch (error) {
-          pending.delete(id);
-          reject(error);
-        }
+    decodeDraco(input) {
+      return request('DECODE_DRACO', input, 'Draco compressed primitive', {
+        attributes: input.attributes,
+        decoderBaseUrl: options.dracoDecoderBaseUrl
+      });
+    },
+    decodeBasisTexture(input) {
+      return request('DECODE_BASIS', input, 'Basis KTX2 image', {
+        textureIndex: input.textureIndex,
+        slot: input.slot,
+        mimeType: input.mimeType,
+        decoderBaseUrl: options.basisTranscoderBaseUrl
       });
     },
     dispose() {
-      for (const job of pending.values()) job.reject(new Error('PStudio Draco worker was disposed.'));
+      for (const job of pending.values()) job.reject(new Error('PStudio codec worker was disposed.'));
       pending.clear();
       worker?.terminate?.();
       worker = null;
@@ -126,13 +136,15 @@ export function createPStudioGLTFCodecAdapter(options = {}) {
     moduleUrl: options.meshoptModuleUrl,
     maxDecodedBytes: options.maxDecodedBytes
   };
-  const dracoWorker = options.decodeDracoPrimitive ? null : createDracoWorkerClient(options);
+  const codecWorker = options.decodeDracoPrimitive && options.decodeBasisTexture ? null : createCodecWorkerClient(options);
   const dracoDecode = options.decodeDracoPrimitive
-    || (dracoWorker ? input => dracoWorker.decode(input) : null);
+    || (codecWorker ? input => codecWorker.decodeDraco(input) : null);
+  const basisDecode = options.decodeBasisTexture
+    || (codecWorker ? input => codecWorker.decodeBasisTexture(input) : null);
   return Object.freeze({
     meshoptAvailable: true,
     dracoAvailable: typeof dracoDecode === 'function',
-    basisAvailable: typeof options.decodeBasisTexture === 'function',
+    basisAvailable: typeof basisDecode === 'function',
     async decodeMeshoptBufferView(input) {
       return decodePStudioMeshoptBufferView(input, meshoptOptions);
     },
@@ -147,10 +159,10 @@ export function createPStudioGLTFCodecAdapter(options = {}) {
       return decoded;
     },
     async decodeBasisTexture(input) {
-      if (typeof options.decodeBasisTexture !== 'function') {
-        throw new Error('KHR_texture_basisu requires a PStudio Basis Universal transcoder callback.');
+      if (typeof basisDecode !== 'function') {
+        throw new Error('KHR_texture_basisu requires a Web Worker with WebAssembly support or an injected PStudio Basis Universal transcoder.');
       }
-      const decoded = await options.decodeBasisTexture(input);
+      const decoded = await basisDecode(input);
       if (!decoded || !Number.isSafeInteger(decoded.width) || !Number.isSafeInteger(decoded.height) ||
           !(decoded.data instanceof Uint8Array) || decoded.data.length !== decoded.width * decoded.height * 4) {
         throw new TypeError('PStudio Basis transcoder must return owned RGBA8 pixels.');
@@ -158,7 +170,7 @@ export function createPStudioGLTFCodecAdapter(options = {}) {
       return decoded;
     },
     dispose() {
-      dracoWorker?.dispose?.();
+      codecWorker?.dispose?.();
     }
   });
 }
@@ -168,5 +180,5 @@ export const PSTUDIO_GLTF_CODEC_DEFAULTS = Object.freeze({
   maxDecodedBytes: 256 * 1024 * 1024,
   meshopt: true,
   draco: 'pstudio-worker-wasm',
-  basisu: 'injectable-transcoder'
+  basisu: 'pstudio-worker-wasm'
 });
