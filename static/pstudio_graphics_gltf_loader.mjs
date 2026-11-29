@@ -118,16 +118,29 @@ function makeReader(document, binary, decodedBufferViews = new Map()) {
       const sparse=accessor.sparse, countSparse=Number(sparse.count);
       const indexType=Number(sparse.indices?.componentType), indexRead=COMPONENT_READ[indexType], indexBytes=COMPONENT_BYTES[indexType];
       if (!Number.isSafeInteger(countSparse)||countSparse<1||![5121,5123,5125].includes(indexType)||!indexRead)throw new TypeError("glTF sparse accessor indices are invalid.");
+      if (countSparse > count) throw new RangeError("glTF sparse accessor count exceeds its base accessor count.");
       const indexView=document.bufferViews?.[sparse.indices.bufferView], valueView=document.bufferViews?.[sparse.values.bufferView];
-      const indexBuffer=buffers[indexView?.buffer||0],valueBuffer=buffers[valueView?.buffer||0];
-      if(!indexView||!valueView||!indexBuffer||!valueBuffer)throw new RangeError("glTF sparse accessor bufferView is missing.");
-      const indexOffset=Number(indexView.byteOffset||0)+Number(sparse.indices.byteOffset||0);
-      const valueOffset=Number(valueView.byteOffset||0)+Number(sparse.values.byteOffset||0);
+      if(!indexView||!valueView)throw new RangeError("glTF sparse accessor bufferView is missing.");
+      const indexDecoded=decodedBufferViews.get(sparse.indices.bufferView),valueDecoded=decodedBufferViews.get(sparse.values.bufferView);
+      if(indexView.extensions?.EXT_meshopt_compression&&!indexDecoded)throw new Error("glTF sparse index bufferView was not decoded by the PStudio Meshopt codec.");
+      if(valueView.extensions?.EXT_meshopt_compression&&!valueDecoded)throw new Error("glTF sparse value bufferView was not decoded by the PStudio Meshopt codec.");
+      const indexBuffer=indexDecoded?.data||buffers[indexView.buffer||0],valueBuffer=valueDecoded?.data||buffers[valueView.buffer||0];
+      if(!indexBuffer||!valueBuffer)throw new RangeError("glTF sparse accessor bufferView references an unavailable buffer.");
+      const indexOffset=(indexDecoded?0:Number(indexView.byteOffset||0))+Number(sparse.indices.byteOffset||0);
+      const valueOffset=(valueDecoded?0:Number(valueView.byteOffset||0))+Number(sparse.values.byteOffset||0);
+      const indexEnd=indexOffset+countSparse*indexBytes;
+      const valueEnd=valueOffset+countSparse*components*bytesPerComponent;
+      if(!Number.isSafeInteger(indexOffset)||!Number.isSafeInteger(valueOffset)||indexOffset<0||valueOffset<0||
+         indexEnd>indexBuffer.byteLength||valueEnd>valueBuffer.byteLength) {
+        throw new RangeError("glTF sparse accessor data exceeds its decoded bufferView.");
+      }
       const indexDV=new DataView(indexBuffer.buffer,indexBuffer.byteOffset,indexBuffer.byteLength);
       const valueDV=new DataView(valueBuffer.buffer,valueBuffer.byteOffset,valueBuffer.byteLength);
+      let previousTarget=-1;
       for(let i=0;i<countSparse;i++){
         const target=indexRead(indexDV,indexOffset+i*indexBytes);
-        if(target>=count)throw new RangeError("glTF sparse accessor index is out of range.");
+        if(target>=count||target<=previousTarget)throw new RangeError("glTF sparse accessor indices must be in range and strictly increasing.");
+        previousTarget=target;
         for(let c=0;c<components;c++){
           let value=read(valueDV,valueOffset+(i*components+c)*bytesPerComponent);
           if(accessor.normalized&&accessor.componentType!==5126)value=normalizeComponent(value,accessor.componentType,accessor.componentType===5120||accessor.componentType===5122);
