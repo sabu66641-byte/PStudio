@@ -224,7 +224,7 @@ const WGSL = [
 '    let duv1 = dpdx(clearcoatUv); let duv2 = dpdy(clearcoatUv);',
 '    let tangent = normalize(dp1 * duv2.y - dp2 * duv1.y);',
 '    let bitangent = normalize(-dp1 * duv2.x + dp2 * duv1.x);',
-'    clearcoatNormal = normalize(mat3x3<f32>(tangent, bitangent, n) * mappedCoat);',
+'    clearcoatNormal = normalize(mat3x3<f32>(tangent, bitangent, n) * vec3<f32>(mappedCoat.xy * material.volume.w, mappedCoat.z));',
 '  }',
 '  if (clearcoat > 0.0) {',
 '    direct += clearcoat * evaluateDirectBRDF(vec3<f32>(0.04), 0.0, clearcoatRoughness, clearcoatNormal, v, -frame.sunDirection.xyz, frame.sunColor.rgb * frame.sunColor.w);',
@@ -594,7 +594,7 @@ function ensureMaterial(state, device, material, textures) {
     sheen: material.sheen, sheenRoughness: material.sheenRoughness,
     sheenColor: material.sheenColor, specularColor: material.specularColor,
     specularIntensity: material.specularIntensity, emissiveStrength: material.emissiveStrength,
-    transmission: material.transmission, thickness: material.thickness, ior: material.ior,
+    transmission: material.transmission, thickness: material.thickness, ior: material.ior, clearcoatNormalScale: material.clearcoatNormalScale,
     attenuationDistance: material.attenuationDistance, attenuationColor: material.attenuationColor,
     unlit: material.unlit, textureIds: ids, textureTransforms: material.textureTransforms,
     textureRevisions: Object.fromEntries(MATERIAL_TEXTURE_SLOTS.map(slot => [
@@ -674,7 +674,7 @@ function ensureMaterial(state, device, material, textures) {
   data.set([ids.transmission ? 1 : 0, ids.thickness ? 1 : 0, 0, 0], 36);
   data.set([
     material.thickness ?? 0, material.ior ?? 1.5,
-    Number.isFinite(Number(material.attenuationDistance)) ? Number(material.attenuationDistance) : 0, 0
+    Number.isFinite(Number(material.attenuationDistance)) ? Number(material.attenuationDistance) : 0, material.clearcoatNormalScale ?? 1
   ], 40);
   data.set([...(material.attenuationColor || [1, 1, 1]).slice(0, 3).map(Number), 1], 44);
   data.set([ids.clearcoat ? 1 : 0, ids.clearcoatRoughness ? 1 : 0, ids.clearcoatNormal ? 1 : 0, ids.sheenColor ? 1 : 0], 48);
