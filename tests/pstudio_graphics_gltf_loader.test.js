@@ -35,6 +35,23 @@ function withMeshoptCompressedPositions(source){
   json.extensionsRequired=['EXT_meshopt_compression'];
  });
 }
+function withSparseMeshoptAccessor(source){
+ const bytes=new Uint8Array(source),view=new DataView(source);
+ const jsonLength=view.getUint32(12,true),binOffset=20+jsonLength+8;
+ bytes[binOffset]=255;
+ bytes.fill(0,binOffset+4,binOffset+16);
+ return rewriteGlbJson(bytes.buffer,json=>{
+  json.bufferViews=[
+   {buffer:0,byteOffset:0,byteLength:1,extensions:{EXT_meshopt_compression:{buffer:0,byteOffset:0,byteLength:1,byteStride:1,count:1,mode:'INDICES',filter:'NONE'}}},
+   {buffer:0,byteOffset:4,byteLength:12,extensions:{EXT_meshopt_compression:{buffer:0,byteOffset:4,byteLength:12,byteStride:12,count:1,mode:'ATTRIBUTES',filter:'NONE'}}}
+  ];
+  json.accessors[0]={componentType:5126,count:3,type:'VEC3',sparse:{
+   count:1,indices:{bufferView:0,componentType:5121},values:{bufferView:1}
+  }};
+  json.extensionsUsed=['EXT_meshopt_compression'];
+  json.extensionsRequired=['EXT_meshopt_compression'];
+ });
+}
 function withDracoCompressedPrimitive(source){
  return rewriteGlbJson(source,json=>{
   json.meshes[0].primitives[0].extensions={KHR_draco_mesh_compression:{bufferView:0,attributes:{POSITION:0}}};
@@ -94,6 +111,22 @@ test('GLB loader decodes EXT_meshopt_compression bufferViews into PStudio-owned 
  assert.equal(calls,1);
  assert.equal(asset.geometries[0].positions.length,9);
  assert.deepEqual(Array.from(asset.geometries[0].positions.slice(3,6)),[1,0,0]);
+});
+
+test('GLB loader resolves Meshopt-compressed sparse accessor index and value views',async()=>{
+ const source=withSparseMeshoptAccessor(makeGlb());
+ const codecs={
+  decodeMeshoptBufferView:async input=>{
+   if(input.extension.mode==='INDICES')return {data:new Uint8Array([1]),byteStride:1,count:1};
+   const values=new Float32Array([2,0,0]);
+   return {data:new Uint8Array(values.buffer),byteStride:12,count:1};
+  },
+  decodeDracoPrimitive:async()=>{throw new Error('unused Draco decoder');},
+  decodeBasisTexture:async()=>{throw new Error('unused Basis decoder');}
+ };
+ const {asset,report}=await loadPStudioGLB(source,{codecs});
+ assert.equal(report.supported,true);
+ assert.deepEqual(Array.from(asset.geometries[0].positions),[0,0,0,2,0,0,0,0,0]);
 });
 
 test('GLB loader decodes KHR_draco_mesh_compression semantic attributes without Three.js objects',async()=>{
