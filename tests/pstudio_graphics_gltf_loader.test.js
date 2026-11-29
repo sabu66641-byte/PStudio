@@ -140,7 +140,7 @@ test('GLB loader rejects out-of-range Draco compressed bufferViews before invoki
   decodeDracoPrimitive:async()=>{calls++;return {attributes:{POSITION:{data:[0,0,0],components:3,componentType:5126}}};},
   decodeBasisTexture:async()=>new Uint8Array(0)
  };
- await assert.rejects(loadPStudioGLB(source,{codecs}),/source bufferView is outside the GLB BIN buffer/);
+ await assert.rejects(loadPStudioGLB(source,{codecs}),/source bufferView is outside its resolved glTF buffer/);
  assert.equal(calls,0,'invalid compressed ranges must be rejected before WASM decoding');
 });
 
