@@ -253,13 +253,30 @@ function fullscreenFragment(stage, inputCount) {
       body = `
         let dimensions = vec2<f32>(textureDimensions(input0));
         let texel = 1.0 / max(dimensions, vec2<f32>(1.0));
+        let centerDepth = textureSample(input1, linearSampler, input.uv).r;
+        let radius = i32(clamp(params.data[5].z, 1.0, 4.0));
+        let depthFalloff = max(params.data[5].x, 0.0001);
         var irradiance = vec3<f32>(0.0);
-        for (var y: i32 = -1; y <= 1; y += 1) {
-          for (var x: i32 = -1; x <= 1; x += 1) {
-            irradiance += textureSample(input0, linearSampler, input.uv + vec2<f32>(f32(x), f32(y)) * texel).rgb;
+        var totalWeight = 0.0;
+        for (var y: i32 = -4; y <= 4; y += 1) {
+          for (var x: i32 = -4; x <= 4; x += 1) {
+            if (abs(x) > radius || abs(y) > radius) { continue; }
+            let offset = vec2<f32>(f32(x), f32(y));
+            let sampleUv = clamp(input.uv + offset * texel, vec2<f32>(0.001), vec2<f32>(0.999));
+            let neighborDepth = textureSample(input1, linearSampler, sampleUv).r;
+            let spatialWeight = exp(-dot(offset, offset) / max(f32(radius * radius), 1.0));
+            let depthWeight = exp(-abs(neighborDepth - centerDepth) * depthFalloff);
+            let weight = spatialWeight * depthWeight;
+            irradiance += textureSample(input0, linearSampler, sampleUv).rgb * weight;
+            totalWeight += weight;
           }
         }
-        return vec4<f32>(irradiance / 9.0 * 0.32, 1.0);`;
+        let localBounce = irradiance / max(totalWeight, 0.000001);
+        let sky = textureSample(input2, linearSampler, input.uv).rgb;
+        let distanceGate = 1.0 - exp(-max(centerDepth, 0.0) * max(params.data[5].w, 0.0));
+        let energy = clamp(params.data[5].y, 0.0, 0.35);
+        let indirect = (localBounce * 0.72 + sky * 0.28) * energy * distanceGate;
+        return vec4<f32>(max(indirect, vec3<f32>(0.0)), 1.0);`;
       break;
     case "volumetric-lighting":
       body = `
@@ -437,6 +454,12 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   function parametersFor(stage) {
     const data = makeParams(frame);
     if (stage === "ibl-prefilter") data[22] = clamp(FINITE(frame.iblRoughness, 0.35), 0.045, 1.0);
+    if (stage === "gi-probes") {
+      data[20] = Math.max(0.0001, FINITE(frame.gi?.depthFalloff, 4.0));
+      data[21] = clamp(FINITE(frame.gi?.screenEnergy, 0.12), 0, 0.35);
+      data[22] = clamp(FINITE(frame.gi?.screenRadius, 2), 1, 4);
+      data[23] = Math.max(0, FINITE(frame.gi?.depthScale, 0.001));
+    }
     if (stage === "water-surface") {
       const water = frame.water || frame.scene?.water || {};
       const absorption = Array.isArray(water.absorption) ? water.absorption : [0.08, 0.035, 0.018];
