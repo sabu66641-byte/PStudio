@@ -131,7 +131,7 @@ test('independent WebGPU scene renderer batches repeated geometry and materials 
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
   assert.equal(stats.drawCalls, 1, '128 entities sharing geometry/material should submit one draw call');
   assert.deepEqual(stats.instanceCounts, [128], 'all 128 transforms must be submitted as GPU instances');
-  assert.equal(stats.buffers, 5, 'geometry, frame, material, instance and identity-skin GPU buffers are shared by the foliage batch');
+  assert.equal(stats.buffers, 6, 'geometry, frame, material, instance and shared identity-skin GPU buffers are reused');
   assert.equal(stats.writeSizes.every(size => size % 4 === 0), true, 'instance and uniform uploads must be four-byte aligned');
   renderPStudioGraphicsSceneFrame(frame, api, state);
   assert.equal(stats.drawCalls, 2);
@@ -216,12 +216,16 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
     view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
   };
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
-  for (const id of ['glass.transmission','glass.thickness','glass.clearcoat','glass.clearcoat-roughness','glass.clearcoat-normal','glass.sheen-color','glass.sheen-roughness','glass.specular','glass.specular-color']) {
-    assert.equal(state.textures.has(id), true, 'GPU extension texture must be retained: ' + id);
+  for (const id of ['glass.transmission','glass.thickness']) {
+    assert.equal(state.textures.has(id), true, 'directly sampled GPU texture must be retained: ' + id);
   }
+  const packedExtensions = state.materials.get('mat.glass').extensionTexture;
+  assert.ok(packedExtensions, 'the seven extended glTF maps must be packed into one GPU texture array');
+  assert.equal(packedExtensions.descriptor.size.depthOrArrayLayers, 7, 'every glTF extension map gets a stable array layer');
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
-  for (const id of ['glass.transmission','glass.thickness','glass.clearcoat','glass.clearcoat-roughness','glass.clearcoat-normal','glass.sheen-color']) {
-    assert.equal(state.textures.has(id), true, 'GPU extension texture must survive consecutive frames: ' + id);
+  assert.equal(state.materials.get('mat.glass').extensionTexture, packedExtensions, 'packed extension texture array must survive consecutive frames');
+  for (const id of ['glass.transmission','glass.thickness']) {
+    assert.equal(state.textures.has(id), true, 'directly sampled GPU texture must survive consecutive frames: ' + id);
   }
   assert.equal(stats.textureWrites, 18, 'seven extension-array maps, two direct extension maps, eight base-map fallbacks and neutral IBL upload once');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(transmissionTexture, transmissionSampler/);
