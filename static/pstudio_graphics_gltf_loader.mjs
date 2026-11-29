@@ -381,6 +381,9 @@ export async function loadPStudioGLB(input, options = {}) {
       if((primitive.mode??4)!==4){unsupported.push({feature:"primitive-mode",meshIndex,primitiveIndex,mode:primitive.mode});continue;}
       const dracoExtension = primitive.extensions?.KHR_draco_mesh_compression || null;
       let dracoDecoded = null;
+      if (dracoExtension && !hasDracoDecoder) {
+        throw new Error('KHR_draco_mesh_compression requires the standalone PStudio Draco WASM worker or an injected decoder.');
+      }
       if (dracoExtension && hasDracoDecoder) {
         const compressedView = document.bufferViews?.[dracoExtension.bufferView];
         if (!compressedView || Number(compressedView.buffer || 0) !== 0 || !binaryBytes) throw new RangeError('KHR_draco_mesh_compression references an unavailable GLB bufferView.');
