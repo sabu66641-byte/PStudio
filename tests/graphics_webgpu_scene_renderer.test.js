@@ -476,6 +476,105 @@ test('independent WebGPU PBR evaluates a validated spatial SH probe volume', asy
   assert.equal(stats.buffers, 6, 'steady-state SH probe rendering reuses the single field buffer');
 });
 
+
+test('independent WebGPU renderer measures GPU frame duration with timestamp-query without CPU substitution', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.gpu-timestamp',
+    geometries: [{ id: 'geo', positions: [0,0,0,1,0,0,0,1,0] }],
+    materials: [{ id: 'mat', model: 'pbr' }],
+    entities: [{ id: 'entity', geometryId: 'geo', materialId: 'mat' }]
+  });
+  const { device, stats } = fakeDevice();
+  device.features = new Set(['timestamp-query']);
+  device.createQuerySet = descriptor => ({
+    descriptor, values: new BigUint64Array(Number(descriptor.count)),
+    destroy() {}
+  });
+  device.createBuffer = descriptor => {
+    stats.buffers++;
+    return {
+      size: descriptor.size, descriptor, data: new ArrayBuffer(descriptor.size),
+      mapAsync: async () => true,
+      getMappedRange: () => this.data,
+      unmap() {},
+      destroy() {}
+    };
+  };
+  device.createBuffer = descriptor => {
+    stats.buffers++;
+    const data = new ArrayBuffer(descriptor.size);
+    return {
+      size: descriptor.size, descriptor, data,
+      mapAsync: async () => true,
+      getMappedRange: () => data,
+      unmap() {},
+      destroy() {}
+    };
+  };
+  const originalEncoder = device.createCommandEncoder;
+  device.createCommandEncoder = descriptor => {
+    const encoder = originalEncoder(descriptor);
+    return {
+      ...encoder,
+      writeTimestamp(querySet, index) {
+        querySet.values[index] = index === 0 ? 1_000_000n : 4_500_000n;
+      },
+      resolveQuerySet(querySet, firstQuery, queryCount, destination, destinationOffset) {
+        new BigUint64Array(destination.data, destinationOffset, queryCount)
+          .set(querySet.values.slice(firstQuery, firstQuery + queryCount));
+      },
+      copyBufferToBuffer(source, sourceOffset, destination, destinationOffset, size) {
+        new Uint8Array(destination.data, destinationOffset, size)
+          .set(new Uint8Array(source.data, sourceOffset, size));
+      }
+    };
+  };
+  const api = {
+    device, canvas: { width: 320, height: 180 },
+    getCapabilities: () => ({ format: 'rgba8unorm' }),
+    getCurrentSurfaceView: () => ({})
+  };
+  const state = {};
+  assert.equal(renderPStudioGraphicsSceneFrame({
+    scene,
+    view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
+  }, api, state), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.gpuTiming.gpuTimingFresh, true);
+  assert.equal(state.gpuTiming.gpuTimingSource, 'timestamp-query');
+  assert.equal(state.gpuTiming.gpuRenderMs, 3.5);
+  assert.equal(state.gpuTiming.gpuRenderSourceFrameSequence, 1);
+  assert.equal(state.gpuTiming.gpuRenderSampleSequence, 1);
+});
+
+test('independent WebGPU renderer reports GPU timing unavailable when timestamp-query is not supported', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.no-gpu-timestamp',
+    geometries: [{ id: 'geo', positions: [0,0,0,1,0,0,0,1,0] }],
+    materials: [{ id: 'mat', model: 'pbr' }],
+    entities: [{ id: 'entity', geometryId: 'geo', materialId: 'mat' }]
+  });
+  const { device } = fakeDevice();
+  device.features = new Set();
+  const api = { device, canvas: { width: 160, height: 90 }, getCapabilities: () => ({ format: 'rgba8unorm' }), getCurrentSurfaceView: () => ({}) };
+  const state = {};
+  assert.equal(renderPStudioGraphicsSceneFrame({
+    scene,
+    view: { viewProjectionMatrix: new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]), cameraPosition: [0,0,3] }
+  }, api, state), true);
+  assert.equal(state.gpuTimingAvailable, undefined);
+  assert.equal(state.gpuTiming?.gpuRenderMs ?? null, null);
+  assert.notEqual(state.gpuTiming?.gpuTimingSource, 'cpu-render-submission');
+});
+
 test('independent WebGPU renderer validates and uploads GPU joint palettes for skinned draws', async () => {
   const [{ createPStudioGraphicsSceneAsset }, { createPStudioSkinDescriptor }, { renderPStudioGraphicsSceneFrame, PSTUDIO_WEBGPU_SCENE_WGSL }] = await Promise.all([
     import('../static/pstudio_graphics_scene_asset.mjs'),
