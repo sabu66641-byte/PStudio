@@ -5,6 +5,7 @@ const PASS_DEFINITIONS = Object.freeze([
   { id:"shadow-map", reads:[], writes:[["shadowDepth","depth-attachment"]], feature:"shadows", stageId:"shadow-map" },
   { id:"sky-atmosphere", reads:[], writes:[["skyRadiance","color-attachment"]], feature:"atmosphere", stageId:"sky-atmosphere" },
   { id:"ibl-prefilter", reads:[["skyRadiance","sampled"]], writes:[["iblSpecular","color-attachment"]], feature:"atmosphere", stageId:"ibl-prefilter" },
+  { id:"ibl-brdf", reads:[], writes:[["iblBrdfLut","color-attachment"]], feature:"ibl", stageId:"ibl-brdf" },
   { id:"depth-prepass", reads:[], writes:[["sceneDepth","depth-attachment"]], feature:"depth", stageId:"depth-prepass" },
   { id:"opaque-forward", reads:[["sceneDepth","sampled"],["shadowDepth","sampled"],["skyRadiance","sampled"],["iblSpecular","sampled"]], writes:[["opaqueHdr","color-attachment"]], feature:"opaque", stageId:"opaque-forward" },
   { id:"water-depth", reads:[["sceneDepth","sampled"]], writes:[["waterLinearDepth","color-attachment"]], feature:"water", stageId:"water-depth" },
@@ -15,7 +16,7 @@ const PASS_DEFINITIONS = Object.freeze([
   { id:"post-processing", reads:[["waterHdr","sampled"],["giIrradiance","sampled"],["volumeHdr","sampled"]], writes:[["postHdr","color-attachment"]], feature:"post", stageId:"post-processing" },
   { id:"tone-map-present", reads:[["postHdr","sampled"]], writes:[["outputSurface","color-attachment"]], feature:"present", stageId:"tone-map-present" }
 ]);
-const FEATURES = Object.freeze(["atmosphere","shadows","depth","opaque","water","gi","volumetrics","post","present"]);
+const FEATURES = Object.freeze(["atmosphere","ibl","shadows","depth","opaque","water","gi","volumetrics","post","present"]);
 function enabledFeatures(input) {
   const result = {};
   for (const feature of FEATURES) {
@@ -34,16 +35,20 @@ function readsForPass(definition, features) {
         features.depth ? "sceneDepth" : null,
         features.shadows ? "shadowDepth" : null,
         features.atmosphere ? "skyRadiance" : null,
-        features.atmosphere ? "iblSpecular" : null
+        features.atmosphere ? "iblSpecular" : null,
+        features.ibl ? "iblBrdfLut" : null
       );
     case "water-depth":
       return sourceList(features.depth ? "sceneDepth" : null);
     case "ibl-prefilter":
       return sourceList("skyRadiance");
+    case "ibl-brdf":
+      return [];
     case "mirror-reflection":
       return sourceList(
         features.depth ? "sceneDepth" : null,
-        features.atmosphere ? "skyRadiance" : null
+        features.atmosphere ? "skyRadiance" : null,
+        features.ibl ? "iblBrdfLut" : null
       );
     case "water-surface":
       return sourceList(
@@ -108,6 +113,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     shadowDepth: prefix + ".shadow-depth",
     skyRadiance: prefix + ".sky-radiance",
     iblSpecular: prefix + ".ibl-specular",
+    iblBrdfLut: prefix + ".ibl-brdf-lut",
     sceneDepth: prefix + ".scene-depth",
     opaqueHdr: prefix + ".opaque-hdr",
     waterLinearDepth: prefix + ".water-linear-depth",
@@ -123,6 +129,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     resourceDescriptor(ids.shadowDepth,width,height,"depth32float"),
     resourceDescriptor(ids.skyRadiance,width,height,"rgba16float"),
     resourceDescriptor(ids.iblSpecular,Math.max(16,Math.floor(width/4)),Math.max(16,Math.floor(height/4)),"rgba16float"),
+    resourceDescriptor(ids.iblBrdfLut,128,128,"rgba16float"),
     resourceDescriptor(ids.sceneDepth,width,height,"depth32float"),
     resourceDescriptor(ids.opaqueHdr,width,height,"rgba16float"),
     resourceDescriptor(ids.waterLinearDepth,width,height,"r32float"),
