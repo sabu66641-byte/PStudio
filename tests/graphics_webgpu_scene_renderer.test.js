@@ -135,7 +135,7 @@ test('independent WebGPU scene renderer batches repeated geometry and materials 
   assert.equal(stats.writeSizes.every(size => size % 4 === 0), true, 'instance and uniform uploads must be four-byte aligned');
   renderPStudioGraphicsSceneFrame(frame, api, state);
   assert.equal(stats.drawCalls, 2);
-  assert.equal(stats.buffers, 5, 'steady-state instanced frames must reuse their GPU buffers');
+  assert.equal(stats.buffers, 6, 'steady-state instanced frames must reuse their GPU buffers including the identity skin palette');
   assert.equal(stats.textures, 14, 'depth, IBL, shadow, ten base material slots and one extension array must be reused');
 });
 
