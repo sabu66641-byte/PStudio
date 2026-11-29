@@ -59,6 +59,7 @@ export function createPStudioPVCSBrowserRunner(options={}){
   if(running)throw new Error('The PStudio PVCS browser runner does not allow concurrent variant captures.');
   const domain=String(input.domain||''),metricKey=DOMAIN_KEYS[domain];
   if(!metricKey)throw new TypeError('Unsupported PVCS browser calibration domain: '+domain);
+  if(domain==='temporal'&&maxMetricFrames<2)throw new RangeError('Temporal comparisons require at least two frame captures.');
   if((domain==='cpu-stage'||domain==='gpu-stage')&&!stageId)throw new TypeError(domain+' calibration requires an explicit stageId.');
   if(domain==='asynchronous'&&!measureAsync)throw new TypeError('asynchronous calibration requires an explicit measureAsync callback.');
   if(input.signal?.aborted){const error=new Error('PVCS browser calibration was cancelled.');error.name='AbortError';throw error;}
