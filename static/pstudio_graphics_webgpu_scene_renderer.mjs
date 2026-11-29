@@ -449,7 +449,14 @@ function ensurePipeline(state, api, target = {}) {
   const pipelineKey = format + '|' + depthFormat;
   if (state.pipeline && state.pipelineTransparent && state.pipelineKey === pipelineKey) return;
   if (state.pipelineKey && state.pipelineKey !== pipelineKey) {
-    for (const material of state.materials.values()) { try { material.buffer.destroy(); } catch (_) {} }
+    for (const material of state.materials.values()) {
+      try { material.buffer.destroy(); material.extensionTexture?.destroy?.(); } catch (_) {}
+    }
+    for (const skin of state.skinPalettes?.values?.() || []) try { skin.buffer.destroy(); } catch (_) {}
+    state.skinPalettes?.clear?.();
+    try { state.defaultSkinBuffer?.destroy?.(); } catch (_) {}
+    state.defaultSkinBuffer = null;
+    state.defaultSkinBindGroup = null;
     state.materials.clear();
     state.pipeline = null;
     state.pipelineTransparent = null;
