@@ -206,7 +206,7 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
   assert.equal(state.textures.has('glass.transmission'), true, 'Transmission GPU texture must survive consecutive frames');
   assert.equal(state.textures.has('glass.thickness'), true, 'Volume GPU texture must survive consecutive frames');
-  assert.equal(stats.textureWrites, 3, 'Transmission, Volume and neutral IBL textures upload once');
+  assert.equal(stats.textureWrites, 11, 'two extension textures, eight typed material fallbacks and neutral IBL upload once');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(transmissionTexture, transmissionSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureSample\(thicknessTexture, thicknessSampler/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\(-v, n/);
