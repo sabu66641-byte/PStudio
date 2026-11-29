@@ -15,7 +15,7 @@ function makeGlb(){
 }
 function rewriteGlbJson(source, mutate){
  const bytes=new Uint8Array(source),view=new DataView(source);
- const jsonLength=view.getUint32(12,true),json=JSON.parse(new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replace(/\\0+$/g,'').trimEnd());
+ const jsonLength=view.getUint32(12,true),jsonText=new TextDecoder().decode(bytes.slice(20,20+jsonLength)).replaceAll(String.fromCharCode(0),'').trimEnd(),json=JSON.parse(jsonText);
  const binOffset=20+jsonLength+8,binLength=view.getUint32(20+jsonLength,true);
  mutate(json);
  const encoded=new TextEncoder().encode(JSON.stringify(json)),padded=(encoded.length+3)&~3;
