@@ -3,12 +3,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], bufferWrites: 0, textureWrites: 0, writeSizes: [], shProbeField: null };
+  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], bufferWrites: 0, textureWrites: 0, writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
   const device = {
     queue: {
       writeBuffer(buffer, offset, data, dataOffset, size) {
         stats.bufferWrites++;
         stats.writeSizes.push(size ?? data.byteLength);
+        if (String(buffer?.descriptor?.label || '').startsWith('PStudio Skin Palette ')) stats.skinPaletteBufferWrites++;
         if (buffer?.descriptor?.label === 'PStudio Spatial SH Probe Field') {
           const bytes = data instanceof ArrayBuffer
             ? new Uint8Array(data)
@@ -27,7 +28,12 @@ function fakeDevice() {
     },
     createBuffer(descriptor) {
       stats.buffers++;
-      return { size: descriptor.size, descriptor, destroy() {} };
+      const isSkinPalette = String(descriptor.label || '').startsWith('PStudio Skin Palette ');
+      if (isSkinPalette) stats.skinPaletteBufferCreates++;
+      return {
+        size: descriptor.size, descriptor,
+        destroy() { if (isSkinPalette) stats.skinPaletteBufferDestroys++; }
+      };
     },
     createBindGroup(descriptor) { return descriptor; },
     createTexture(descriptor) {
@@ -603,6 +609,30 @@ test('independent WebGPU renderer validates and uploads GPU joint palettes for s
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /input\.skinEnabled > 0\.5/);
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
   assert.equal(state.skinPalettes.size, 1, 'the unchanged joint palette reuses its GPU storage buffer');
+  const paletteBuffer = state.skinPalettes.get('skinned').buffer;
+  assert.equal(stats.skinPaletteBufferCreates, 1);
+  assert.equal(stats.skinPaletteBufferWrites, 1);
+  const movedScene = createPStudioGraphicsSceneAsset({
+    id: 'scene.gpu-skinning.moved',
+    geometries: [{
+      id: 'geo.skinned',
+      positions: [0,0,0, 1,0,0, 0,1,0],
+      jointIndices: [0,0,0,0, 0,0,0,0, 0,0,0,0],
+      jointWeights: [1,0,0,0, 1,0,0,0, 1,0,0,0]
+    }],
+    materials: [{ id: 'mat', model: 'pbr' }],
+    nodes: [
+      { id: 'mesh', translation: [0,0,0], rotation: [0,0,0,1], scale: [1,1,1], matrix: identity, worldMatrix: identity },
+      { id: 'joint', translation: [0.75,0,0], rotation: [0,0,0,1], scale: [1,1,1], matrix: identity, worldMatrix: identity }
+    ],
+    skins: [createPStudioSkinDescriptor({ id: 'skin', joints: ['joint'], inverseBindMatrices: [identity] })],
+    entities: [{ id: 'skinned', nodeId: 'mesh', geometryId: 'geo.skinned', materialId: 'mat', skinId: 'skin' }]
+  });
+  assert.equal(renderPStudioGraphicsSceneFrame({ ...frame, scene: movedScene }, api, state), true);
+  assert.equal(state.skinPalettes.get('skinned').buffer, paletteBuffer, 'animated palette updates retain the same GPU storage allocation');
+  assert.equal(stats.skinPaletteBufferCreates, 1, 'changing joint matrices must not allocate another GPU buffer');
+  assert.equal(stats.skinPaletteBufferDestroys, 0, 'changing joint matrices must not destroy the previous GPU buffer');
+  assert.equal(stats.skinPaletteBufferWrites, 2, 'changed joint matrices upload into the existing GPU buffer');
   assert.equal(stats.buffers, 6, 'one geometry, frame, material, instance, joint palette and SH storage buffers are reused');
 });
 
