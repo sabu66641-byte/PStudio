@@ -215,7 +215,7 @@ function fullscreenFragment(stage, inputCount) {
         let absorption = exp(-max(params.data[6].rgb, vec3<f32>(0.0)) * max(sceneDepth, 0.0) * max(params.data[5].w, 0.0));
         let scattering = mix(vec3<f32>(0.015, 0.12, 0.16), sky, 0.18);
         let transmitted = refracted * absorption + scattering * (vec3<f32>(1.0) - absorption);
-        let shoreline = 1.0 - smoothstep(0.0, max(0.0001, params.data[6].w), abs(right - left) + abs(down - up));
+        let shoreline = smoothstep(max(0.0001, params.data[6].w * 0.2), max(0.0002, params.data[6].w), length(depthGradient));
         let crest = clamp((broad * 0.5 + crossWave * 0.35 + 0.5) * waveAmplitude, 0.0, 1.0);
         let foam = clamp((shoreline * 0.65 + crest * 0.35) * max(params.data[4].x, 0.0), 0.0, 1.0);
         let color = mix(transmitted, reflection + sky * (0.015 * fresnel), fresnel);
