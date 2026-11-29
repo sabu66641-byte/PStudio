@@ -174,8 +174,11 @@ function makePbrTextureGlb(){
     KHR_materials_emissive_strength:{emissiveStrength:2.5},
     KHR_materials_transmission:{transmissionFactor:.2,transmissionTexture:{index:0}},
     KHR_materials_volume:{thicknessFactor:.65,thicknessTexture:{index:0},attenuationColor:[.8,.9,.7],attenuationDistance:4},
-    KHR_materials_clearcoat:{clearcoatFactor:.4,clearcoatRoughnessFactor:.25},
-    KHR_materials_sheen:{sheenColorFactor:[.2,.3,.4],sheenRoughnessFactor:.5},
+    KHR_materials_clearcoat:{
+     clearcoatFactor:.4,clearcoatRoughnessFactor:.25,
+     clearcoatTexture:{index:0},clearcoatRoughnessTexture:{index:0},clearcoatNormalTexture:{index:0,scale:.6}
+    },
+    KHR_materials_sheen:{sheenColorFactor:[.2,.3,.4],sheenRoughnessFactor:.5,sheenColorTexture:{index:0}},
     KHR_materials_specular:{specularFactor:.8,specularColorFactor:[.9,.8,.7]}
    }
   }],
@@ -217,6 +220,11 @@ test('GLB loader imports PBR texture slots, UV transforms and common KHR materia
  assert.equal(material.ior,1.7);
  assert.equal(material.emissiveStrength,2.5);
  assert.equal(material.clearcoat,.4);
+ assert.equal(material.clearcoatNormalScale,.6);
+ assert.ok(material.textureIds.clearcoat);
+ assert.ok(material.textureIds.clearcoatRoughness);
+ assert.ok(material.textureIds.clearcoatNormal);
+ assert.ok(material.textureIds.sheenColor);
  assert.equal(material.transmission,.2);
  assert.equal(material.thickness,.65);
  assert.deepEqual(material.attenuationColor,[.8,.9,.7]);
