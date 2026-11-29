@@ -3,10 +3,19 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], bufferWrites: 0, textureWrites: 0, writeSizes: [] };
+  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], bufferWrites: 0, textureWrites: 0, writeSizes: [], shProbeField: null };
   const device = {
     queue: {
-      writeBuffer(buffer, offset, data, dataOffset, size) { stats.bufferWrites++; stats.writeSizes.push(size ?? data.byteLength); },
+      writeBuffer(buffer, offset, data, dataOffset, size) {
+        stats.bufferWrites++;
+        stats.writeSizes.push(size ?? data.byteLength);
+        if (buffer?.descriptor?.label === 'PStudio Spatial SH Probe Field') {
+          const bytes = data instanceof ArrayBuffer
+            ? new Uint8Array(data)
+            : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+          stats.shProbeField = new Float32Array(bytes.slice().buffer);
+        }
+      },
       writeTexture(destination, data, layout, size) { stats.textureWrites++; },
       submit() { stats.submits++; }
     },
@@ -18,7 +27,7 @@ function fakeDevice() {
     },
     createBuffer(descriptor) {
       stats.buffers++;
-      return { size: descriptor.size, destroy() {} };
+      return { size: descriptor.size, descriptor, destroy() {} };
     },
     createBindGroup(descriptor) { return descriptor; },
     createTexture(descriptor) {
@@ -388,6 +397,44 @@ test('independent WebGPU renderer resolves static skin and morph deformation bef
 });
 
 
+
+
+test('independent WebGPU renderer runs spatial SH multi-bounce before uploading its probe field', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const identity = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+  const sourceCoefficients = Array.from({ length: 9 }, (_, index) => [index === 0 ? 0.7 : 0, index === 0 ? 0.5 : 0, index === 0 ? 0.3 : 0]);
+  const zeroCoefficients = Array.from({ length: 9 }, () => [0,0,0]);
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.gi-runtime',
+    geometries: [{ id: 'geo', positions: [0,0,0,1,0,0,0,1,0] }],
+    materials: [{ id: 'mat', model: 'pbr' }],
+    lighting: {
+      shGrid: { min: [0,0,0], max: [2,1,1], dimensions: [2,1,1] },
+      shProbes: [
+        { position: [0,0,0], coefficients: sourceCoefficients, albedo: [0.7,0.6,0.5] },
+        { position: [2,0,0], coefficients: zeroCoefficients, albedo: [0.7,0.6,0.5] }
+      ]
+    },
+    entities: [{ id: 'entity', geometryId: 'geo', materialId: 'mat' }]
+  });
+  const { device, stats } = fakeDevice();
+  const api = { device, canvas: { width: 320, height: 180 }, getCapabilities: () => ({ format: 'rgba8unorm' }), getCurrentSurfaceView: () => ({}) };
+  const state = {};
+  const frame = {
+    scene, gi: { bounces: 3, bounceEnergy: 0.22, radius: 3 },
+    view: { viewProjectionMatrix: identity, cameraPosition: [0,0,3] }
+  };
+  assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
+  assert.equal(state.giProbeCache.diagnostics.bounceCount, 3);
+  assert.ok(stats.shProbeField, 'multi-bounce SH field should upload to GPU storage');
+  assert.ok(stats.shProbeField[60] > 0, 'a neighboring probe should receive propagated low-frequency radiance');
+  const cached = state.giProbeCache;
+  assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
+  assert.equal(state.giProbeCache, cached, 'unchanged source probes should reuse the multi-bounce solution');
+});
 
 test('independent WebGPU PBR evaluates a validated spatial SH probe volume', async () => {
   const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame, PSTUDIO_WEBGPU_SCENE_WGSL }] = await Promise.all([
