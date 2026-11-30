@@ -36,7 +36,7 @@ Build a PStudio-owned, browser-first graphics engine with independent contracts 
 | 9 | World Rendering — ワールド描画 | **100%** | Heightfield terrain, world chunks, projected-error LOD/hysteresis, AABB visibility, bounded streaming, deterministic foliage, material packing and executor-backed render system |
 | 10 | Advanced Graphics — 高度な描画技術 | **100%** | GPU VFX compute contract, SH probe GI/dirty scheduling, clustered-light assignments, bounded froxel volumes, Beer–Lambert/HG integration, temporal history and volumetric executor |
 | 11 | PVCS Integration — 視覚補償・性能配分 | **70%** | Domain-isolated governor, reversible transactions and real-callback A/B calibration runner with paired P95, RGBA and temporal evidence capture; production candidate calibration/registry remains |
-| 12 | Three.js Independence — Three.js独立 | **40%** | PStudio-owned Scene/Asset/Geometry/Material cores, GPU geometry upload, leased draw lists and opt-in legacy scene importer; complete loader/shader/render-pass migration and production replacement remain |
+| 12 | Three.js Independence — Three.js独立 | **45%** | PStudio-owned Scene/Asset/Geometry/Material cores, GPU geometry upload, leased draw lists and opt-in legacy scene importer; complete loader/shader/render-pass migration and production replacement remain |
 
 Phase 9 and 10 are complete for their defined PStudio-owned subsystem APIs, bounded resource/dispatch contracts, integration executors and deterministic repository tests. Their executors remain caller-supplied and the new systems are not automatically wired into the production renderer. Phase 11 and 12 percentages describe repository/API milestones only: Phase 11 now has a real-callback calibration runner but has not collected repeatable production-scene evidence, registered calibrated candidates or enabled automatic actuation; Phase 12 now owns scene/entity transforms, asset lifecycles, geometry descriptors/buffers, material descriptors/texture leases and a validated scene-submission boundary. It has an opt-in static-mesh legacy importer, but has not migrated the complete GLTF loader/decoder stack, animated/skinned/instanced objects, shader/pass implementations or the production 3D renderer. The overall percentage is not a simple arithmetic mean because phases differ in scope and effort. Existing rendering assets do not substitute for independent-engine implementation.
 
@@ -182,7 +182,7 @@ The PVCS foundation and Visual Compensation Graph remain the source of performan
 
 Phase 11 is **70%** at repository/API scope. In addition to the governor, evidence gates, frame-budget bridge and reversible overlay, the new calibration runner drives caller-supplied baseline/alternative variants, samples a selected metric domain without CPU/GPU substitution, enforces stable context, captures bounded RGBA frames and emits P95/visual/temporal evidence accepted by the governor schema. It always calls the supplied restore callback. Remaining work is to connect this runner to the live production scene capture path, gather repeatable per-scene/per-backend evidence, register only calibrated candidates, add candidate-specific executors where evidence justifies them, and validate longer-term temporal stability. No calibrated candidate or automatic production adjustment is enabled by default.
 
-## Phase 12 — Three.js Independence (40%)
+## Phase 12 — Three.js Independence (45%)
 
 The independence work now includes a complete PStudio-owned data/ownership slice. This is still a repository/API milestone, not a claim that the production renderer has been replaced.
 
@@ -215,7 +215,7 @@ The independence work now includes a complete PStudio-owned data/ownership slice
 4. Migrate environment, sky, IBL, shadows, GI, water/reflection, volumetrics, particles and post-processing onto the PStudio Render Graph, preserving the protected Nov 24 sky and signature water.
 5. Move the editor/game runtime to PGEI one compatibility-gated vertical slice at a time. Compare old/new output and temporal stability; keep a reversible production fallback until the required visual and resource-lifecycle gates pass.
 
-The static importer and scene draw-list tests use deterministic source fixtures and mock GPU resources. They do not establish full GLTF compatibility, real GPU rendering, image parity, frame-time parity or production readiness. The visible production renderer remains the existing PStudio3D/Three.js path. Do not remove \`three\` or \`three-mesh-bvh\`, rewrite global imports, or switch the default production renderer as part of this phase slice.
+The static importer and independent GLB parser tests use deterministic source fixtures and mock GPU resources. They do not establish full glTF extension compatibility, Draco/Meshopt/KTX2 transcoding, real GPU rendering, image parity, frame-time parity or production readiness. The visible production renderer remains the existing PStudio3D/Three.js path. Do not remove \`three\` or \`three-mesh-bvh\`, rewrite global imports, or switch the default production renderer as part of this phase slice.
 
 
 ## Delivery and rollback
