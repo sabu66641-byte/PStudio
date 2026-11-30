@@ -16,7 +16,9 @@ function triangleGeometry(id = "geo.triangle") {
       normal: { data: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), itemSize: 3 },
       uv: { data: new Float32Array([0, 0, 1, 0, 0, 1]), itemSize: 2 }
     },
-    indices: new Uint16Array([0, 1, 2])
+    indices: new Uint16Array([0, 1, 2]),
+    morphTargets: [{ name: "raise", attributes: { position: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]) } }],
+    morphTargetsRelative: true
   };
 }
 function mockHal() {
@@ -88,10 +90,13 @@ test("Geometry Uploader creates aligned GPU buffers and releases them transactio
   assert.equal(first.vertexCount, 3);
   assert.equal(first.indexBuffer.format, "uint16");
   assert.equal(first.indexBuffer.byteLength, 6);
+  assert.equal(first.morphTargetsRelative, true);
+  assert.equal(first.morphTargets.length, 1);
+  assert.ok(first.morphTargets[0].attributes.position.buffer);
   assert.equal(uploader.stats().uploadCount, 1);
-  assert.equal(created, 4);
+  assert.equal(created, 5);
   assert.equal(uploader.release("geo.triangle"), 1);
-  assert.equal(destroyed, 4);
+  assert.equal(destroyed, 5);
   assert.equal(geometry.stats().retainedReferenceCount, 0);
   uploader.dispose();
   resources.dispose();
