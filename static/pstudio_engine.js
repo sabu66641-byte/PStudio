@@ -43,6 +43,11 @@
           },
           onFallback: detail => {
             console.warn('[PStudio] PGEI returned the frame to the preserved renderer:', detail.reason);
+            ensureLegacyPStudio3D().then(ready => {
+              if (!ready || runtime?.running || renderMode !== '3d') return;
+              try { window.PStudio3D?.render?.(buildScenePreview3D()); }
+              catch (error) { console.error('[PStudio] Preserved renderer could not redraw the editor preview:', error); }
+            });
           }
         });
         window.PStudioPGEI = pgeiRenderer;
