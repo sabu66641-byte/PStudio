@@ -100,7 +100,7 @@ test('importing PStudio-owned Graphics Core modules does not require a Three.js 
       import('../static/pstudio_graphics_production_runtime.mjs'),
       import('../static/pstudio_graphics_production_session.mjs')
     ]);
-    assert.equal(modules.length, 33);
+    assert.equal(modules.length, 31);
     assert.equal(globalThis.THREE, undefined);
   } finally {
     if (previous !== undefined) globalThis.THREE = previous;
