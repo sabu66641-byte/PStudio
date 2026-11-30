@@ -130,6 +130,7 @@ test('PGEI production session accepts an independent camera and refreshes its vi
   assert.equal(session.render({ timeSeconds: 2 }), true);
   assert.equal(state.frames[1].view.viewport.width, 1280);
   assert.equal(state.frames[1].view.viewport.pixelRatio, 2);
+  assert.equal(camera.getState().viewport.width, 1280);
   session.dispose();
   assert.equal(assetCore.stats().retainedCount, 0);
   assetCore.dispose();
