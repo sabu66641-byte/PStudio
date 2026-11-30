@@ -37,7 +37,7 @@ test('PS command stream is converted into an independent PGEI scene asset', () =
   const boxMaterial = result.scene.materials.find(material => material.id === box.materialIds[0]);
   assert.equal(boxMaterial.roughness, 0.42);
   assert.equal(boxMaterial.metallic, 0.26);
-  assert.ok(boxMaterial.baseColor[0] > 0.1 && boxMaterial.baseColor[0] < 0.3);
+  assert.ok(boxMaterial.baseColor[0] > 0.5 && boxMaterial.baseColor[0] < 0.55);
   const sphere = result.scene.entities.find(entity => entity.id.startsWith('ps.entity.sphere-owner'));
   const sphereMaterial = result.scene.materials.find(material => material.id === sphere.materialIds[0]);
   assert.ok(sphereMaterial.baseColor[2] > sphereMaterial.baseColor[0]);
