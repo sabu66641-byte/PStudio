@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildPStudioGraphicsSceneFromCommands } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
+const { buildPStudioGraphicsSceneFromCommands, decodePStudioImageRgba8 } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
 const { loadPStudioGLTF } = require('../static/pstudio_graphics_gltf_loader.mjs');
 const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_scene_asset.mjs');
 const { createPStudioWebGPURenderGraphExecutor } = require('../static/pstudio_graphics_webgpu_render_graph_executor.mjs');
@@ -185,4 +185,46 @@ test('PGEI Render Graph GPU resource allocation preserves bounded mip chains', a
   resource.texture.destroy();
   bounded.texture.destroy();
   executor.dispose();
+});
+
+
+test('PGEI converts encoded GLTF image bytes into owned RGBA8 texture data', async () => {
+  let closed = false, drawn = null;
+  class FakeCanvas {
+    constructor(width, height) { this.width = width; this.height = height; }
+    getContext() {
+      return {
+        drawImage(image, x, y, width, height) { drawn = { image, x, y, width, height }; },
+        getImageData() { return { data: new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 128]) }; }
+      };
+    }
+  }
+  const bitmap = { width: 2, height: 1, close() { closed = true; } };
+  const result = await decodePStudioImageRgba8(new Uint8Array([1, 2, 3]), 'image/png', {
+    createImageBitmap: async blob => {
+      assert.equal(blob.type, 'image/png');
+      return bitmap;
+    },
+    OffscreenCanvas: FakeCanvas
+  });
+  assert.equal(result.width, 2);
+  assert.equal(result.height, 1);
+  assert.deepEqual(Array.from(result.data), [255, 0, 0, 255, 0, 255, 0, 128]);
+  assert.equal(drawn.image, bitmap);
+  assert.equal(closed, true);
+});
+
+test('PGEI rejects invalid or excessive decoded image dimensions', async () => {
+  class FakeCanvas {
+    constructor(width, height) { this.width = width; this.height = height; }
+    getContext() { return { drawImage() {}, getImageData() { return { data: new Uint8ClampedArray(4) }; } }; }
+  }
+  await assert.rejects(decodePStudioImageRgba8(new Uint8Array([1]), 'image/png', {
+    createImageBitmap: async () => ({ width: 0, height: 1 }),
+    OffscreenCanvas: FakeCanvas
+  }), /dimensions/);
+  await assert.rejects(decodePStudioImageRgba8(new Uint8Array([1]), 'image/png', {
+    createImageBitmap: async () => ({ width: 9000, height: 9000 }),
+    OffscreenCanvas: FakeCanvas
+  }), /64-megapixel/);
 });
