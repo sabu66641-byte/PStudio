@@ -62,7 +62,7 @@ test('engine facade reports lost state and refuses frames until explicit recover
 
 test('PStudio contracts and core modules remain independent of Three.js and browser globals',()=>{
   const root=path.join(__dirname,'..','static');
-  for(const name of ['pstudio_graphics_contract.mjs','pstudio_graphics_hal.mjs','pstudio_graphics_engine.mjs','pstudio_graphics_resource_core.mjs','pstudio_graphics_shader_core.mjs','pstudio_graphics_compute_core.mjs','pstudio_graphics_lighting_core.mjs','pstudio_graphics_renderer_core.mjs','pstudio_graphics_scene_core.mjs','pstudio_graphics_asset_core.mjs','pstudio_graphics_geometry_core.mjs','pstudio_graphics_material_core.mjs','pstudio_graphics_geometry_uploader.mjs','pstudio_graphics_scene_pipeline.mjs','pstudio_graphics_legacy_import.mjs','pstudio_graphics_core.mjs']){
+  for(const name of ['pstudio_graphics_contract.mjs','pstudio_graphics_hal.mjs','pstudio_graphics_engine.mjs','pstudio_graphics_resource_core.mjs','pstudio_graphics_shader_core.mjs','pstudio_graphics_compute_core.mjs','pstudio_graphics_lighting_core.mjs','pstudio_graphics_renderer_core.mjs','pstudio_graphics_scene_core.mjs','pstudio_graphics_asset_core.mjs','pstudio_graphics_geometry_core.mjs','pstudio_graphics_material_core.mjs','pstudio_graphics_geometry_uploader.mjs','pstudio_graphics_scene_pipeline.mjs','pstudio_graphics_legacy_import.mjs','pstudio_gltf_core.mjs','pstudio_graphics_core.mjs']){
     const source=fs.readFileSync(path.join(root,name),'utf8');assert.doesNotMatch(source,/from\s+['"]three(?:\/|['"])/,name);assert.doesNotMatch(source,/\b(?:window|document|GPUDevice|WebGLRenderer|WebGPURenderer)\b/,name);
   }
 });
