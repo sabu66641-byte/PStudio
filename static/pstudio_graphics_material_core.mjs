@@ -4,7 +4,7 @@ const ALPHA = new Set(["OPAQUE", "MASK", "BLEND"]);
 const TEXTURE_SLOTS = new Set([
   "baseColor", "metallicRoughness", "normal", "occlusion", "emissive",
   "clearcoat", "clearcoatRoughness", "clearcoatNormal", "transmission",
-  "thickness", "sheenColor", "sheenRoughness", "specular", "specularColor",
+  "thickness", "sheenColor", "sheenRoughness", "specular", "specularColor", "metalness", "roughness", "alpha",
   "iridescence", "iridescenceThickness"
 ]);
 const SRGB_SLOTS = new Set(["baseColor", "emissive", "sheenColor", "specularColor"]);
