@@ -43,7 +43,7 @@
           if (!runtime?.running && renderMode === '3d') {
             const commands = buildScenePreview3D();
             if (!pgeiRenderer.render(commands, { timeSeconds: 0, deltaSeconds: 0 })) {
-              window.PStudio3D?.render?.(commands);
+              renderLegacyOrLoad(commands, true);
             }
           }
         }
@@ -55,6 +55,35 @@
     })();
     window.PStudioPGEIReady = pgeiBootPromise;
     return pgeiBootPromise;
+  }
+  let legacyPStudioReadyPromise = null;
+  function ensureLegacyPStudio3D() {
+    if (window.THREE && window.PStudio3D) return Promise.resolve(true);
+    if (legacyPStudioReadyPromise) return legacyPStudioReadyPromise;
+    if (typeof window.PStudioLoadLegacyThree !== 'function') return Promise.resolve(false);
+    legacyPStudioReadyPromise = Promise.resolve()
+      .then(() => window.PStudioLoadLegacyThree())
+      .then(() => window.PStudio3DReady || false)
+      .then(ready => !!ready)
+      .catch(error => {
+        console.error('[PStudio] Preserved Three.js fallback failed to load:', error);
+        return false;
+      });
+    return legacyPStudioReadyPromise;
+  }
+  function renderLegacyOrLoad(commands, preview = false) {
+    if (window.THREE && window.PStudio3D) {
+      window.PStudio3D.render(commands);
+      return true;
+    }
+    ensureLegacyPStudio3D().then(ready => {
+      if (!ready) return;
+      if (preview && !runtime?.running && renderMode === '3d') {
+        try { window.PStudio3D?.render?.(buildScenePreview3D()); }
+        catch (error) { setOutput?.('3D fallback error: ' + String(error?.message || error), 'error'); }
+      }
+    });
+    return false;
   }
   const cancelFrame = window.PStudioPlatform?.cancelFrame?.bind(window.PStudioPlatform) || window.cancelAnimationFrame.bind(window);
   let raf = 0;
@@ -714,10 +743,15 @@ function callBuiltin(c, name, a) {
         const commands=buildScenePreview3D();
         const pgeiRendered=window.PStudioPGEI?.render?.(commands,{timeSeconds:0,deltaSeconds:0})===true;
         if(!pgeiRendered){
-          if(!window.PStudio3D)throw new Error('Neither PGEI nor the preserved 3D renderer is available.');
-          window.PStudio3D.render(commands);
-          const modelNames=new Set((sceneObjects||[]).map(object=>sceneRenderableAsset(object)).filter(Boolean).map(String));
-          for(const name of modelNames)window.PStudio3D.retryModelAsset?.(name);
+          if (window.PStudioPGEI?.getState?.().runtime?.state === 'initializing') {
+            ensurePStudioPGEI().then(() => { if (renderMode === '3d' && !runtime?.running) setViewMode('3d'); });
+          } else {
+            renderLegacyOrLoad(commands, true);
+            if (window.THREE) {
+              const modelNames=new Set((sceneObjects||[]).map(object=>sceneRenderableAsset(object)).filter(Boolean).map(String));
+              for(const name of modelNames)window.PStudio3D?.retryModelAsset?.(name);
+            }
+          }
         }
         window.syncSceneOverlayButtons?.();
       }catch(err){
@@ -752,8 +786,11 @@ function callBuiltin(c, name, a) {
       if(c3&&!window.PStudioPGEI?.isActive?.())c3.style.display='block';
       const pgeiRendered=window.PStudioPGEI?.render?.(commands,{timeSeconds:finite(runtime?.timeSeconds,0),deltaSeconds:finite(runtime?.deltaSeconds,1/60)})===true;
       if(!pgeiRendered){
-        if(!window.PStudio3D)throw new PsRuntimeError('3D renderer is unavailable. PGEI and the preserved fallback are both unavailable.');
-        window.PStudio3D.render(commands);
+        if (window.PStudioPGEI?.getState?.().runtime?.state === 'initializing') {
+          ensurePStudioPGEI().catch?.(()=>false);
+        } else {
+          renderLegacyOrLoad(commands, false);
+        }
       }
     }
     else{if(c3)c3.style.display='none';if(c2)c2.style.display='block';drawScene(drawCommands);}
@@ -1081,11 +1118,9 @@ function callBuiltin(c, name, a) {
       const needs3D=hasECS3D||Object.values(scripts).some(source=>/\b(draw_cube|draw_box|draw_sphere|draw_plane|draw_cylinder|draw_cone|draw_capsule|draw_grid|set_camera|set_camera_follow|set_material|set_toon_material|set_background|set_fog|set_light|load_model|physics_body|character_controller|move_character|character_animation|camera_shake|draw_trail|set_god_rays)\s*\(/.test(source));
       if(needs3D){
         const pgeiReady=await Promise.race([ensurePStudioPGEI(),new Promise(resolve=>setTimeout(()=>resolve(false),10000))]);
-        if(!pgeiReady&&window.PStudio3DReady){
-          const legacyReady=await Promise.race([window.PStudio3DReady,new Promise(resolve=>setTimeout(()=>resolve(false),6000))]);
+        if(!pgeiReady){
+          const legacyReady=await Promise.race([ensureLegacyPStudio3D(),new Promise(resolve=>setTimeout(()=>resolve(false),10000))]);
           if(!legacyReady)throw new Error('PGEI and the preserved 3D fallback could not initialize.');
-        }else if(!pgeiReady&&!window.PStudio3D){
-          throw new Error('PGEI could not initialize and no preserved 3D fallback is available.');
         }
       }
       const res=await fetch('/game/prepare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scripts})});const data=await res.json();if(!data.success)throw new Error(data.error||'Script validation failed');
