@@ -16,6 +16,14 @@ function finite(value, fallback = 0) {
   return Number.isFinite(number) ? number : fallback;
 }
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+function hashAssetBytes(input) {
+  const bytes = input instanceof ArrayBuffer ? new Uint8Array(input)
+    : ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : null;
+  if (!bytes?.length) throw new TypeError('PGEI model asset bytes are unavailable for content hashing.');
+  let hash = 2166136261;
+  for (const value of bytes) hash = Math.imul(hash ^ value, 16777619) >>> 0;
+  return hash || 1;
+}
 function vec3(value, fallback) {
   if (Array.isArray(value) || ArrayBuffer.isView(value)) return [finite(value[0], fallback[0]), finite(value[1], fallback[1]), finite(value[2], fallback[2])];
   if (value && typeof value === 'object') return [finite(value.x, fallback[0]), finite(value.y, fallback[1]), finite(value.z, fallback[2])];
@@ -327,7 +335,7 @@ function collectCommandData(commandMap, options = {}) {
         const modelName = String(command.name || '');
         const loaded = loadedModels.get(modelName);
         if (!loaded) { modelRequests.push(modelName); continue; }
-        const prefix = 'psmodel.' + encodeURIComponent(modelName) + '.';
+        const prefix = 'psmodel.' + encodeURIComponent(modelName) + '.' + String(loaded.revision || 1) + '.';
         const transform = composeMatrix(
           [finite(command.x,0),finite(command.y,0),finite(command.z,0)],
           [finite(command.rotationX,0),finite(command.rotationY,0),finite(command.rotationZ,0)],
@@ -431,6 +439,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let lastError = null;
   const modelAssets = new Map();
   const modelPromises = new Map();
+  const modelEpochs = new Map();
   const assetStore = options.assetStore || (() => globalThis.PStudioAssetStore);
 
   function showPGEI() {
@@ -536,37 +545,45 @@ export function createPStudioPSCommandRenderer(options = {}) {
     const key = String(name || '');
     if (!key || modelAssets.has(key)) return modelAssets.get(key) || null;
     if (modelPromises.has(key)) return modelPromises.get(key);
-    const promise = (async () => {
+    const epoch = modelEpochs.get(key) || 0;
+    let trackedPromise = null;
+    const loadPromise = (async () => {
       const store = typeof assetStore === 'function' ? assetStore() : assetStore;
       if (!store || typeof store.get !== 'function') throw new Error('PStudio binary asset store is unavailable for GLB: ' + key);
       const blob = await store.get(key,{cache:false});
       if (!blob) throw new Error('PStudio stored GLB asset was not found: ' + key);
       const modelInput = typeof Blob !== 'undefined' && blob instanceof Blob ? await blob.arrayBuffer() : blob;
+      const revision = hashAssetBytes(modelInput);
       const result = await loadPStudioGLTF(modelInput,{id:'pstudio.model.'+key,strict:false,
         decodeImage: (bytes, mimeType) => decodePStudioImageRgba8(bytes, mimeType),
         resolveUri: async uri => {
           if (/^data:/i.test(uri)) return uri;
           const uriPath = decodeURIComponent(String(uri).split(/[?#]/,1)[0]).replace(/\\/g, '/').replace(/^\.\//, '');
           const candidates = [...new Set([uriPath, uriPath.split('/').pop()].filter(Boolean))];
-          let external = null, resourceName = '';
+          let external = null;
           for (const candidate of candidates) {
             external = await store.get(candidate,{cache:false});
-            if (external) { resourceName = candidate; break; }
+            if (external) break;
           }
           if (!external) throw new Error('PGEI external glTF resource not found in PStudio Asset Store: ' + candidates.join(' or '));
           return typeof Blob !== 'undefined' && external instanceof Blob ? await external.arrayBuffer() : external;
         }});
+      if ((modelEpochs.get(key) || 0) !== epoch) return null;
       if (result.report.unsupported.length) {
         const error = new Error('GLB uses features not yet supported by the independent PGEI runtime: ' + result.report.unsupported.map(item=>item.feature).join(', '));
         error.code='PSTUDIO_PGEI_GLB_UNSUPPORTED';
         error.report=result.report;
         throw error;
       }
-      modelAssets.set(key,result);
-      return result;
-    })().finally(()=>modelPromises.delete(key));
-    modelPromises.set(key,promise);
-    return promise;
+      const loaded = Object.freeze({ ...result, revision });
+      modelAssets.set(key,loaded);
+      return loaded;
+    })();
+    trackedPromise = loadPromise.finally(() => {
+      if (modelPromises.get(key) === trackedPromise) modelPromises.delete(key);
+    });
+    modelPromises.set(key,trackedPromise);
+    return trackedPromise;
   }
   function scheduleGraphFrame(frame, signature) {
     if (!graphExecutor || !graphSuite || !graphMaterialization) return false;
@@ -656,6 +673,31 @@ export function createPStudioPSCommandRenderer(options = {}) {
       return false;
     }
   }
+  function invalidateAsset(name) {
+    if (disposed) return false;
+    const key = String(name || '');
+    if (!key) return false;
+    modelEpochs.set(key,(modelEpochs.get(key) || 0) + 1);
+    const removed = modelAssets.delete(key);
+    modelPromises.delete(key);
+    if (active && lastCommands) {
+      try { render(lastCommands,{timeSeconds:0,deltaSeconds:0}); }
+      catch (error) { showLegacy(error,lastRenderSignature); }
+    }
+    return removed || true;
+  }
+  function getModelStatus(name) {
+    const key = String(name || '');
+    return Object.freeze({
+      name: key,
+      state: modelAssets.has(key) ? 'ready' : modelPromises.has(key) ? 'loading' : 'not-loaded',
+      revision: modelAssets.get(key)?.revision || null,
+      error: lastError && String(lastError.message || lastError).includes(key) ? String(lastError.message || lastError) : null
+    });
+  }
+  function retryModelAsset(name) {
+    return invalidateAsset(name);
+  }
   function resize() {
     if (disposed || !runtime) return false;
     const viewport = dimensions();
@@ -680,6 +722,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   }
   globalThis.addEventListener?.('resize',resize);
   return Object.freeze({kind:'pstudio-pgei-ps-command-renderer',canvas,initialize,render,resize,
+    invalidateAsset,retryModelAsset,getModelStatus,
     isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,
       modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
       fallbackLocked, graphAvailable:!!graphExecutor&&!graphUnavailable,
