@@ -78,6 +78,22 @@ jobs:
 
       - name: Run JavaScript regression tests
         run: node --test tests/*.test.js
+  pgei-no-three-dependencies:
+    name: PGEI standalone tests (no Three.js or npm install)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Run PGEI tests without installing npm dependencies
+        run: node --test tests/three_boundary.test.js tests/graphics_camera.test.js tests/graphics_production_runtime.test.js tests/graphics_production_session.test.js
+
   native-gpu-platform-compile:
     name: Native GPU adapter compile (${{ matrix.platform }})
     strategy:
