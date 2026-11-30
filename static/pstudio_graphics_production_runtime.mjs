@@ -81,6 +81,7 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
   let initialization = null;
   let lastError = null;
   let lastRollbackReason = null;
+  let rollbackRequested = false;
 
   function publish(next, detail = {}) {
     assertPStudioGraphicsStateTransition(state, next);
@@ -102,14 +103,20 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
 
   function requestRollback(reason) {
     const error = reason instanceof Error ? reason : new Error(String(reason || 'PGEI requested renderer rollback.'));
-    lastRollbackReason = String(error.message || error);
+    if (typeof options.onRollbackRequested !== 'function') return false;
+    const reasonText = String(error.message || error);
     try {
-      return options.onRollbackRequested?.(Object.freeze({
-        reason: lastRollbackReason,
+      const accepted = options.onRollbackRequested(Object.freeze({
+        reason: reasonText,
         error,
         state,
         frameId
       })) !== false;
+      if (accepted) {
+        lastRollbackReason = reasonText;
+        rollbackRequested = true;
+      }
+      return accepted;
     } catch (_) {
       return false;
     }
@@ -207,16 +214,23 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
     if (!scene) throw new Error('PGEI production runtime has no scene asset.');
     if (!view) throw new Error('PGEI production runtime has no camera view.');
 
-    const now = input.timeMs == null
-      ? (typeof options.now === 'function' ? Number(options.now()) : Date.now())
-      : Number(input.timeMs);
+    const now = input.timeMs != null
+      ? Number(input.timeMs)
+      : input.timeSeconds != null
+        ? Number(input.timeSeconds) * 1000
+        : (typeof options.now === 'function' ? Number(options.now()) : Date.now());
     if (!Number.isFinite(now) || now < 0) throw new TypeError('PGEI frame time must be a non-negative finite number.');
-    const deltaMs = input.deltaMs == null
-      ? (previousTimeMs == null ? 0 : Math.max(0, now - previousTimeMs))
-      : Number(input.deltaMs);
+    const deltaMs = input.deltaMs != null
+      ? Number(input.deltaMs)
+      : input.deltaSeconds != null
+        ? Number(input.deltaSeconds) * 1000
+        : (previousTimeMs == null ? 0 : Math.max(0, now - previousTimeMs));
     if (!Number.isFinite(deltaMs) || deltaMs < 0) throw new TypeError('PGEI frame delta must be a non-negative finite number.');
     previousTimeMs = now;
-    frameId += 1;
+    const requestedFrameId = Number(input.frameId);
+    frameId = Number.isSafeInteger(requestedFrameId) && requestedFrameId > frameId
+      ? requestedFrameId
+      : frameId + 1;
 
     const frameContract = createPStudioGraphicsFrame({
       frameId,
@@ -259,7 +273,7 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
       sceneRevision: scene?.revision ?? null,
       viewId: view?.id || null,
       lastError: lastError ? String(lastError.message || lastError) : null,
-      rollbackRequested: lastRollbackReason != null,
+      rollbackRequested,
       rollbackReason: lastRollbackReason
     });
   }
