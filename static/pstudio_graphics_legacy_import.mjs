@@ -137,7 +137,7 @@ function textureColorSpace(texture, slot) {
 function legacyMaterialModel(material) {
   if (material?.isMeshBasicMaterial) return "unlit";
   if (material?.isMeshToonMaterial) return "toon";
-  if (material?.isMeshStandardMaterial || material?.isMeshPhysicalMaterial || material?.isMeshPhongMaterial || material?.isMeshLambertMaterial) return "pbr";
+  if (material?.isMeshStandardMaterial || material?.isMeshPhysicalMaterial) return "pbr";
   throw new TypeError("Legacy material type is not supported by the PGEI importer: " + String(material?.type || "unknown"));
 }
 
@@ -247,6 +247,9 @@ export async function importPStudioLegacyScene(core, sourceScene, options = {}) 
   async function visit(object, parentId = null) {
     if (!object || typeof object !== "object") return;
     const currentIndex = index++;
+    if (object.matrixAutoUpdate === false && object.matrix?.elements) {
+      throw new TypeError("Legacy objects with manually-authored matrices require an explicit matrix decomposition adapter.");
+    }
     if (object.isSkinnedMesh || object.isInstancedMesh || object.isPoints || object.isLine || object.isLineSegments) {
       throw new TypeError("Unsupported legacy renderable type in PGEI scene import: " + String(object.type || "unknown"));
     }
