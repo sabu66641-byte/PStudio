@@ -1062,6 +1062,7 @@ async function openGenesisDemo(){
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  try{
  if(genesisDemoCancelRequested){setGenesisDemoLoading(false);return;}
+ if(typeof window.PStudioLoadLegacyThree==='function')await window.PStudioLoadLegacyThree();
  if(window.PStudio3DReady){
   const ready=await Promise.race([window.PStudio3DReady,new Promise(resolve=>setTimeout(()=>resolve(false),6000))]);
   if(!ready)throw new Error('3D renderer could not initialize. Check the Three.js connection.');
@@ -1238,7 +1239,7 @@ async function importProjectBackup(file){
   selectedObjectId=sceneObjects[0]?.id||null;
   isDirty=false;
 
-  for(const name of allNames)window.PStudio3D?.invalidateAsset?.(name);
+  for(const name of allNames){window.PStudioPGEI?.invalidateAsset?.(name);window.PStudio3D?.invalidateAsset?.(name);}
   renderProjectTree();
   openProjectFile(activeProjectFile);
   if(projectFiles[activeProjectFile]?.type==='ps')codeEditor.value=projectFiles[activeProjectFile].content;
@@ -1288,7 +1289,7 @@ async function importProjectBackup(file){
     if(scene)loadSceneText(scene.content);
     switchWorkspaceView('game');
    }
-   for(const name of touchedNames)window.PStudio3D?.invalidateAsset?.(name);
+   for(const name of touchedNames){window.PStudioPGEI?.invalidateAsset?.(name);window.PStudio3D?.invalidateAsset?.(name);}
   }catch(uiRollbackError){
    rollbackComplete=false;
    console.error('PStudio UI rollback failed:',uiRollbackError);
@@ -1445,7 +1446,7 @@ async function renameProjectAsset(oldName){
   if(asset.kind==='model'){
    const blob=await window.PStudioAssetStore.get(oldName);if(!blob)throw new Error('保存されたモデルが見つかりません');
    await window.PStudioAssetStore.put(next,blob);await window.PStudioAssetStore.remove(oldName);
-   window.PStudio3D?.invalidateAsset?.(oldName);window.PStudio3D?.invalidateAsset?.(next);
+   window.PStudioPGEI?.invalidateAsset?.(oldName);window.PStudio3D?.invalidateAsset?.(oldName);window.PStudioPGEI?.invalidateAsset?.(next);window.PStudio3D?.invalidateAsset?.(next);
   }
   asset.name=next;
   if(asset.kind==='image'){window.PStudioECSScene?.renameSpriteAsset?.(oldName,next,sceneObjects);imageCache.delete(oldName);}
@@ -1465,7 +1466,7 @@ async function deleteProjectAsset(name){
  const warning=(refs||sceneRefs)?'\\n\\n'+refs+'個のScriptと'+sceneRefs+'個のScene Objectがこのモデルを参照しています。Scene Object側の参照は削除後に解除されます。':'';
  if(!await showPStudioConfirm("アセット「"+name+"」を削除しますか？","これを削除すると、これまでのデータやファイルが失われる可能性があります。"+((refs||sceneRefs)?"\n\n"+refs+"個のScriptと"+sceneRefs+"個のScene Objectがこのモデルを参照しています。削除後、Scene Object側の参照は解除されます。":""),"削除"))return;
  try{
-  if(asset.kind==='model'){await window.PStudioAssetStore.remove(name);window.PStudio3D?.invalidateAsset?.(name);}
+  if(asset.kind==='model'){await window.PStudioAssetStore.remove(name);window.PStudioPGEI?.invalidateAsset?.(name);window.PStudio3D?.invalidateAsset?.(name);}
   projectAssets=projectAssets.filter(a=>a.name!==name);
   if(asset.kind==='image'){window.PStudioECSScene?.renameSpriteAsset?.(name,'',sceneObjects);imageCache.delete(name);}
   if(asset.kind==='model')window.PStudioECSMaterials?.renameRenderableAsset?.(name,'',sceneObjects);
@@ -1709,7 +1710,7 @@ async function importAssets(files){
     meshCount:inspection.meshCount,nodeCount:inspection.nodeCount
    });
    ensureModelScript(projectAssets[projectAssets.length-1]);
-   window.PStudio3D?.invalidateAsset?.(file.name);added++;
+   window.PStudioPGEI?.invalidateAsset?.(file.name);window.PStudio3D?.invalidateAsset?.(file.name);added++;
    dispatchGLBImportProgress({stage:'stored',name:file.name,info:inspection});
    toast(file.name+' をインポートしました（'+(file.size/1024/1024).toFixed(1)+' MiB）');
   }catch(error){toast(file.name+': '+error.message);}
@@ -3071,9 +3072,12 @@ window.PStudio3DReady = new Promise(resolve => {
   }
 }
 </script>
-<script type="module">
-try {
-  // Core 3D dependencies are required; visual add-ons are optional.
+<script>
+window.PStudioLoadLegacyThree = () => {
+  if (window.PStudioLegacyThreeLoadPromise) return window.PStudioLegacyThreeLoadPromise;
+  window.PStudioLegacyThreeLoadPromise = (async () => {
+  try {
+  // Loaded only when an unsupported scene or explicit rollback needs the preserved legacy renderer.
   const THREE = await import('three');
   if (String(THREE.REVISION) !== '187') {
     throw new Error(`PStudio requires Three.js r187; received r${String(THREE.REVISION || 'unknown')}.`);
@@ -3183,7 +3187,10 @@ try {
   window.PStudio3DError = error;
   console.error('[PStudio] Required Three.js / GLTFLoader dependency could not be loaded:', error);
   window.dispatchEvent(new Event('pstudio-three-failed'));
-}
+  }
+  })();
+  return window.PStudioLegacyThreeLoadPromise;
+};
 </script>
 <script src="/static/pstudio_events.js"></script>
 <script src="/static/pstudio_platform.js"></script>
@@ -3221,9 +3228,15 @@ try {
 </script>
 <script type="module">
 try {
-  const { createPStudioPVCS } = await import('/static/pstudio_pvcs.mjs?v=20261128-pvcs-governor-v1');
+  const { createPStudioPVCS } = await import('/static/pstudio_pvcs.mjs?v=20261129-pvcs-browser-runner-v1');
   const { createPStudioPVCSFrameBudgetExecutor } = await import('/static/pstudio_pvcs_governor.mjs?v=20261128-pvcs-governor-v1');
+  const { createPStudioPVCSBrowserRunner } = await import('/static/pstudio_pvcs_browser_runner.mjs?v=20261129-pvcs-browser-runner-v1');
   window.PStudioPVCS = createPStudioPVCS({ getRenderer: () => window.PStudio3D });
+  window.createPStudioPVCSBrowserRunner = options => createPStudioPVCSBrowserRunner({
+    ...options,
+    getEngine: options?.getEngine || (() => window.PStudio3D),
+    getPVCS: options?.getPVCS || (() => window.PStudioPVCS)
+  });
   window.PStudioPVCSGovernor = window.PStudioPVCS.createGovernor({
     executor: createPStudioPVCSFrameBudgetExecutor({ getRenderer: () => window.PStudio3D }),
     allowAutomaticActuation: false

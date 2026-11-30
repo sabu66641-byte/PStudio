@@ -44,6 +44,7 @@ export function createPStudioProductionRendererHost(options = {}) {
     setVolumetricClouds: runtime.setVolumetricClouds,
     setClusteredLightingSnapshot: runtime.setClusteredLightingSnapshot,
     getRenderer: runtime.getRenderer,
+    getMetrics: runtime.getMetrics,
     useFallback: runtime.useFallback,
     getState() {
       return Object.freeze({

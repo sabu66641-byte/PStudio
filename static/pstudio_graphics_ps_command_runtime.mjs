@@ -1,0 +1,754 @@
+import { createPStudioGraphicsProductionRuntime } from './pstudio_graphics_production_runtime.mjs';
+import { createPStudioGraphicsCamera } from './pstudio_graphics_camera.mjs';
+import { createPStudioGraphicsSceneAsset } from './pstudio_graphics_scene_asset.mjs';
+import { loadPStudioGLTF } from './pstudio_graphics_gltf_loader.mjs';
+import { createPStudioWebGPURenderGraphExecutor } from './pstudio_graphics_webgpu_render_graph_executor.mjs';
+
+const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+const SUPPORTED_PRIMITIVES = new Set(['cube', 'box', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'terrain', 'grid']);
+const PGEI_GRAPH_FEATURES = Object.freeze({
+  atmosphere: true, ibl: true, shadows: true, depth: true, opaque: true,
+  water: false, gi: false, volumetrics: false, post: false, present: true
+});
+
+function finite(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
+function hashAssetBytes(input) {
+  const bytes = input instanceof ArrayBuffer ? new Uint8Array(input)
+    : ArrayBuffer.isView(input) ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : null;
+  if (!bytes?.length) throw new TypeError('PGEI model asset bytes are unavailable for content hashing.');
+  let hash = 2166136261;
+  for (const value of bytes) hash = Math.imul(hash ^ value, 16777619) >>> 0;
+  return hash || 1;
+}
+function vec3(value, fallback) {
+  if (Array.isArray(value) || ArrayBuffer.isView(value)) return [finite(value[0], fallback[0]), finite(value[1], fallback[1]), finite(value[2], fallback[2])];
+  if (value && typeof value === 'object') return [finite(value.x, fallback[0]), finite(value.y, fallback[1]), finite(value.z, fallback[2])];
+  return fallback.slice();
+}
+function colorLinear(input, fallback = [0.82, 0.82, 0.82, 1]) {
+  let values = null;
+  if (Array.isArray(input) || ArrayBuffer.isView(input)) values = Array.from(input);
+  else if (typeof input === 'string') {
+    const match = input.trim().match(/^#?([0-9a-f]{6})([0-9a-f]{2})?$/i);
+    if (match) {
+      const hex = match[1];
+      values = [0, 2, 4].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+      values.push(match[2] ? parseInt(match[2], 16) / 255 : 1);
+    } else {
+      const rgb = input.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i);
+      if (rgb) values = [Number(rgb[1]) / 255, Number(rgb[2]) / 255, Number(rgb[3]) / 255, 1];
+    }
+  }
+  if (!values || values.length < 3) return fallback.slice();
+  const alpha = finite(values[3], 1);
+  const linear = values.slice(0, 3).map(channel => {
+    const v = clamp(finite(channel, 0), 0, 1);
+    return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  });
+  return [...linear, clamp(alpha, 0, 1)];
+}
+function multiply4(a, b) {
+  const out = new Array(16).fill(0);
+  for (let col = 0; col < 4; col++) for (let row = 0; row < 4; row++) {
+    let sum = 0;
+    for (let k = 0; k < 4; k++) sum += a[k * 4 + row] * b[col * 4 + k];
+    out[col * 4 + row] = sum;
+  }
+  return out;
+}
+function composeMatrix(position, rotation, scale) {
+  const [x, y, z] = rotation.map(value => finite(value, 0));
+  const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2);
+  const s1 = Math.sin(x / 2), s2 = Math.sin(y / 2), s3 = Math.sin(z / 2);
+  const qx = s1 * c2 * c3 + c1 * s2 * s3;
+  const qy = c1 * s2 * c3 - s1 * c2 * s3;
+  const qz = c1 * c2 * s3 + s1 * s2 * c3;
+  const qw = c1 * c2 * c3 - s1 * s2 * s3;
+  const [sx, sy, sz] = scale.map(value => Math.max(0.0001, Math.abs(finite(value, 1))));
+  const xx = qx * qx, yy = qy * qy, zz = qz * qz;
+  const xy = qx * qy, xz = qx * qz, yz = qy * qz;
+  const wx = qw * qx, wy = qw * qy, wz = qw * qz;
+  return [
+    (1 - 2 * (yy + zz)) * sx, (2 * (xy + wz)) * sx, (2 * (xz - wy)) * sx, 0,
+    (2 * (xy - wz)) * sy, (1 - 2 * (xx + zz)) * sy, (2 * (yz + wx)) * sy, 0,
+    (2 * (xz + wy)) * sz, (2 * (yz - wx)) * sz, (1 - 2 * (xx + yy)) * sz, 0,
+    finite(position[0], 0), finite(position[1], 0), finite(position[2], 0), 1
+  ];
+}
+function appendQuad(positions, a, b, c, d) {
+  const start = positions.length / 3;
+  positions.push(...a, ...b, ...c, ...d);
+  return [start, start + 1, start + 2, start, start + 2, start + 3];
+}
+function meshData(type, command) {
+  const positions = [], indices = [];
+  const width = Math.max(0.001, finite(command.width, 1));
+  const height = Math.max(0.001, finite(command.height, 1));
+  const depth = Math.max(0.001, finite(command.depth, 1));
+  const radius = Math.max(0.001, finite(command.radius, type === 'sphere' ? 0.5 : 0.5));
+  if (type === 'cube' || type === 'box') {
+    const sx = (type === 'cube' ? finite(command.size, 1) : width) / 2;
+    const sy = (type === 'cube' ? finite(command.size, 1) : height) / 2;
+    const sz = (type === 'cube' ? finite(command.size, 1) : depth) / 2;
+    const faces = [
+      [[-sx,-sy,sz],[sx,-sy,sz],[sx,sy,sz],[-sx,sy,sz]],
+      [[sx,-sy,-sz],[-sx,-sy,-sz],[-sx,sy,-sz],[sx,sy,-sz]],
+      [[-sx,-sy,-sz],[-sx,-sy,sz],[-sx,sy,sz],[-sx,sy,-sz]],
+      [[sx,-sy,sz],[sx,-sy,-sz],[sx,sy,-sz],[sx,sy,sz]],
+      [[-sx,sy,sz],[sx,sy,sz],[sx,sy,-sz],[-sx,sy,-sz]],
+      [[-sx,-sy,-sz],[sx,-sy,-sz],[sx,-sy,sz],[-sx,-sy,sz]]
+    ];
+    for (const face of faces) indices.push(...appendQuad(positions, ...face));
+  } else if (type === 'plane' || type === 'water') {
+    const w = width / 2, d = depth / 2;
+    indices.push(...appendQuad(positions, [-w,0,-d], [-w,0,d], [w,0,d], [w,0,-d]));
+  } else if (type === 'sphere') {
+    const segments = 24, rings = 16;
+    for (let y = 0; y <= rings; y++) {
+      const v = y / rings, theta = v * Math.PI;
+      for (let x = 0; x <= segments; x++) {
+        const u = x / segments, phi = u * Math.PI * 2;
+        positions.push(-radius * Math.cos(phi) * Math.sin(theta), radius * Math.cos(theta), radius * Math.sin(phi) * Math.sin(theta));
+      }
+    }
+    for (let y = 0; y < rings; y++) for (let x = 0; x < segments; x++) {
+      const a = y * (segments + 1) + x, b = a + segments + 1;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  } else if (type === 'cylinder' || type === 'cone' || type === 'capsule') {
+    const radial = 24;
+    let profile;
+    if (type === 'cone') profile = [[radius, -height/2], [0, height/2]];
+    else if (type === 'cylinder') profile = [[radius, -height/2], [radius, height/2]];
+    else {
+      const r = Math.min(radius, height / 2), half = Math.max(0.001, height / 2 - r);
+      profile = [];
+      for (let i = 0; i <= 6; i++) { const t = i / 6 * Math.PI / 2; profile.push([r * Math.cos(t), -half - r * Math.sin(t)]); }
+      profile.push([r, half]);
+      for (let i = 0; i <= 6; i++) { const t = i / 6 * Math.PI / 2; profile.push([r * Math.sin(t), half + r * Math.cos(t)]); }
+    }
+    for (const [r, y] of profile) for (let i = 0; i <= radial; i++) {
+      const angle = i / radial * Math.PI * 2;
+      positions.push(Math.cos(angle) * r, y, Math.sin(angle) * r);
+    }
+    for (let row = 0; row < profile.length - 1; row++) for (let i = 0; i < radial; i++) {
+      const a = row * (radial + 1) + i, b = a + radial + 1;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  } else if (type === 'terrain') {
+    const segments = Math.max(2, Math.min(48, Math.floor(finite(command.segments, 16))));
+    for (let z = 0; z <= segments; z++) for (let x = 0; x <= segments; x++) {
+      const px = (x / segments - 0.5) * width, pz = (z / segments - 0.5) * depth;
+      const py = finite(command.height, 1) * (Math.sin(px * 0.18) * Math.cos(pz * 0.16) * 0.5 + Math.sin((px + pz) * 0.07) * 0.15);
+      positions.push(px, py, pz);
+    }
+    for (let z = 0; z < segments; z++) for (let x = 0; x < segments; x++) {
+      const a = z * (segments + 1) + x, b = a + 1, c = a + segments + 1, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  } else if (type === 'grid') {
+    const size = Math.max(1, finite(command.size, 500)), divisions = Math.max(2, Math.min(200, Math.floor(finite(command.divisions, 100))));
+    const y = finite(command.y, 0), step = size / divisions, half = size / 2;
+    const thickness = Math.max(0.002, size * 0.0005);
+    for (let i = 0; i <= divisions; i++) {
+      const p = -half + i * step;
+      indices.push(...appendQuad(positions, [-half,y-thickness/2,p-thickness/2], [-half,y-thickness/2,p+thickness/2], [half,y-thickness/2,p+thickness/2], [half,y-thickness/2,p-thickness/2]));
+      indices.push(...appendQuad(positions, [p-thickness/2,y-thickness/2,-half], [p+thickness/2,y-thickness/2,-half], [p+thickness/2,y-thickness/2,half], [p-thickness/2,y-thickness/2,half]));
+    }
+  }
+  if (!positions.length || !indices.length) throw new Error('Unsupported or empty PGEI primitive geometry: ' + type);
+  const vertexCount = positions.length / 3;
+  const IndexArray = vertexCount > 65535 ? Uint32Array : Uint16Array;
+  const signature = JSON.stringify([
+    type, finite(command.size, 1), width, height, depth, radius,
+    finite(command.segments, 16), finite(command.divisions, 100),
+    finite(command.y, 0)
+  ]);
+  let revision = 2166136261;
+  for (let index = 0; index < signature.length; index++) {
+    revision = Math.imul(revision ^ signature.charCodeAt(index), 16777619) >>> 0;
+  }
+  return { positions: new Float32Array(positions), indices: new IndexArray(indices), revision: revision || 1 };
+}
+export async function decodePStudioImageRgba8(bytes, mimeType, environment = {}) {
+  const source = bytes instanceof Uint8Array
+    ? bytes
+    : bytes instanceof ArrayBuffer
+      ? new Uint8Array(bytes)
+      : ArrayBuffer.isView(bytes)
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : null;
+  if (!source?.byteLength) throw new TypeError('PGEI image decoding requires non-empty image bytes.');
+  const BlobCtor = environment.Blob || globalThis.Blob;
+  if (typeof BlobCtor !== 'function') throw new Error('This browser cannot create an image Blob for PGEI decoding.');
+  const blob = new BlobCtor([source], { type: String(mimeType || 'application/octet-stream') });
+  const createBitmap = environment.createImageBitmap || globalThis.createImageBitmap;
+  const OffscreenCanvasCtor = environment.OffscreenCanvas || globalThis.OffscreenCanvas;
+  const documentRef = environment.document || globalThis.document;
+  let bitmap = null, image = null, objectUrl = null;
+  try {
+    if (typeof createBitmap === 'function') {
+      bitmap = await createBitmap(blob);
+    } else {
+      const ImageCtor = environment.Image || globalThis.Image;
+      const urlApi = environment.URL || globalThis.URL;
+      if (typeof ImageCtor !== 'function' || typeof urlApi?.createObjectURL !== 'function') {
+        throw new Error('This browser has neither createImageBitmap nor a Blob-backed Image decoder.');
+      }
+      objectUrl = urlApi.createObjectURL(blob);
+      image = await new Promise((resolve, reject) => {
+        const candidate = new ImageCtor();
+        candidate.onload = () => resolve(candidate);
+        candidate.onerror = () => reject(new Error('PGEI could not decode the GLTF image resource.'));
+        candidate.src = objectUrl;
+      });
+    }
+    const drawable = bitmap || image;
+    const width = Math.floor(Number(drawable?.width || drawable?.naturalWidth));
+    const height = Math.floor(Number(drawable?.height || drawable?.naturalHeight));
+    if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(height) || height < 1 ||
+        width * height > 67108864) {
+      throw new RangeError('PGEI decoded image dimensions are invalid or exceed the 64-megapixel safety limit.');
+    }
+    const canvas = typeof OffscreenCanvasCtor === 'function'
+      ? new OffscreenCanvasCtor(width, height)
+      : documentRef?.createElement?.('canvas');
+    if (!canvas) throw new Error('PGEI image decoding requires OffscreenCanvas or a document canvas.');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext?.('2d', { willReadFrequently: true });
+    if (!context?.drawImage || !context?.getImageData) throw new Error('PGEI could not acquire a 2D image decode context.');
+    context.drawImage(drawable, 0, 0, width, height);
+    const pixels = context.getImageData(0, 0, width, height);
+    const data = new Uint8Array(pixels.data);
+    if (data.length !== width * height * 4) throw new Error('PGEI image decoder returned an invalid RGBA8 buffer.');
+    return Object.freeze({ width, height, data });
+  } finally {
+    try { bitmap?.close?.(); } catch (_) {}
+    if (objectUrl) {
+      try { (environment.URL || globalThis.URL)?.revokeObjectURL?.(objectUrl); } catch (_) {}
+    }
+  }
+}
+
+function commandListMap(commands) {
+  if (commands instanceof Map) return commands;
+  if (Array.isArray(commands)) return new Map(commands);
+  if (commands && typeof commands === 'object') return new Map(Object.entries(commands));
+  throw new TypeError('PGEI PS command adapter requires a Map or object of owner command lists.');
+}
+
+function canonicalCommandValue(value, seen = new WeakSet()) {
+  if (value === null || typeof value !== 'object') {
+    return typeof value === 'bigint' ? String(value) : value;
+  }
+  if (ArrayBuffer.isView(value)) return Array.from(value, item => canonicalCommandValue(item, seen));
+  if (value instanceof ArrayBuffer) return Array.from(new Uint8Array(value));
+  if (seen.has(value)) return '[Circular]';
+  seen.add(value);
+  let result;
+  if (Array.isArray(value)) {
+    result = value.map(item => canonicalCommandValue(item, seen));
+  } else {
+    result = {};
+    for (const key of Object.keys(value).sort()) {
+      result[key] = canonicalCommandValue(value[key], seen);
+    }
+  }
+  seen.delete(value);
+  return result;
+}
+
+function commandMapSignature(commandMap) {
+  return JSON.stringify([...commandMap.entries()].map(([owner, listValue]) => [
+    String(owner),
+    canonicalCommandValue(Array.isArray(listValue) ? listValue : listValue?.draw || [])
+  ]));
+}
+function getCameraCommand(commandMap) {
+  for (const list of commandMap.values()) for (const command of list || []) if (command?.type === 'camera') return command;
+  return null;
+}
+function getEnvironmentCommand(commandMap) {
+  for (const list of commandMap.values()) for (const command of list || []) if (command?.type === 'environment') return command;
+  return null;
+}
+function unsupportedCommand(command) {
+  const type = String(command?.type || '');
+  const unsupported = new Set(['water','mirror_water','particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation','animation_blend','animation_layer','ik','locomotion','material_custom','model_material','model_mesh_collider']);
+  if (unsupported.has(type)) return type;
+  if (type === 'material' && (command.shader === 'custom' || command.shader === 'normal' || command.shader === 'wireframe')) return 'material:' + String(command.shader);
+  return null;
+}
+function collectCommandData(commandMap, options = {}) {
+  const geometries = [], materials = [], textures = [], entities = [], lights = [], nodes = [], skins = [];
+  const geometryIds = new Set(), materialIds = new Set(), textureIds = new Set(), loadedModels = options.models || new Map();
+  const modelRequests = [];
+  const sceneCommands = commandMap.get('__scene__') || [];
+  let environment = getEnvironmentCommand(commandMap) || {};
+  const timeSeconds = Math.max(0, finite(options.timeSeconds, 0));
+  const timeOfDay = Number(environment.timeOfDay);
+  const night = Number.isFinite(timeOfDay) ? timeOfDay >= 19 || timeOfDay < 5 : environment.preset === 'night';
+  const dusk = environment.preset === 'dusk' || (Number.isFinite(timeOfDay) && timeOfDay >= 16 && timeOfDay < 19);
+  const ambient = night ? [0.17,0.20,0.30] : dusk ? [0.38,0.25,0.18] : [0.34,0.38,0.46];
+  const defaultLight = night ? [0.35,0.43,0.68] : dusk ? [1,0.53,0.28] : [1,0.93,0.82];
+  const clearColor = environment.background ? colorLinear(environment.background, [0.03,0.04,0.06,1]) :
+    night ? [0.006,0.012,0.035,1] : dusk ? [0.16,0.075,0.055,1] : [0.20,0.30,0.42,1];
+
+  function addMaterial(id, source = {}) {
+    const key = String(id);
+    if (materialIds.has(key)) return key;
+    materialIds.add(key);
+    const rawColor = source.color ?? source.baseColor;
+    const baseColor = Array.isArray(rawColor) && rawColor.length === 4
+      ? Array.from(rawColor, value => clamp(finite(value, 1), 0, 1))
+      : colorLinear(rawColor, [0.82,0.82,0.82,1]);
+    const model = source.shader === 'toon' ? 'toon' : source.shader === 'unlit' ? 'unlit' : 'pbr';
+    materials.push({
+      id: key, model, baseColor,
+      metallic: clamp(finite(source.metalness ?? source.metallic, 0.04), 0, 1),
+      roughness: clamp(finite(source.roughness, 0.72), 0, 1),
+      opacity: clamp(finite(source.opacity, baseColor[3]), 0, 1),
+      alphaMode: baseColor[3] < 1 ? 'blend' : 'opaque',
+      doubleSided: source.doubleSided === true || source.doubleSide === true,
+      emissive: colorLinear(source.emissive, [0,0,0,1]).slice(0,3),
+      emissiveStrength: Math.max(0, finite(source.emissiveIntensity, 0)),
+      textures: []
+    });
+    return key;
+  }
+  function addGeometry(id, command) {
+    if (geometryIds.has(id)) return;
+    const data = meshData(command.type, command);
+    geometryIds.add(id);
+    geometries.push({ id, ...data });
+  }
+  for (const [ownerId, listValue] of commandMap.entries()) {
+    const list = Array.isArray(listValue) ? listValue : listValue?.draw || [];
+    const ownerMaterial = { color: '#d1d5db', roughness: 0.72, metalness: 0.04, shader: 'standard' };
+    for (const command of list) {
+      if (!command || typeof command !== 'object') continue;
+      const unsupported = unsupportedCommand(command);
+      if (unsupported) {
+        const error = new Error('This PGEI PS command currently requires the preserved legacy renderer: ' + unsupported);
+        error.code = 'PSTUDIO_PGEI_COMMAND_UNSUPPORTED';
+        error.commandType = unsupported;
+        throw error;
+      }
+      if (command.type === 'camera' || command.type === 'environment' || command.type === 'light' ||
+          command.type === 'material' || command.type === 'model_material' || command.type === 'toon_material') {
+        if (command.type === 'material') Object.assign(ownerMaterial, command);
+        if (command.type === 'toon_material') Object.assign(ownerMaterial, { shader: 'toon' });
+        if (command.type === 'light') {
+          if (lights.length >= 8) throw new RangeError('PGEI direct scene path supports up to eight additional PS lights.');
+          const color = colorLinear(command.color, [1,1,1,1]).slice(0,3);
+          const kind = String(command.kind || 'point');
+          const position = [finite(command.x,0),finite(command.y,0),finite(command.z,0)];
+          const target = [finite(command.targetX,0),finite(command.targetY,0),finite(command.targetZ,0)];
+          const direction = target.map((value,index)=>value-position[index]);
+          lights.push({ type: kind === 'spot' ? 'spot' : kind === 'directional' ? 'directional' : 'point',
+            position, direction: Math.hypot(...direction) > 1e-6 ? direction : [0,-1,0],
+            color, intensity: Math.max(0,finite(command.intensity,1)), range: Math.max(0,finite(command.distance,0)),
+            innerConeCos: Math.cos(Math.max(0,finite(command.angle,Math.PI/5))*0.8),
+            outerConeCos: Math.cos(Math.max(0,finite(command.angle,Math.PI/5))) });
+        }
+        continue;
+      }
+      if (command.type === 'animation') continue;
+      if (command.type === 'model') {
+        const modelName = String(command.name || '');
+        const loaded = loadedModels.get(modelName);
+        if (!loaded) { modelRequests.push(modelName); continue; }
+        const prefix = 'psmodel.' + encodeURIComponent(modelName) + '.' + String(loaded.revision || 1) + '.';
+        const transform = composeMatrix(
+          [finite(command.x,0),finite(command.y,0),finite(command.z,0)],
+          [finite(command.rotationX,0),finite(command.rotationY,0),finite(command.rotationZ,0)],
+          [finite(command.scale,1),finite(command.scale,1),finite(command.scale,1)]);
+        const geometryMap = new Map(loaded.asset.geometries.map(item => [item.id, prefix + item.id]));
+        const materialMap = new Map(loaded.asset.materials.map(item => [item.id, prefix + item.id]));
+        const textureMap = new Map(loaded.asset.textures.map(item => [item.id, prefix + item.id]));
+        const nodeMap = new Map(loaded.asset.nodes.map(item => [item.id, prefix + item.id]));
+        const skinMap = new Map(loaded.asset.skins.map(item => [item.id, prefix + item.id]));
+        for (const geometry of loaded.asset.geometries) {
+          const id = geometryMap.get(geometry.id);
+          if (!geometryIds.has(id)) { geometryIds.add(id); geometries.push({ ...geometry, id }); }
+        }
+        for (const texture of loaded.asset.textures) {
+          const id = textureMap.get(texture.id);
+          if (!textureIds.has(id)) { textureIds.add(id); textures.push({ ...texture, id }); }
+        }
+        for (const material of loaded.asset.materials) {
+          const id = materialMap.get(material.id);
+          const textureIdsMapped = Object.fromEntries(Object.entries(material.textureIds || {}).map(([slot, textureId]) => [slot, textureId ? textureMap.get(textureId) : null]));
+          if (!materialIds.has(id)) { materialIds.add(id); materials.push({ ...material, id, textureIds: textureIdsMapped, baseColorTextureId: textureIdsMapped.baseColor || null }); }
+        }
+        for (const geometry of loaded.asset.geometries) {
+          if (geometry.morphTargets?.length) {
+            const error = new Error('The PGEI runtime does not yet execute GLB morph-target deformation: ' + modelName);
+            error.code = 'PSTUDIO_PGEI_MODEL_UNSUPPORTED';
+            throw error;
+          }
+        }
+        for (const node of loaded.asset.nodes) nodes.push({ ...node, id: nodeMap.get(node.id), parentId: node.parentId ? nodeMap.get(node.parentId) : null,
+          matrix: node.matrix, worldMatrix: multiply4(transform, node.worldMatrix) });
+        for (const skin of loaded.asset.skins) skins.push({ ...skin, id: skinMap.get(skin.id),
+          joints: skin.joints.map(value => nodeMap.get(value)), skeletonRoot: skin.skeletonRoot ? nodeMap.get(skin.skeletonRoot) : null });
+        for (const entity of loaded.asset.entities) {
+          const id = prefix + entity.id;
+          entities.push({ ...entity, id, geometryId: geometryMap.get(entity.geometryId),
+            materialIds: entity.materialIds.map(value => materialMap.get(value)),
+            skinId: entity.skinId ? skinMap.get(entity.skinId) : null,
+            nodeId: entity.nodeId ? nodeMap.get(entity.nodeId) : null,
+            matrixWorld: multiply4(transform, entity.matrixWorld),
+            castShadow: false, receiveShadow: false });
+        }
+        continue;
+      }
+      if (!SUPPORTED_PRIMITIVES.has(command.type)) {
+        const error = new Error('Unsupported PGEI PS draw command: ' + String(command.type));
+        error.code = 'PSTUDIO_PGEI_COMMAND_UNSUPPORTED';
+        error.commandType = String(command.type);
+        throw error;
+      }
+      const geometryId = 'ps.geometry.' + ownerId + '.' + list.indexOf(command);
+      const materialId = 'ps.material.' + ownerId + '.' + list.indexOf(command);
+      addGeometry(geometryId, command);
+      addMaterial(materialId, { ...ownerMaterial, color: command.color ?? ownerMaterial.color });
+      const position = [finite(command.x,0),finite(command.y,0),finite(command.z,0)];
+      const rotation = [finite(command.rotationX,0),finite(command.rotationY,0),finite(command.rotationZ,0)];
+      const scaleValue = Math.max(0.0001,finite(command.scale,1));
+      entities.push({ id: 'ps.entity.' + ownerId + '.' + list.indexOf(command), geometryId,
+        materialIds: [materialId], matrixWorld: composeMatrix(position, rotation, [scaleValue,scaleValue,scaleValue]),
+        visible: true, castShadow: false, receiveShadow: false, layers: 0 });
+    }
+  }
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'pstudio.ps-command-scene', revision: Math.max(1,Math.floor(finite(options.revision,1))),
+    geometries, materials, textures, entities, nodes, skins, clearColor,
+    lighting: { lights, ambientColor: ambient, sunDirection: night ? [0.1,-0.92,0.22] : dusk ? [-0.48,-0.62,-0.61] : [-0.45,-0.82,-0.36],
+      sunColor: defaultLight, sunIntensity: night ? 0.14 : dusk ? 0.7 : 1.0 },
+    metadata: { source: 'PStudio PS command adapter', timeSeconds, environmentPreset: environment.preset || 'day' }
+  });
+  return { scene, modelRequests: [...new Set(modelRequests)], cameraCommand: getCameraCommand(commandMap), environment };
+}
+
+export function buildPStudioGraphicsSceneFromCommands(commands, options = {}) {
+  return collectCommandData(commandListMap(commands), options);
+}
+
+export function createPStudioPSCommandRenderer(options = {}) {
+  const legacyCanvas = options.legacyCanvas || null;
+  if (!legacyCanvas || typeof legacyCanvas.cloneNode !== 'function') throw new TypeError('PGEI PS command renderer requires the existing PStudio 3D canvas for safe rollback.');
+  const canvas = legacyCanvas.cloneNode(false);
+  canvas.id = 'game-3d-canvas-pgei';
+  canvas.setAttribute?.('aria-label', 'PGEI WebGPU game canvas');
+  canvas.style.display = 'none';
+  legacyCanvas.insertAdjacentElement?.('afterend', canvas);
+  let runtime = null;
+  let camera = null;
+  let graphExecutor = null;
+  let graphSuite = null;
+  let graphMaterialization = null;
+  let graphRenderInFlight = false;
+  let pendingGraphFrame = null;
+  let graphUnavailable = false;
+  let initialized = false;
+  let active = false;
+  let disposed = false;
+  let fallbackLocked = false;
+  let fallbackSignature = '';
+  let revision = 0;
+  let frameSequence = 0;
+  let lastCommands = null;
+  let lastError = null;
+  const modelAssets = new Map();
+  const modelPromises = new Map();
+  const modelEpochs = new Map();
+  const assetStore = options.assetStore || (() => globalThis.PStudioAssetStore);
+
+  function showPGEI() {
+    if (disposed) return;
+    canvas.style.display = 'block';
+    legacyCanvas.style.display = 'none';
+    active = true;
+  }
+  function showLegacy(reason, signature = '') {
+    active = false;
+    fallbackLocked = true;
+    pendingGraphFrame = null;
+    if (signature) fallbackSignature = signature;
+    canvas.style.display = 'none';
+    legacyCanvas.style.display = 'block';
+    lastError = reason instanceof Error ? reason : new Error(String(reason || 'PGEI returned to the legacy renderer.'));
+    try { options.onFallback?.(Object.freeze({ reason: lastError.message, error: lastError })); } catch (_) {}
+  }
+  function dimensions() {
+    const rect = canvas.getBoundingClientRect?.() || { width: legacyCanvas.clientWidth || 960, height: legacyCanvas.clientHeight || 540 };
+    return { width: Math.max(1,Math.round(rect.width || 960)), height: Math.max(1,Math.round(rect.height || 540)),
+      pixelRatio: clamp(finite(globalThis.devicePixelRatio,1),1,2) };
+  }
+  async function initialize() {
+    if (disposed) throw new Error('PGEI PS command renderer is disposed.');
+    if (initialized) return active || runtime?.getState?.().state === 'ready';
+    initialized = true;
+    const viewport = dimensions();
+    camera = createPStudioGraphicsCamera({ id:'pstudio-main-camera',position:[6,5,8],target:[0,0,0],
+      viewport,near:0.1,far:2400,fov:55 });
+    runtime = createPStudioGraphicsProductionRuntime({
+      canvas, view: camera.getView(), camera,
+      createAdapter: options.createAdapter,
+      gpu: options.gpu,
+      navigatorRef: options.navigatorRef,
+      now: () => globalThis.performance?.now?.() ?? Date.now(),
+      onStateChange: state => { try { options.onStateChange?.(state); } catch (_) {} },
+      onRollbackRequested: detail => { showLegacy(new Error(detail.reason)); return true; },
+      onDeviceLost: detail => showLegacy(new Error(detail?.message || 'PGEI WebGPU device was lost.'))
+    });
+    try {
+      await runtime.initialize();
+      runtime.resize(viewport.width,viewport.height,viewport.pixelRatio);
+      const device = runtime.getDevice?.();
+      if (device && runtime.getCurrentSurfaceView?.()) {
+        try {
+          const capabilities = runtime.getCapabilities?.() || {};
+          const initialView = camera.setViewport(viewport);
+          const viewProjection = multiply4(initialView.projectionMatrix, initialView.viewMatrix);
+          const emptyScene = createPStudioGraphicsSceneAsset({
+            id: 'pstudio.pgei.empty-bootstrap', revision: 1,
+            geometries: [], materials: [], textures: [], entities: [],
+            clearColor: [0.015, 0.025, 0.04, 1]
+          });
+          const api = {
+            device,
+            getCapabilities: () => runtime.getCapabilities?.() || capabilities,
+            getCurrentSurfaceView: () => runtime.getCurrentSurfaceView?.()
+          };
+          graphExecutor = createPStudioWebGPURenderGraphExecutor({
+            device, api, outputFormat: capabilities.format || 'bgra8unorm',
+            sceneAsset: emptyScene,
+            frame: {
+              scene: emptyScene,
+              view: { ...initialView, viewProjectionMatrix: viewProjection },
+              shadowViewProjection: viewProjection,
+              timeSeconds: 0, deltaSeconds: 0,
+              features: PGEI_GRAPH_FEATURES
+            }
+          });
+          graphSuite = graphExecutor.createSuite({
+            prefix: 'pstudio.pgei.ps',
+            width: Math.max(1, Math.round(viewport.width * viewport.pixelRatio)),
+            height: Math.max(1, Math.round(viewport.height * viewport.pixelRatio)),
+            outputFormat: capabilities.format || 'bgra8unorm',
+            features: PGEI_GRAPH_FEATURES
+          });
+          graphMaterialization = await graphSuite.graph.materialize({
+            plan: graphSuite.plan,
+            backend: graphExecutor.backend,
+            resources: { [graphSuite.resources.outputSurface]: runtime.getCurrentSurfaceView() }
+          });
+        } catch (graphError) {
+          graphUnavailable = true;
+          try { graphMaterialization?.release?.(); } catch (_) {}
+          graphMaterialization = null;
+          try { graphSuite?.dispose?.(); } catch (_) {}
+          graphSuite = null;
+          try { graphExecutor?.dispose?.(); } catch (_) {}
+          graphExecutor = null;
+          console.warn('[PStudio] PGEI Render Graph setup failed; retaining the direct PGEI scene path.', graphError);
+        }
+      } else {
+        graphUnavailable = true;
+      }
+      return true;
+    } catch (error) {
+      showLegacy(error);
+      return false;
+    }
+  }
+  async function loadModel(name) {
+    const key = String(name || '');
+    if (!key || modelAssets.has(key)) return modelAssets.get(key) || null;
+    if (modelPromises.has(key)) return modelPromises.get(key);
+    const epoch = modelEpochs.get(key) || 0;
+    let trackedPromise = null;
+    const loadPromise = (async () => {
+      const store = typeof assetStore === 'function' ? assetStore() : assetStore;
+      if (!store || typeof store.get !== 'function') throw new Error('PStudio binary asset store is unavailable for GLB: ' + key);
+      const blob = await store.get(key,{cache:false});
+      if (!blob) throw new Error('PStudio stored GLB asset was not found: ' + key);
+      const modelInput = typeof Blob !== 'undefined' && blob instanceof Blob ? await blob.arrayBuffer() : blob;
+      const revision = hashAssetBytes(modelInput);
+      const result = await loadPStudioGLTF(modelInput,{id:'pstudio.model.'+key,strict:false,
+        decodeImage: (bytes, mimeType) => decodePStudioImageRgba8(bytes, mimeType),
+        resolveUri: async uri => {
+          if (/^data:/i.test(uri)) return uri;
+          const uriPath = decodeURIComponent(String(uri).split(/[?#]/,1)[0]).replace(/\\/g, '/').replace(/^\.\//, '');
+          const candidates = [...new Set([uriPath, uriPath.split('/').pop()].filter(Boolean))];
+          let external = null;
+          for (const candidate of candidates) {
+            external = await store.get(candidate,{cache:false});
+            if (external) break;
+          }
+          if (!external) throw new Error('PGEI external glTF resource not found in PStudio Asset Store: ' + candidates.join(' or '));
+          return typeof Blob !== 'undefined' && external instanceof Blob ? await external.arrayBuffer() : external;
+        }});
+      if ((modelEpochs.get(key) || 0) !== epoch) return null;
+      if (result.report.unsupported.length) {
+        const error = new Error('GLB uses features not yet supported by the independent PGEI runtime: ' + result.report.unsupported.map(item=>item.feature).join(', '));
+        error.code='PSTUDIO_PGEI_GLB_UNSUPPORTED';
+        error.report=result.report;
+        throw error;
+      }
+      const loaded = Object.freeze({ ...result, revision });
+      modelAssets.set(key,loaded);
+      return loaded;
+    })();
+    trackedPromise = loadPromise.finally(() => {
+      if (modelPromises.get(key) === trackedPromise) modelPromises.delete(key);
+    });
+    modelPromises.set(key,trackedPromise);
+    return trackedPromise;
+  }
+  function scheduleGraphFrame(frame, signature) {
+    if (!graphExecutor || !graphSuite || !graphMaterialization) return false;
+    if (pendingGraphFrame) {
+      frame.deltaSeconds = Math.max(0, finite(frame.deltaSeconds, 0) + finite(pendingGraphFrame.frame?.deltaSeconds, 0));
+    }
+    pendingGraphFrame = { frame, signature };
+    if (!graphRenderInFlight) void pumpGraphFrames();
+    return true;
+  }
+  async function pumpGraphFrames() {
+    if (graphRenderInFlight || disposed) return;
+    graphRenderInFlight = true;
+    try {
+      while (pendingGraphFrame && !disposed && !fallbackLocked) {
+        const pending = pendingGraphFrame;
+        pendingGraphFrame = null;
+        graphExecutor.setFrame(pending.frame);
+        await graphExecutor.execute(graphSuite, {
+          materialized: graphMaterialization,
+          outputSurface: runtime.getCurrentSurfaceView()
+        });
+        if (!active) showPGEI();
+      }
+    } catch (error) {
+      const signature = pendingGraphFrame?.signature || lastRenderSignature;
+      showLegacy(error, signature);
+      pendingGraphFrame = null;
+    } finally {
+      graphRenderInFlight = false;
+      if (pendingGraphFrame && !disposed && !fallbackLocked) void pumpGraphFrames();
+    }
+  }
+  let lastRenderSignature = '';
+  function render(commands, frame = {}) {
+    if (disposed) throw new Error('PGEI PS command renderer is disposed.');
+    if (!initialized || runtime?.getState?.().state !== 'ready') return false;
+    const commandMap = commandListMap(commands);
+    const signature = commandMapSignature(commandMap);
+    if (fallbackLocked && signature === fallbackSignature) return false;
+    if (fallbackLocked && signature !== fallbackSignature) fallbackLocked = false;
+    try {
+      lastCommands = commandMap;
+      const environmentCommand = getEnvironmentCommand(commandMap);
+      if (environmentCommand) {
+        const error = new Error('The existing PStudio GENESIS/time-of-day sky and environment effects are not yet parity-validated in PGEI; preserving the legacy renderer.');
+        error.code = 'PSTUDIO_PGEI_ENVIRONMENT_PARITY_REQUIRED';
+        throw error;
+      }
+      const { scene, modelRequests, cameraCommand, environment } = collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets});
+      for (const name of modelRequests) loadModel(name).then(()=>{
+        if (active && lastCommands) render(lastCommands,{timeSeconds:frame.timeSeconds,deltaSeconds:frame.deltaSeconds});
+      }).catch(error=>showLegacy(error));
+      if (cameraCommand) {
+        camera.setPose({ position:[finite(cameraCommand.x,6),finite(cameraCommand.y,5),finite(cameraCommand.z,8)],
+          target:[finite(cameraCommand.targetX,0),finite(cameraCommand.targetY,0),finite(cameraCommand.targetZ,0)] });
+      } else camera.setPose({position:[6,5,8],target:[0,0,0]});
+      const viewport = dimensions();
+      const view = camera.setViewport(viewport);
+      const viewProjectionMatrix = multiply4(view.projectionMatrix, view.viewMatrix);
+      const graphFrame = {
+        scene,
+        view: { ...view, viewProjectionMatrix },
+        shadowViewProjection: viewProjectionMatrix,
+        timeSeconds: finite(frame.timeSeconds,0),
+        deltaSeconds: Math.max(0,finite(frame.deltaSeconds,1/60)),
+        cameraHeight: finite(view.cameraPosition?.[1], 0),
+        features: PGEI_GRAPH_FEATURES,
+        atmosphere: options.getAtmosphereState?.() || {}
+      };
+      lastRenderSignature = signature;
+      if (!graphUnavailable && scheduleGraphFrame(graphFrame, signature)) {
+        frameSequence += 1;
+        return true;
+      }
+      const result = runtime.render({scene,view,frameId:++frameSequence,
+        timeSeconds:graphFrame.timeSeconds,deltaSeconds:graphFrame.deltaSeconds,
+        environment:{preset:environment.preset||'day',timeOfDay:environment.timeOfDay}});
+      if (result) showPGEI();
+      return result;
+    } catch (error) {
+      showLegacy(error, signature);
+      return false;
+    }
+  }
+  function invalidateAsset(name) {
+    if (disposed) return false;
+    const key = String(name || '');
+    if (!key) return false;
+    modelEpochs.set(key,(modelEpochs.get(key) || 0) + 1);
+    const removed = modelAssets.delete(key);
+    modelPromises.delete(key);
+    if (active && lastCommands) {
+      try { render(lastCommands,{timeSeconds:0,deltaSeconds:0}); }
+      catch (error) { showLegacy(error,lastRenderSignature); }
+    }
+    return true;
+  }
+  function getModelStatus(name) {
+    const key = String(name || '');
+    return Object.freeze({
+      name: key,
+      state: modelAssets.has(key) ? 'ready' : modelPromises.has(key) ? 'loading' : 'not-loaded',
+      revision: modelAssets.get(key)?.revision || null,
+      error: lastError && String(lastError.message || lastError).includes(key) ? String(lastError.message || lastError) : null
+    });
+  }
+  function retryModelAsset(name) {
+    return invalidateAsset(name);
+  }
+  function resize() {
+    if (disposed || !runtime) return false;
+    const viewport = dimensions();
+    runtime.resize(viewport.width,viewport.height,viewport.pixelRatio);
+    camera.setViewport(viewport);
+    return true;
+  }
+  function dispose() {
+    if (disposed) return false;
+    disposed = true;
+    pendingGraphFrame = null;
+    try { graphMaterialization?.release?.(); } catch (_) {}
+    graphMaterialization = null;
+    try { graphSuite?.dispose?.(); } catch (_) {}
+    graphSuite = null;
+    try { graphExecutor?.dispose?.(); } catch (_) {}
+    graphExecutor = null;
+    runtime?.dispose?.();
+    canvas.remove?.();
+    active = false;
+    return true;
+  }
+  globalThis.addEventListener?.('resize',resize);
+  return Object.freeze({kind:'pstudio-pgei-ps-command-renderer',canvas,initialize,render,resize,
+    invalidateAsset,retryModelAsset,getModelStatus,
+    isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,
+      modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
+      fallbackLocked, graphAvailable:!!graphExecutor&&!graphUnavailable,
+      graphRenderInFlight, runtime:runtime?.getState?.()||null}),dispose});
+}

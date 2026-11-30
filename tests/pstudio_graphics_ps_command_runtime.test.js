@@ -1,0 +1,393 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { buildPStudioGraphicsSceneFromCommands, decodePStudioImageRgba8 } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
+const { loadPStudioGLTF } = require('../static/pstudio_graphics_gltf_loader.mjs');
+const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_scene_asset.mjs');
+const { createPStudioWebGPURenderGraphExecutor } = require('../static/pstudio_graphics_webgpu_render_graph_executor.mjs');
+
+test('PS command stream is converted into an independent PGEI scene asset', () => {
+  const commands = new Map([
+    ['__scene__', [
+      { type: 'grid', size: 20, divisions: 10 },
+      { type: 'camera', x: 6, y: 5, z: 8, targetX: 0, targetY: 0, targetZ: 0 },
+      { type: 'environment', preset: 'day', timeOfDay: 12 },
+      { type: 'light', kind: 'directional', x: -3, y: -8, z: -4, targetX: 0, targetY: 0, targetZ: 0, intensity: 1.2 }
+    ]],
+    ['box-owner', [
+      { type: 'material', shader: 'standard', roughness: 0.42, metalness: 0.26, color: '#c08040' },
+      { type: 'box', x: 1, y: 2, z: 3, width: 2, height: 3, depth: 4 }
+    ]],
+    ['sphere-owner', [{ type: 'sphere', x: -2, y: 1, z: 0, radius: 0.75, color: '#80a0ff' }]]
+  ]);
+  const result = buildPStudioGraphicsSceneFromCommands(commands, { revision: 7, timeSeconds: 4 });
+  assert.equal(result.scene.kind, 'pstudio-graphics-scene-asset');
+  assert.equal(result.scene.revision, 7);
+  assert.equal(result.scene.entities.length, 3);
+  assert.equal(result.scene.geometries.length, 3);
+  assert.equal(result.scene.materials.length, 3);
+  assert.equal(result.scene.lighting.lights.length, 1);
+  assert.equal(result.cameraCommand.x, 6);
+  assert.equal(result.environment.preset, 'day');
+  const box = result.scene.entities.find(entity => entity.id.startsWith('ps.entity.box-owner'));
+  assert.deepEqual(Array.from(box.matrixWorld.slice(12, 15)), [1, 2, 3]);
+  const boxGeometry = result.scene.geometries.find(geometry => geometry.id === box.geometryId);
+  assert.equal(boxGeometry.vertexCount, 24);
+  assert.equal(boxGeometry.indexCount, 36);
+  const boxMaterial = result.scene.materials.find(material => material.id === box.materialIds[0]);
+  assert.equal(boxMaterial.roughness, 0.42);
+  assert.equal(boxMaterial.metallic, 0.26);
+  assert.ok(boxMaterial.baseColor[0] > 0.5 && boxMaterial.baseColor[0] < 0.55);
+  const sphere = result.scene.entities.find(entity => entity.id.startsWith('ps.entity.sphere-owner'));
+  const sphereMaterial = result.scene.materials.find(material => material.id === sphere.materialIds[0]);
+  assert.ok(sphereMaterial.baseColor[2] > sphereMaterial.baseColor[0]);
+});
+
+test('PS primitive geometry revision changes when the authored dimensions change', () => {
+  const original = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['owner', [{ type: 'box', width: 1, height: 2, depth: 3 }]]
+  ])).scene.geometries[0];
+  const updated = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['owner', [{ type: 'box', width: 2, height: 2, depth: 3 }]]
+  ])).scene.geometries[0];
+  assert.notEqual(original.revision, updated.revision);
+  assert.notDeepEqual(Array.from(original.positions), Array.from(updated.positions));
+});
+
+test('PS terrain, cylinder and capsule commands produce valid indexed PGEI geometry', () => {
+  for (const [type, command] of [
+    ['terrain', { type: 'terrain', width: 12, depth: 9, segments: 8, height: 2 }],
+    ['cylinder', { type: 'cylinder', radius: 0.5, height: 2 }],
+    ['capsule', { type: 'capsule', radius: 0.4, height: 1.8 }]
+  ]) {
+    const result = buildPStudioGraphicsSceneFromCommands(new Map([['owner', [command]]]));
+    assert.equal(result.scene.geometries.length, 1, type);
+    const geometry = result.scene.geometries[0];
+    assert.ok(geometry.positions.length > 0, type);
+    assert.ok(geometry.indices.length > 0, type);
+    assert.ok(geometry.normals.length === geometry.positions.length, type);
+  }
+});
+
+test('unsupported PS rendering commands are surfaced instead of silently approximated', () => {
+  for (const command of [
+    { type: 'mirror_water', width: 10, depth: 10 },
+    { type: 'water', width: 10, depth: 10 },
+    { type: 'particle_emitter', enabled: true },
+    { type: 'postfx', bloom: true },
+    { type: 'material', shader: 'custom', fragmentShader: 'void main() {}' }
+  ]) {
+    assert.throws(
+      () => buildPStudioGraphicsSceneFromCommands(new Map([['owner', [command]]])),
+      error => error.code === 'PSTUDIO_PGEI_COMMAND_UNSUPPORTED'
+    );
+  }
+});
+
+test('PGEI PS conversion does not access a Three.js global', () => {
+  const previous = globalThis.THREE;
+  try {
+    delete globalThis.THREE;
+    const result = buildPStudioGraphicsSceneFromCommands(new Map([['owner', [{ type: 'cube', size: 1 }]]]));
+    assert.equal(result.scene.entities.length, 1);
+    assert.equal(globalThis.THREE, undefined);
+  } finally {
+    if (previous !== undefined) globalThis.THREE = previous;
+  }
+});
+
+
+function makeStaticGlb(translationX = 2) {
+  const bin = new ArrayBuffer(36), binView = new DataView(bin);
+  [0,0,0, 1,0,0, 0,1,0].forEach((value,index)=>binView.setFloat32(index*4,value,true));
+  const json = {asset:{version:'2.0'},buffers:[{byteLength:36}],bufferViews:[{buffer:0,byteOffset:0,byteLength:36}],
+    accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3'}],
+    meshes:[{primitives:[{attributes:{POSITION:0}}]}],nodes:[{mesh:0,translation:[translationX,0,0]}],
+    scenes:[{nodes:[0]}],scene:0};
+  const encoded = new TextEncoder().encode(JSON.stringify(json)), padded = (encoded.length+3)&~3;
+  const total=12+8+padded+8+36, glb=new ArrayBuffer(total), view=new DataView(glb);
+  view.setUint32(0,0x46546c67,true);view.setUint32(4,2,true);view.setUint32(8,total,true);
+  view.setUint32(12,padded,true);view.setUint32(16,0x4e4f534a,true);new Uint8Array(glb,20,encoded.length).set(encoded);
+  view.setUint32(20+padded,36,true);view.setUint32(24+padded,0x004e4942,true);new Uint8Array(glb,28+padded,36).set(new Uint8Array(bin));
+  return glb;
+}
+
+test('PGEI command adapter composes stored GLB scene assets without Three.js objects', async () => {
+  const loaded = await loadPStudioGLTF(makeStaticGlb(), { id: 'model.bird' });
+  const result = buildPStudioGraphicsSceneFromCommands(
+    new Map([['player',[{type:'model',name:'bird',x:10,y:2,z:-3,scale:2}]]]),
+    { models: new Map([['bird',loaded]]) }
+  );
+  assert.equal(result.modelRequests.length,0);
+  assert.equal(result.scene.entities.length,1);
+  assert.equal(result.scene.geometries.length,1);
+  assert.equal(result.scene.nodes.length,1);
+  const entity=result.scene.entities[0];
+  assert.ok(entity.geometryId.startsWith('psmodel.bird.'));
+  assert.deepEqual(Array.from(entity.matrixWorld.slice(12,15)),[14,2,-3]);
+  assert.equal(result.scene.kind,'pstudio-graphics-scene-asset');
+});
+
+
+test('existing PGEI Render Graph executor updates the active PS scene frame without rebuilding the executor', () => {
+  const fakeDevice = {
+    createTexture() { return {}; },
+    createShaderModule() { return {}; },
+    createRenderPipeline() { return {}; },
+    createBindGroupLayout() { return {}; },
+    createPipelineLayout() { return {}; },
+    createCommandEncoder() { return {}; },
+    createSampler() { return {}; }
+  };
+  const first = createPStudioGraphicsSceneAsset({ id: 'graph.first', geometries: [], materials: [], textures: [], entities: [] });
+  const second = createPStudioGraphicsSceneAsset({ id: 'graph.second', geometries: [], materials: [], textures: [], entities: [] });
+  const executor = createPStudioWebGPURenderGraphExecutor({
+    device: fakeDevice, sceneAsset: first, frame: { scene: first, timeSeconds: 0 }
+  });
+  const next = executor.setFrame({ scene: second, timeSeconds: 12, features: { water: false, post: false } });
+  assert.equal(next.scene.id, 'graph.second');
+  assert.equal(next.timeSeconds, 12);
+  assert.equal(next.features.water, false);
+  assert.equal(typeof executor.createSuite, 'function');
+  assert.equal(typeof executor.execute, 'function');
+  executor.dispose();
+});
+
+
+test('PGEI Render Graph GPU resource allocation preserves bounded mip chains', async () => {
+  const textureDescriptors = [];
+  const fakeDevice = {
+    createTexture(descriptor) {
+      textureDescriptors.push(descriptor);
+      return { createView() { return {}; }, destroy() {} };
+    },
+    createSampler() { return {}; },
+    createShaderModule() { return {}; },
+    createRenderPipeline() { return {}; },
+    createBindGroupLayout() { return {}; },
+    createPipelineLayout() { return {}; },
+    createCommandEncoder() { return {}; }
+  };
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'graph.mips.scene', geometries: [], materials: [], textures: [], entities: []
+  });
+  const executor = createPStudioWebGPURenderGraphExecutor({ device: fakeDevice, sceneAsset: scene });
+  const resource = await executor.backend.createResource({
+    id: 'ibl-specular-test', width: 64, height: 32, format: 'rgba16float', mipLevelCount: 6
+  });
+  assert.equal(textureDescriptors[0].mipLevelCount, 6);
+  assert.equal(resource.mipLevelCount, 6);
+  const bounded = await executor.backend.createResource({
+    id: 'oversized-mip-test', width: 16, height: 8, format: 'rgba16float', mipLevelCount: 99
+  });
+  assert.equal(textureDescriptors[1].mipLevelCount, 5);
+  assert.equal(bounded.mipLevelCount, 5);
+  resource.texture.destroy();
+  bounded.texture.destroy();
+  executor.dispose();
+});
+
+
+test('PGEI converts encoded GLTF image bytes into owned RGBA8 texture data', async () => {
+  let closed = false, drawn = null;
+  class FakeCanvas {
+    constructor(width, height) { this.width = width; this.height = height; }
+    getContext() {
+      return {
+        drawImage(image, x, y, width, height) { drawn = { image, x, y, width, height }; },
+        getImageData() { return { data: new Uint8ClampedArray([255, 0, 0, 255, 0, 255, 0, 128]) }; }
+      };
+    }
+  }
+  const bitmap = { width: 2, height: 1, close() { closed = true; } };
+  const result = await decodePStudioImageRgba8(new Uint8Array([1, 2, 3]), 'image/png', {
+    createImageBitmap: async blob => {
+      assert.equal(blob.type, 'image/png');
+      return bitmap;
+    },
+    OffscreenCanvas: FakeCanvas
+  });
+  assert.equal(result.width, 2);
+  assert.equal(result.height, 1);
+  assert.deepEqual(Array.from(result.data), [255, 0, 0, 255, 0, 255, 0, 128]);
+  assert.equal(drawn.image, bitmap);
+  assert.equal(closed, true);
+});
+
+test('PGEI rejects invalid or excessive decoded image dimensions', async () => {
+  class FakeCanvas {
+    constructor(width, height) { this.width = width; this.height = height; }
+    getContext() { return { drawImage() {}, getImageData() { return { data: new Uint8ClampedArray(4) }; } }; }
+  }
+  await assert.rejects(decodePStudioImageRgba8(new Uint8Array([1]), 'image/png', {
+    createImageBitmap: async () => ({ width: 0, height: 1 }),
+    OffscreenCanvas: FakeCanvas
+  }), /dimensions/);
+  await assert.rejects(decodePStudioImageRgba8(new Uint8Array([1]), 'image/png', {
+    createImageBitmap: async () => ({ width: 9000, height: 9000 }),
+    OffscreenCanvas: FakeCanvas
+  }), /64-megapixel/);
+});
+
+
+test('PStudio PS command runtime drives the independent PGEI session and rolls unsupported scenes back', async () => {
+  const previous = globalThis.THREE;
+  const frames = [];
+  let disposed = false, fallbacks = 0, reads = 0, modelTranslationX = 2;
+  const assetStore = {
+    async get(name) {
+      if (name !== 'bird') return null;
+      reads++;
+      return new Blob([makeStaticGlb(modelTranslationX)], { type: 'model/gltf-binary' });
+    }
+  };
+  const pgeiCanvas = {
+    id: '',
+    style: {},
+    setAttribute() {},
+    getBoundingClientRect() { return { width: 640, height: 360 }; },
+    remove() { this.removed = true; }
+  };
+  const legacyCanvas = {
+    style: {},
+    clientWidth: 640, clientHeight: 360,
+    cloneNode() { return pgeiCanvas; },
+    insertAdjacentElement(position, element) { this.inserted = element; }
+  };
+  const adapter = {
+    supports: () => true,
+    async initialize() {
+      return {
+        backend: 'webgpu',
+        deviceLost: new Promise(() => {}),
+        render(frame) { frames.push(frame); return true; },
+        resize() { return true; },
+        getCapabilities() { return { backend: 'webgpu', testAdapter: true }; },
+        getDevice() { return null; },
+        getCurrentSurfaceView() { return null; },
+        getMetrics() { return null; },
+        dispose() { disposed = true; return true; }
+      };
+    }
+  };
+  try {
+    delete globalThis.THREE;
+    const { createPStudioPSCommandRenderer } = await import('../static/pstudio_graphics_ps_command_runtime.mjs');
+    const renderer = createPStudioPSCommandRenderer({
+      legacyCanvas,
+      assetStore: () => assetStore,
+      createAdapter: () => adapter,
+      onFallback() { fallbacks++; }
+    });
+    assert.equal(await renderer.initialize(), true);
+    assert.equal(renderer.getState().runtime.state, 'ready');
+    assert.equal(renderer.getState().graphAvailable, false);
+    const commands = new Map([
+      ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8, targetX: 0, targetY: 0, targetZ: 0 }]],
+      ['player', [{ type: 'box', x: 1, y: 2, z: 3, width: 2, height: 3, depth: 4, color: '#c08040' }]]
+    ]);
+    assert.equal(renderer.render(commands, { timeSeconds: 1, deltaSeconds: 1 / 60 }), true);
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].scene.entities.length, 1);
+    assert.equal(frames[0].scene.geometries.length, 1);
+    assert.equal(pgeiCanvas.style.display, 'block');
+    assert.equal(legacyCanvas.style.display, 'none');
+
+    const modelCommands = new Map([['bird-owner', [{ type: 'model', name: 'bird', x: 10, y: 0, z: 0, scale: 1 }]]]);
+    assert.equal(renderer.render(modelCommands), true);
+    for (let attempt = 0; attempt < 40 && renderer.getModelStatus('bird').state !== 'ready'; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    assert.equal(renderer.getModelStatus('bird').state, 'ready');
+    const firstModelRevision = renderer.getModelStatus('bird').revision;
+    const firstModelEntity = frames.at(-1).scene.entities[0];
+    assert.ok(firstModelEntity.geometryId.startsWith('psmodel.bird.' + firstModelRevision + '.'));
+    assert.deepEqual(Array.from(firstModelEntity.matrixWorld.slice(12, 15)), [12, 0, 0]);
+
+    modelTranslationX = 3;
+    assert.equal(renderer.invalidateAsset('bird'), true);
+    for (let attempt = 0; attempt < 100 &&
+      (renderer.getModelStatus('bird').state !== 'ready' || renderer.getModelStatus('bird').revision === firstModelRevision);
+      attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    assert.equal(renderer.getModelStatus('bird').state, 'ready');
+    const secondModelRevision = renderer.getModelStatus('bird').revision;
+    const secondModelEntity = frames.at(-1).scene.entities[0];
+    assert.notEqual(secondModelRevision, firstModelRevision);
+    assert.ok(secondModelEntity.geometryId.startsWith('psmodel.bird.' + secondModelRevision + '.'));
+    assert.deepEqual(Array.from(secondModelEntity.matrixWorld.slice(12, 15)), [13, 0, 0]);
+    assert.equal(reads, 2);
+
+    const protectedScene = new Map([['__scene__', [{ type: 'environment', preset: 'day' }]]]);
+    assert.equal(renderer.render(protectedScene), false);
+    assert.equal(fallbacks, 1);
+    assert.equal(pgeiCanvas.style.display, 'none');
+    assert.equal(legacyCanvas.style.display, 'block');
+    assert.equal(renderer.getState().fallbackLocked, true);
+    assert.equal(renderer.render(protectedScene), false);
+    assert.equal(fallbacks, 1);
+
+    // A scene whose command values change must get a fresh PGEI attempt.
+    // The previous type-only signature incorrectly kept this scene locked on legacy.
+    const changedScene = new Map([['__scene__', [{ type: 'environment', preset: 'day', timeOfDay: 13 }]]]);
+    assert.equal(renderer.render(changedScene), false);
+    assert.equal(fallbacks, 2);
+    assert.equal(renderer.getState().fallbackLocked, true);
+    assert.equal(renderer.dispose(), true);
+    assert.equal(disposed, true);
+    assert.equal(pgeiCanvas.removed, true);
+    assert.equal(globalThis.THREE, undefined);
+  } finally {
+    if (previous !== undefined) globalThis.THREE = previous;
+  }
+});
+
+
+test('PGEI opaque pass composites the atmosphere image before submitting PBR draws', async () => {
+  const copies = [], submissions = [];
+  const fakeDevice = {
+    createTexture() { return {}; },
+    createShaderModule() { throw new Error('stop after verifying the sky copy'); },
+    createRenderPipeline() { return {}; },
+    createBindGroupLayout() { return {}; },
+    createPipelineLayout() { return {}; },
+    createSampler() { return {}; },
+    createCommandEncoder() {
+      return {
+        copyTextureToTexture(source, destination, size) { copies.push({ source, destination, size }); },
+        finish() { return { kind: 'fake-command-buffer' }; }
+      };
+    },
+    queue: { submit(items) { submissions.push(items); } }
+  };
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'graph.sky-composite', geometries: [], materials: [], textures: [], entities: []
+  });
+  const executor = createPStudioWebGPURenderGraphExecutor({
+    device: fakeDevice, sceneAsset: scene,
+    frame: { scene, view: { viewProjectionMatrix: [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] } }
+  });
+  const texture = name => ({ name });
+  const resource = name => ({
+    texture: texture(name), view: { name: name + '-view' },
+    width: 8, height: 4, format: 'rgba16float'
+  });
+  const resources = {
+    sky: resource('sky'), opaque: resource('opaque'), depth: resource('depth'),
+    ibl: resource('ibl'), brdf: resource('brdf'), diffuse: resource('diffuse')
+  };
+  await assert.rejects(executor.handlers['opaque-forward']({
+    resourceIds: {
+      skyRadiance: 'sky', opaqueHdr: 'opaque', sceneDepth: 'depth',
+      iblSpecular: 'ibl', iblBrdfLut: 'brdf', iblDiffuse: 'diffuse'
+    },
+    resources
+  }));
+  assert.equal(copies.length, 1);
+  assert.equal(copies[0].source.texture.name, 'sky');
+  assert.equal(copies[0].destination.texture.name, 'opaque');
+  assert.deepEqual(copies[0].size, { width: 8, height: 4, depthOrArrayLayers: 1 });
+  assert.equal(submissions.length, 1);
+  executor.dispose();
+});

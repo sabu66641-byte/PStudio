@@ -149,6 +149,7 @@ export function createPStudioProductionRendererRuntime(options = {}) {
           backend: 'webgpu',
           handle: webgpu,
           render: () => webgpu.render(),
+          getMetrics: () => webgpu.getMetrics?.() || null,
           resize: (width, height, pixelRatio) => webgpu.resize?.(width, height, pixelRatio) !== false,
           setEnvironment: (profile) => webgpu.setEnvironment?.(profile) === true,
           setWaterEnvironment: (profile) => webgpu.setWaterEnvironment?.(profile) === true,
@@ -247,6 +248,10 @@ export function createPStudioProductionRendererRuntime(options = {}) {
     getRenderer() {
       if (disposed || !active || state !== 'ready' || active.backend !== 'webgpu') return null;
       return active.handle?.renderer || null;
+    },
+    getMetrics() {
+      if (disposed || !active || state !== 'ready' || active.backend !== 'webgpu') return null;
+      return active.getMetrics?.() || null;
     },
     useFallback(cause = new Error('PStudio requested the WebGL2 compatibility renderer.')) {
       if (disposed || !allowFallback || typeof createFallback !== 'function') return Promise.resolve(false);

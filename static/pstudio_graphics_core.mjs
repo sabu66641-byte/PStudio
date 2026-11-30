@@ -75,3 +75,8 @@ export function createPStudioGraphicsCore(options={}){
   }
   return Object.freeze({kind:'pstudio-graphics-core',renderer,resources,assets,scene,shaders,compute,lighting,clusteredLighting,renderGraph,get gpuRuntime(){return gpuRuntime;},stats,compileShader,createComputePipeline,createRenderPipeline,rehydrateGPUResources,recoverGPUBackend,dispose});
 }
+
+// Public entry points for the direct, Three.js-free PGEI production path.
+export { createPStudioGraphicsProductionRuntime } from './pstudio_graphics_production_runtime.mjs';
+export { createPStudioGraphicsProductionSession } from './pstudio_graphics_production_session.mjs';
+export { createPStudioGraphicsCamera } from './pstudio_graphics_camera.mjs';

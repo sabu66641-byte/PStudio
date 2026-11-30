@@ -9,6 +9,7 @@
     "three-mesh-bvh": "0.9.18"
   },
   "scripts": {
-    "test": "node --test tests/*.test.js"
+    "test": "node --test tests/*.test.js",
+    "test:pgei": "node --test tests/three_boundary.test.js tests/graphics_camera.test.js tests/graphics_production_runtime.test.js tests/graphics_production_session.test.js tests/pstudio_graphics_ps_command_runtime.test.js"
   }
 }

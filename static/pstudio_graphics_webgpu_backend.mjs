@@ -68,7 +68,13 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
       if (!gpu?.requestAdapter) throw new PStudioGraphicsError('WebGPU is not available in this runtime.', { code: 'PSTUDIO_WEBGPU_UNAVAILABLE' });
       adapter = adapter || await gpu.requestAdapter({ powerPreference: options.powerPreference || 'high-performance' });
       if (!adapter) throw new PStudioGraphicsError('No WebGPU adapter is available.', { code: 'PSTUDIO_WEBGPU_ADAPTER_UNAVAILABLE' });
-      const requiredFeatures = [...new Set(contextOptions.requiredFeatures || options.requiredFeatures || [])].filter(feature => adapter.features?.has?.(feature));
+      const requestedFeatures = [
+        ...(contextOptions.requiredFeatures || []),
+        ...(options.requiredFeatures || [])
+      ];
+      const optionalTimestampQuery = options.enableTimestampQuery !== false ? ['timestamp-query'] : [];
+      const requiredFeatures = [...new Set([...requestedFeatures, ...optionalTimestampQuery])]
+        .filter(feature => adapter.features?.has?.(feature));
       device = await adapter.requestDevice({ requiredFeatures, requiredLimits: options.requiredLimits || {} });
     }
     if (!context && canvas?.getContext) context = canvas.getContext('webgpu');
@@ -362,6 +368,8 @@ export function createPStudioWebGPUCoreAdapter(options = {}) {
       await backend.initialize({ ...context, canvas: options.canvas || context.canvas });
       return Object.freeze({
         backend: 'webgpu', deviceLost: backend.deviceLost,
+        getDevice: () => backend.device,
+        getCurrentSurfaceView: () => backend.getCurrentSurfaceView(),
         render: frame => backend.render(frame), resize: (w, h, r) => backend.resize(w, h, r), waitIdle: () => backend.waitIdle(),
         getCapabilities: () => backend.getCapabilities(), dispose: () => backend.dispose()
       });

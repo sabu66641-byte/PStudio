@@ -1,0 +1,57 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {createPStudioGraphicsRenderingSuite,getPStudioGraphicsRenderingPassOrder}=require('../static/pstudio_graphics_rendering_suite.mjs');
+
+test('PStudio rendering suite defines canonical atmosphere-to-present graph order',()=>{
+ const suite=createPStudioGraphicsRenderingSuite({width:1920,height:1080});
+ assert.equal(suite.plan.passes.length,14);
+ assert.equal(suite.passes[0],'pstudio.rendering.shadow-map');
+ assert.equal(suite.passes.at(-1),'pstudio.rendering.tone-map-present');
+ assert.ok(suite.shaderLibraries.atmosphere.includes('pstudioRayleighPhase'));
+ assert.ok(suite.shaderLibraries.water.includes('pstudioWaterBeerLambert'));
+ assert.deepEqual(getPStudioGraphicsRenderingPassOrder().map(x=>x.id).slice(0,4),['shadow-map','sky-atmosphere','ibl-diffuse','ibl-prefilter']);
+ suite.dispose();
+});
+
+test('PStudio native GPU executor uses GGX mip prefilter, material roughness LOD and depth-aware refractive water optics',()=>{
+ const root=path.join(__dirname,'..','static');
+ const executor=fs.readFileSync(path.join(root,'pstudio_graphics_webgpu_render_graph_executor.mjs'),'utf8');
+ const renderer=fs.readFileSync(path.join(root,'pstudio_graphics_webgpu_scene_renderer.mjs'),'utf8');
+ const suiteSource=fs.readFileSync(path.join(root,'pstudio_graphics_rendering_suite.mjs'),'utf8');
+ assert.ok(suiteSource.includes('{mipLevelCount:5}'),'IBL resource must allocate a complete roughness mip chain');
+ assert.ok(executor.includes('sampleIndex < 128u'),'GGX prefilter must importance-sample the environment');
+ assert.ok(executor.includes('irradiance * (3.14159265359 / 128.0)'),'diffuse IBL must use cosine-weighted hemisphere integration');
+ assert.ok(suiteSource.includes('iblDiffuse'),'diffuse irradiance must be a distinct render-graph resource');
+ assert.ok(executor.includes('baseMipLevel: mipLevel, mipLevelCount: 1'),'each roughness level must render into its own mip');
+ assert.ok(executor.includes('mipParameterBuffers'),'each mip must have independent parameter storage');
+ assert.ok(renderer.includes('textureSampleLevel(iblTexture, iblSampler'),'PBR specular IBL must select a roughness-dependent mip');
+ assert.ok(executor.includes('textureLoad(input1'),'water surface must use depth-neighbour samples');
+ assert.ok(executor.includes('refractedUv'),'water surface must use a depth-derived refractive UV');
+ assert.ok(executor.includes('exp(-max(params.data[6].rgb'),'water absorption must use Beer-Lambert transmittance');
+ assert.ok(executor.includes('pstudio'),'source file is PStudio-owned');
+});
+
+test('PStudio rendering suite refuses to execute unbound passes instead of silently dropping effects',async()=>{
+ const suite=createPStudioGraphicsRenderingSuite();
+ await assert.rejects(suite.execute({outputSurface:{id:'surface'}}),error=>error.code==='PSTUDIO_RENDER_PASS_EXECUTOR_MISSING');
+ suite.dispose();
+});
+test('PStudio rendering suite requires an explicit output and honors explicit feature switches',async()=>{
+ const suite=createPStudioGraphicsRenderingSuite({features:{water:false,gi:false,volumetrics:false,shadows:false,post:false,atmosphere:false,ibl:false,opaque:false,depth:false,present:true},handlers:{'tone-map-present':async()=>true}});
+ assert.equal(suite.passes.length,1);
+ await assert.rejects(suite.execute(),/explicit outputSurface/);
+ assert.equal((await suite.execute({outputSurface:{id:'canvas'}})).success,true);
+ suite.dispose();
+});
+test('PStudio rendering suite uses explicit executor for each active stage',async()=>{
+ const calls=[];
+ const handlers=Object.fromEntries(getPStudioGraphicsRenderingPassOrder().map(x=>[x.id,async()=>{calls.push(x.id);return true;}]));
+ const suite=createPStudioGraphicsRenderingSuite({handlers});
+ const result=await suite.execute({outputSurface:{id:'canvas'}});
+ assert.equal(result.success,true);
+ assert.equal(calls.length,14);
+ suite.dispose();
+});
