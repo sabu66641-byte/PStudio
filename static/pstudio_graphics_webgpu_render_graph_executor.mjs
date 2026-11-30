@@ -362,6 +362,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   const inputFrame = options.frame || {};
   let frame = { ...inputFrame };
   let scene = null;
+  let disposed = false;
   function setFrame(nextFrame = {}) {
     if (disposed) throw new Error("PStudio WebGPU Render Graph executor is disposed.");
     Object.assign(frame, nextFrame);
@@ -391,7 +392,6 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   const sceneRendererState = options.sceneRendererState || {};
   const fullscreenCache = new Map();
   const depthCache = { geometry: new Map(), transforms: new Map(), pipelines: new Map() };
-  let disposed = false;
   const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
 
   const backend = Object.freeze({
