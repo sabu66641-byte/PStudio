@@ -92,7 +92,7 @@ jobs:
           node-version: "24"
 
       - name: Run PGEI tests without installing npm dependencies
-        run: node --test tests/three_boundary.test.js tests/graphics_camera.test.js tests/graphics_production_runtime.test.js tests/graphics_production_session.test.js
+        run: node --test tests/three_boundary.test.js tests/graphics_camera.test.js tests/graphics_production_runtime.test.js tests/graphics_production_session.test.js tests/pstudio_graphics_ps_command_runtime.test.js
 
   native-gpu-platform-compile:
     name: Native GPU adapter compile (${{ matrix.platform }})
