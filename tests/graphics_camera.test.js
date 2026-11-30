@@ -50,3 +50,15 @@ test('PGEI camera rejects invalid clipping planes, degenerate look direction and
   const camera = createPStudioGraphicsCamera();
   assert.throws(() => camera.setPose({ position: [0, 1, 0], target: [0, 0, 0], up: [0, 1, 0] }), /right axis/);
 });
+
+
+test('PGEI camera rejects invalid updates without corrupting the previous camera state', () => {
+  const camera = createPStudioGraphicsCamera({ position: [0, 0, 4], target: [0, 0, 0] });
+  const before = camera.getState();
+  assert.throws(() => camera.setPose({ position: [0, 2, 0], target: [0, 0, 0], up: [0, 1, 0] }), /right axis/);
+  assert.deepEqual(camera.getState().position, before.position);
+  assert.deepEqual(camera.getState().target, before.target);
+  assert.throws(() => camera.setPerspective({ fov: 180 }), /between 1 and 179/);
+  assert.equal(camera.getState().type, before.type);
+  assert.equal(camera.getState().fov, before.fov);
+});
