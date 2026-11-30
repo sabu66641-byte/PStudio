@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { createPStudioGraphicsSceneCore } = require('../static/pstudio_graphics_scene_core.mjs');
 const { createPStudioGraphicsAssetCore } = require('../static/pstudio_graphics_asset_core.mjs');
 const { createPStudioGraphicsProductionSession } = require('../static/pstudio_graphics_production_session.mjs');
+const { createPStudioGraphicsCamera } = require('../static/pstudio_graphics_camera.mjs');
 
 function makeView() {
   return {
@@ -103,6 +104,34 @@ test('PGEI production session preserves editor selection and pause controls with
   assert.equal(session.render(), true);
   assert.equal(state.frames.length, 1);
   session.dispose();
+  assetCore.dispose();
+  sceneCore.dispose();
+});
+
+
+test('PGEI production session accepts an independent camera and refreshes its view matrices', async () => {
+  const state = { frames: [] };
+  const { sceneCore, assetCore } = fixture();
+  const camera = createPStudioGraphicsCamera({
+    position: [0, 0, 3], target: [0, 0, 0],
+    viewport: { width: 640, height: 360, pixelRatio: 1 }
+  });
+  const session = createPStudioGraphicsProductionSession({
+    canvas: {}, sceneCore, assetCore, sceneId: 'world', camera,
+    createAdapter: () => makeAdapter(state), now: () => 0
+  });
+  await session.initialize();
+  assert.equal(session.getState().cameraId, 'main');
+  camera.setPose({ position: [2, 1, 5], target: [0, 0, 0] });
+  assert.equal(session.render({ timeSeconds: 1 }), true);
+  assert.deepEqual(Array.from(state.frames[0].view.cameraPosition), [2, 1, 5]);
+  session.resize(1280, 720, 2);
+  assert.equal(state.frames[0].view.viewport.width, 640);
+  assert.equal(session.render({ timeSeconds: 2 }), true);
+  assert.equal(state.frames[1].view.viewport.width, 1280);
+  assert.equal(state.frames[1].view.viewport.pixelRatio, 2);
+  session.dispose();
+  assert.equal(assetCore.stats().retainedCount, 0);
   assetCore.dispose();
   sceneCore.dispose();
 });
