@@ -136,9 +136,9 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     return Object.freeze({ requested: targets.length, restored, unavailable: targets.length - restored });
   }
   function stats() {
-    let retainedCount = 0, pinnedCount = 0;
-    for (const record of records.values()) { if (record.refs > 0) retainedCount += 1; if (record.pinned) pinnedCount += 1; }
-    return Object.freeze({ resourceCount: records.size, pendingCount: pending.size, retainedCount, pinnedCount, cpuBytes: total('cpu'), gpuBytes: total('gpu'), cpuBudgetBytes: budgets.cpu, gpuBudgetBytes: budgets.gpu, evictedCount, disposeErrors, resources: Object.freeze([...records.values()].map(record => Object.freeze({ id: record.descriptor.id, type: record.descriptor.type, domain: record.descriptor.domain, estimatedBytes: record.descriptor.estimatedBytes, retainCount: record.refs, pinned: record.pinned, lifetime: record.descriptor.lifetime }))) });
+    let retainedCount = 0, retainedReferenceCount = 0, pinnedCount = 0;
+    for (const record of records.values()) { if (record.refs > 0) { retainedCount += 1; retainedReferenceCount += record.refs; } if (record.pinned) pinnedCount += 1; }
+    return Object.freeze({ resourceCount: records.size, pendingCount: pending.size, retainedCount, retainedReferenceCount, pinnedCount, cpuBytes: total('cpu'), gpuBytes: total('gpu'), cpuBudgetBytes: budgets.cpu, gpuBudgetBytes: budgets.gpu, evictedCount, disposeErrors, resources: Object.freeze([...records.values()].map(record => Object.freeze({ id: record.descriptor.id, type: record.descriptor.type, domain: record.descriptor.domain, estimatedBytes: record.descriptor.estimatedBytes, retainCount: record.refs, pinned: record.pinned, lifetime: record.descriptor.lifetime }))) });
   }
   function dispose(config = {}) {
     if (disposed) return false;
