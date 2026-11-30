@@ -155,7 +155,16 @@ function meshData(type, command) {
   if (!positions.length || !indices.length) throw new Error('Unsupported or empty PGEI primitive geometry: ' + type);
   const vertexCount = positions.length / 3;
   const IndexArray = vertexCount > 65535 ? Uint32Array : Uint16Array;
-  return { positions: new Float32Array(positions), indices: new IndexArray(indices), revision: 1 };
+  const signature = JSON.stringify([
+    type, finite(command.size, 1), width, height, depth, radius,
+    finite(command.segments, 16), finite(command.divisions, 100),
+    finite(command.y, 0)
+  ]);
+  let revision = 2166136261;
+  for (let index = 0; index < signature.length; index++) {
+    revision = Math.imul(revision ^ signature.charCodeAt(index), 16777619) >>> 0;
+  }
+  return { positions: new Float32Array(positions), indices: new IndexArray(indices), revision: revision || 1 };
 }
 function commandListMap(commands) {
   if (commands instanceof Map) return commands;
@@ -311,7 +320,7 @@ function collectCommandData(commandMap, options = {}) {
       const geometryId = 'ps.geometry.' + ownerId + '.' + list.indexOf(command);
       const materialId = 'ps.material.' + ownerId + '.' + list.indexOf(command);
       addGeometry(geometryId, command);
-      addMaterial(materialId, ownerMaterial);
+      addMaterial(materialId, { ...ownerMaterial, color: command.color ?? ownerMaterial.color });
       const position = [finite(command.x,0),finite(command.y,0),finite(command.z,0)];
       const rotation = [finite(command.rotationX,0),finite(command.rotationY,0),finite(command.rotationZ,0)];
       const scaleValue = Math.max(0.0001,finite(command.scale,1));
