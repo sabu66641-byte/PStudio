@@ -91,8 +91,12 @@ A Three.js-free vertical slice now connects the PStudio-owned Scene Core and Ass
 - The session preserves editor operations (selection, inspection, hierarchy mutation, play/pause and BVH picking) and releases Asset Core leases on disposal.
 - The runtime accepts editor-frame timing (\`timeSeconds\`, \`deltaSeconds\`, \`frameId\`) as well as direct frame timing, so the native editor bridge can call it as a renderer without a Three.js adapter.
 - On initialization, render, or WebGPU device-loss failure, an optional \`onRollbackRequested\` callback notifies the application. The PGEI session does not destroy or own the legacy renderer; the application retains responsibility for switching back. This makes rollback non-destructive while migration is in progress.
-- The dependency-boundary test now imports 31 PStudio-owned modules without \`globalThis.THREE\`, including the new runtime and production session. Dedicated tests cover direct adapter initialization, scene/camera updates, editor synchronization, pause behavior, resizing and lease release.
+- The dependency-boundary test now imports 32 PStudio-owned modules without \`globalThis.THREE\`, including the new runtime and production session. Dedicated tests cover direct adapter initialization, scene/camera updates, editor synchronization, pause behavior, resizing and lease release.
 
 This is a functioning independent PGEI production-session path for the PStudio-native Scene Core / Asset Core editor pipeline. It is **not** the complete replacement of the existing full game engine: \`static/pstudio_3d_engine.js\`, the old production bridge, site CDN imports and pinned npm dependencies still contain Three.js responsibilities. They remain as the compatibility path until their scene, camera, assets, effects and editor integrations are migrated and verified. Do not remove the CDN or npm dependencies on the strength of these tests alone.
 
 The fake-adapter tests validate lifecycle and data flow, not real browser WebGPU rendering, shader validity on a physical GPU, visual parity, performance, memory or device-loss recovery on hardware. Those remain production promotion gates.
+
+
+- Added \`static/pstudio_graphics_camera.mjs\`: a renderer-independent perspective/orthographic camera with validated pose, look-at view matrices and WebGPU \`[0, 1]\` depth projection. Camera updates are transactional: invalid pose/projection changes do not corrupt the previous camera state.
+- The production session accepts this camera directly, refreshes its view matrices per frame, and updates viewport dimensions on resize. \`createPStudioGraphicsCamera\`, \`createPStudioGraphicsProductionRuntime\` and \`createPStudioGraphicsProductionSession\` are exported from the PStudio Graphics Core public entry point.
