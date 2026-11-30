@@ -65,6 +65,22 @@ test("Legacy importer transfers static scene hierarchy, geometry and PBR materia
   core.dispose();
 });
 
+test("Legacy importer fails closed for material models without an exact PGEI mapping", async () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  const source = legacyScene();
+  source.children[0].children[0].material = {
+    uuid: "legacy-phong", type: "MeshPhongMaterial", isMeshPhongMaterial: true,
+    color: { r: 1, g: 1, b: 1 }, shininess: 30
+  };
+  await assert.rejects(
+    importPStudioLegacyScene(core, source, { sceneId: "import.phong" }),
+    /not supported by the PGEI importer/
+  );
+  assert.equal(core.scene.stats().sceneCount, 0);
+  assert.equal(core.geometry.stats().geometryCount, 0);
+  core.dispose();
+});
+
 test("Legacy importer requires explicit texture decoding and rolls back incomplete imports", async () => {
   const core = createPStudioGraphicsCore({ hal: mockHal() });
   await assert.rejects(
