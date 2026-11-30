@@ -12,6 +12,7 @@ import {createPStudioGraphicsGeometryCore} from './pstudio_graphics_geometry_cor
 import {createPStudioGraphicsMaterialCore} from './pstudio_graphics_material_core.mjs';
 import {createPStudioGraphicsGeometryUploader} from './pstudio_graphics_geometry_uploader.mjs';
 import {buildPStudioSceneDrawList,submitPStudioScene} from './pstudio_graphics_scene_pipeline.mjs';
+import {loadPStudioGLB,inspectPStudioGLB} from './pstudio_gltf_core.mjs';
 
 /** Composition root for PStudio-owned graphics subsystems; GPU runtime attachment is opt-in. */
 export function createPStudioGraphicsCore(options={}) {
@@ -147,6 +148,14 @@ export function createPStudioGraphicsCore(options={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
     return submitPStudioScene(api, sceneId, frameInput);
   }
+  function loadGLB(input, loadOptions={}) {
+    if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
+    return loadPStudioGLB(api, input, loadOptions);
+  }
+  function inspectGLB(input) {
+    if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
+    return inspectPStudioGLB(input);
+  }
   function dispose({ forceResources=false }={}) {
     if (disposed) return false;
     if (geometryUploader?.stats?.().pendingCount > 0) throw new PStudioGraphicsError('Graphics Core has geometry uploads in flight.', { code: 'PSTUDIO_GRAPHICS_GEOMETRY_UPLOADS_IN_FLIGHT' });
@@ -180,7 +189,7 @@ export function createPStudioGraphicsCore(options={}) {
     shaders, compute, lighting, clusteredLighting, renderGraph,
     get gpuRuntime() { return gpuRuntime; },
     stats, compileShader, createComputePipeline, createRenderPipeline,
-    buildSceneDrawList, submitScene, rehydrateGPUResources, recoverGPUBackend, dispose
+    buildSceneDrawList, submitScene, loadGLB, inspectGLB, rehydrateGPUResources, recoverGPUBackend, dispose
   });
   return api;
 }
