@@ -241,6 +241,34 @@ function commandListMap(commands) {
   if (commands && typeof commands === 'object') return new Map(Object.entries(commands));
   throw new TypeError('PGEI PS command adapter requires a Map or object of owner command lists.');
 }
+
+function canonicalCommandValue(value, seen = new WeakSet()) {
+  if (value === null || typeof value !== 'object') {
+    return typeof value === 'bigint' ? String(value) : value;
+  }
+  if (ArrayBuffer.isView(value)) return Array.from(value, item => canonicalCommandValue(item, seen));
+  if (value instanceof ArrayBuffer) return Array.from(new Uint8Array(value));
+  if (seen.has(value)) return '[Circular]';
+  seen.add(value);
+  let result;
+  if (Array.isArray(value)) {
+    result = value.map(item => canonicalCommandValue(item, seen));
+  } else {
+    result = {};
+    for (const key of Object.keys(value).sort()) {
+      result[key] = canonicalCommandValue(value[key], seen);
+    }
+  }
+  seen.delete(value);
+  return result;
+}
+
+function commandMapSignature(commandMap) {
+  return JSON.stringify([...commandMap.entries()].map(([owner, listValue]) => [
+    String(owner),
+    canonicalCommandValue(Array.isArray(listValue) ? listValue : listValue?.draw || [])
+  ]));
+}
 function getCameraCommand(commandMap) {
   for (const list of commandMap.values()) for (const command of list || []) if (command?.type === 'camera') return command;
   return null;
@@ -622,11 +650,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
     if (disposed) throw new Error('PGEI PS command renderer is disposed.');
     if (!initialized || runtime?.getState?.().state !== 'ready') return false;
     const commandMap = commandListMap(commands);
-    const signature = [...commandMap.entries()].map(([owner, list]) =>
-      String(owner) + ':' + (Array.isArray(list) ? list : list?.draw || [])
-        .map(command => String(command?.type || '') + (command?.type === 'model' ? ':' + String(command.name || '') : ''))
-        .join(',')
-    ).join('|');
+    const signature = commandMapSignature(commandMap);
     if (fallbackLocked && signature === fallbackSignature) return false;
     if (fallbackLocked && signature !== fallbackSignature) fallbackLocked = false;
     try {
