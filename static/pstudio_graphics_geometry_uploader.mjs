@@ -1,0 +1,140 @@
+function alignedBytes(value) {
+  if (!ArrayBuffer.isView(value) || value instanceof DataView) throw new TypeError("Geometry upload requires a numeric typed array.");
+  const source = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+  const byteLength = Math.max(4, Math.ceil(source.byteLength / 4) * 4);
+  const output = new Uint8Array(byteLength);
+  output.set(source);
+  return output;
+}
+function resourceId(geometryId, revision, semantic) {
+  return "pstudio.geometry." + geometryId + "." + revision + "." + semantic;
+}
+
+/**
+ * Uploads PStudio-owned geometry through Graphics Resource Core.
+ * Buffer lifetime is retained independently of the source arrays and is released
+ * transactionally; device recovery is delegated to Resource Core rehydration.
+ */
+export function createPStudioGraphicsGeometryUploader(options = {}) {
+  const geometry = options.geometry;
+  const resources = options.resources;
+  if (!geometry || typeof geometry.get !== "function" || typeof geometry.retain !== "function") {
+    throw new TypeError("Geometry Uploader requires PStudio Geometry Core.");
+  }
+  if (!resources || typeof resources.createGPU !== "function" || typeof resources.retain !== "function") {
+    throw new TypeError("Geometry Uploader requires PStudio Graphics Resource Core with a GPU backend.");
+  }
+  const uploads = new Map();
+  let disposed = false;
+
+  function assertLive() {
+    if (disposed) throw new Error("PStudio Geometry Uploader is disposed.");
+  }
+  function keyFor(descriptor) {
+    return descriptor.id + "@" + descriptor.revision;
+  }
+  async function upload(geometryId) {
+    assertLive();
+    const geometryLease = geometry.retain(geometryId);
+    const descriptor = geometryLease.descriptor;
+    const key = keyFor(descriptor);
+    if (uploads.has(key)) {
+      geometryLease.release();
+      return uploads.get(key).publicValue;
+    }
+    const payload = geometry.get(geometryId);
+    if (!payload || payload.descriptor.revision !== descriptor.revision) {
+      geometryLease.release();
+      throw new Error("Geometry changed while preparing its GPU upload.");
+    }
+    const bufferLeases = [];
+    const bufferViews = Object.create(null);
+    let indexBuffer = null;
+    const createdIds = [];
+    try {
+      for (const [semantic, attribute] of Object.entries(payload.attributes)) {
+        const bytes = alignedBytes(attribute.data);
+        const id = resourceId(descriptor.id, descriptor.revision, "vertex." + semantic);
+        await resources.createGPU({
+          id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
+          usage: ["vertex", "copy-dst"], metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic }
+        }, { initialData: bytes });
+        createdIds.push(id);
+        const lease = resources.retain(id);
+        bufferLeases.push(lease);
+        bufferViews[semantic] = Object.freeze({
+          resourceId: id, buffer: lease.value.handle, byteLength: attribute.data.byteLength,
+          arrayType: attribute.data.constructor.name, itemSize: attribute.itemSize,
+          vertexFormat: attribute.vertexFormat
+        });
+      }
+      if (payload.indices) {
+        const bytes = alignedBytes(payload.indices);
+        const id = resourceId(descriptor.id, descriptor.revision, "index");
+        await resources.createGPU({
+          id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
+          usage: ["index", "copy-dst"], metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic: "index" }
+        }, { initialData: bytes });
+        createdIds.push(id);
+        const lease = resources.retain(id);
+        bufferLeases.push(lease);
+        indexBuffer = Object.freeze({
+          resourceId: id, buffer: lease.value.handle, byteLength: payload.indices.byteLength,
+          format: payload.indices instanceof Uint32Array ? "uint32" : "uint16"
+        });
+      }
+      const entry = {
+        key, geometryLease, bufferLeases, createdIds,
+        publicValue: Object.freeze({
+          kind: "pstudio-geometry-gpu-upload", geometryId: descriptor.id, revision: descriptor.revision,
+          topology: descriptor.topology, vertexCount: descriptor.vertexCount, indexCount: descriptor.indexCount,
+          drawRange: descriptor.drawRange, groups: descriptor.groups,
+          vertexBuffers: Object.freeze(bufferViews), indexBuffer
+        })
+      };
+      uploads.set(key, entry);
+      return entry.publicValue;
+    } catch (error) {
+      for (let i = bufferLeases.length - 1; i >= 0; i -= 1) bufferLeases[i].release();
+      for (let i = createdIds.length - 1; i >= 0; i -= 1) {
+        try { resources.remove(createdIds[i], { reason: "geometry-upload-rollback" }); } catch (_) {}
+      }
+      geometryLease.release();
+      throw error;
+    }
+  }
+  function release(geometryId, revision = null) {
+    assertLive();
+    let removed = 0;
+    for (const [key, entry] of [...uploads]) {
+      if (entry.publicValue.geometryId !== String(geometryId) || (revision != null && entry.publicValue.revision !== Number(revision))) continue;
+      uploads.delete(key);
+      for (let i = entry.bufferLeases.length - 1; i >= 0; i -= 1) entry.bufferLeases[i].release();
+      for (let i = entry.createdIds.length - 1; i >= 0; i -= 1) {
+        try { resources.remove(entry.createdIds[i], { reason: "geometry-upload-released" }); } catch (_) {}
+      }
+      entry.geometryLease.release();
+      removed += 1;
+    }
+    return removed;
+  }
+  function get(geometryId, revision = null) {
+    assertLive();
+    for (const entry of uploads.values()) {
+      if (entry.publicValue.geometryId === String(geometryId) && (revision == null || entry.publicValue.revision === Number(revision))) return entry.publicValue;
+    }
+    return null;
+  }
+  function stats() {
+    let bufferCount = 0;
+    for (const entry of uploads.values()) bufferCount += entry.bufferLeases.length;
+    return Object.freeze({ uploadCount: uploads.size, bufferCount, disposed });
+  }
+  function dispose() {
+    if (disposed) return false;
+    for (const entry of [...uploads.values()]) release(entry.publicValue.geometryId, entry.publicValue.revision);
+    disposed = true;
+    return true;
+  }
+  return Object.freeze({ kind: "pstudio-graphics-geometry-uploader", upload, get, release, stats, dispose });
+}
