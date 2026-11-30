@@ -19,7 +19,9 @@ export function createPStudioGraphicsProductionSession(options = {}) {
   if (!sceneId) throw new TypeError('PGEI production session requires a sceneId.');
   if (!options.view) throw new TypeError('PGEI production session requires an explicit camera view.');
 
-  let view = options.view;
+  let camera = options.camera || null;
+  let view = options.view || (camera && typeof camera.getView === 'function' ? camera.getView() : null);
+  if (!view) throw new TypeError('PGEI production session requires a view or an independent camera.');
   let disposed = false;
   const runtime = createPStudioGraphicsProductionRuntime({
     ...options,
@@ -60,23 +62,38 @@ export function createPStudioGraphicsProductionSession(options = {}) {
 
   function setView(nextView) {
     assertLive();
+    camera = null;
     view = nextView;
+    return runtime.setView(view);
+  }
+
+  function setCamera(nextCamera) {
+    assertLive();
+    if (!nextCamera || typeof nextCamera.getView !== 'function') {
+      throw new TypeError('PGEI camera must implement getView(viewport).');
+    }
+    camera = nextCamera;
+    view = camera.getView(view.viewport);
     return runtime.setView(view);
   }
 
   function resize(width, height, pixelRatio = view.viewport?.pixelRatio || 1) {
     assertLive();
-    const next = {
-      ...view,
-      viewport: { ...(view.viewport || {}), width, height, pixelRatio }
-    };
-    setView(next);
+    const nextViewport = { ...(view.viewport || {}), width, height, pixelRatio };
+    if (camera) view = camera.getView(nextViewport);
+    else view = { ...view, viewport: nextViewport };
+    runtime.setView(view);
     return true;
   }
 
   function render(frame = {}) {
     assertLive();
+    if (frame.camera) setCamera(frame.camera);
     if (frame.view) setView(frame.view);
+    else if (camera) {
+      view = camera.getView(view.viewport);
+      runtime.setView(view);
+    }
     return editor.render({
       ...frame,
       view,
@@ -90,7 +107,8 @@ export function createPStudioGraphicsProductionSession(options = {}) {
       disposed,
       runtime: runtime.getState(),
       editor: editor.getState(),
-      sceneId
+      sceneId,
+      cameraId: camera?.getState?.().id || null
     });
   }
 
@@ -108,6 +126,7 @@ export function createPStudioGraphicsProductionSession(options = {}) {
     render,
     resize,
     setView,
+    setCamera,
     select: editor.select,
     raycast: editor.raycast,
     selectFromRay: editor.selectFromRay,
