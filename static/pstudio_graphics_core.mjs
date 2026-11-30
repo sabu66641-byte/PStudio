@@ -18,7 +18,7 @@ export function createPStudioGraphicsCore(options={}) {
   if (!options.hal) throw new TypeError('Graphics Core requires a PStudio Graphics HAL.');
   const renderer = options.renderer || createPStudioGraphicsRendererCore({ hal: options.hal, onStateChange: options.onStateChange });
   let gpuRuntime = options.gpuRuntime || null;
-  const resources = options.resources || createPStudioGraphicsResourceCore({ ...options.resourcesOptions, backend: options.resourcesOptions?.backend || gpuRuntime });
+  const resources = options.resourceCore || createPStudioGraphicsResourceCore({ ...options.resources, backend: options.resources?.backend || gpuRuntime });
   const shaders = options.shaders || createPStudioGraphicsShaderCore({ compile: input => {
     if (options.compileShader) return options.compileShader(input);
     if (typeof gpuRuntime?.compileShader !== 'function') throw new PStudioGraphicsError('No GPU shader compiler is attached.', { code: 'PSTUDIO_GRAPHICS_SHADER_COMPILER_UNAVAILABLE' });
