@@ -166,6 +166,67 @@ function meshData(type, command) {
   }
   return { positions: new Float32Array(positions), indices: new IndexArray(indices), revision: revision || 1 };
 }
+export async function decodePStudioImageRgba8(bytes, mimeType, environment = {}) {
+  const source = bytes instanceof Uint8Array
+    ? bytes
+    : bytes instanceof ArrayBuffer
+      ? new Uint8Array(bytes)
+      : ArrayBuffer.isView(bytes)
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : null;
+  if (!source?.byteLength) throw new TypeError('PGEI image decoding requires non-empty image bytes.');
+  const BlobCtor = environment.Blob || globalThis.Blob;
+  if (typeof BlobCtor !== 'function') throw new Error('This browser cannot create an image Blob for PGEI decoding.');
+  const blob = new BlobCtor([source], { type: String(mimeType || 'application/octet-stream') });
+  const createBitmap = environment.createImageBitmap || globalThis.createImageBitmap;
+  const OffscreenCanvasCtor = environment.OffscreenCanvas || globalThis.OffscreenCanvas;
+  const documentRef = environment.document || globalThis.document;
+  let bitmap = null, image = null, objectUrl = null;
+  try {
+    if (typeof createBitmap === 'function') {
+      bitmap = await createBitmap(blob);
+    } else {
+      const ImageCtor = environment.Image || globalThis.Image;
+      const urlApi = environment.URL || globalThis.URL;
+      if (typeof ImageCtor !== 'function' || typeof urlApi?.createObjectURL !== 'function') {
+        throw new Error('This browser has neither createImageBitmap nor a Blob-backed Image decoder.');
+      }
+      objectUrl = urlApi.createObjectURL(blob);
+      image = await new Promise((resolve, reject) => {
+        const candidate = new ImageCtor();
+        candidate.onload = () => resolve(candidate);
+        candidate.onerror = () => reject(new Error('PGEI could not decode the GLTF image resource.'));
+        candidate.src = objectUrl;
+      });
+    }
+    const drawable = bitmap || image;
+    const width = Math.floor(Number(drawable?.width || drawable?.naturalWidth));
+    const height = Math.floor(Number(drawable?.height || drawable?.naturalHeight));
+    if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(height) || height < 1 ||
+        width * height > 67108864) {
+      throw new RangeError('PGEI decoded image dimensions are invalid or exceed the 64-megapixel safety limit.');
+    }
+    const canvas = typeof OffscreenCanvasCtor === 'function'
+      ? new OffscreenCanvasCtor(width, height)
+      : documentRef?.createElement?.('canvas');
+    if (!canvas) throw new Error('PGEI image decoding requires OffscreenCanvas or a document canvas.');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext?.('2d', { willReadFrequently: true });
+    if (!context?.drawImage || !context?.getImageData) throw new Error('PGEI could not acquire a 2D image decode context.');
+    context.drawImage(drawable, 0, 0, width, height);
+    const pixels = context.getImageData(0, 0, width, height);
+    const data = new Uint8Array(pixels.data);
+    if (data.length !== width * height * 4) throw new Error('PGEI image decoder returned an invalid RGBA8 buffer.');
+    return Object.freeze({ width, height, data });
+  } finally {
+    try { bitmap?.close?.(); } catch (_) {}
+    if (objectUrl) {
+      try { (environment.URL || globalThis.URL)?.revokeObjectURL?.(objectUrl); } catch (_) {}
+    }
+  }
+}
+
 function commandListMap(commands) {
   if (commands instanceof Map) return commands;
   if (Array.isArray(commands)) return new Map(commands);
@@ -479,6 +540,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       if (!blob) throw new Error('PStudio stored GLB asset was not found: ' + key);
       const modelInput = typeof Blob !== 'undefined' && blob instanceof Blob ? await blob.arrayBuffer() : blob;
       const result = await loadPStudioGLTF(modelInput,{id:'pstudio.model.'+key,strict:false,
+        decodeImage: (bytes, mimeType) => decodePStudioImageRgba8(bytes, mimeType),
         resolveUri: async uri => {
           if (/^data:/i.test(uri)) return uri;
           const resourceName = decodeURIComponent(String(uri).split(/[?#]/,1)[0].split('/').pop() || '');
