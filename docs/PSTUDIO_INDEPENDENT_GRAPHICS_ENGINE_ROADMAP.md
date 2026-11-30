@@ -1,7 +1,7 @@
 # PStudio Independent Graphics Engine — Development Roadmap
 
-**Roadmap version:** 1.6  
-**Last updated:** 2026-11-29  
+**Roadmap version:** 1.7  
+**Last updated:** 2026-12-01  
 **Current target:** Phase 0 = 100%, Phase 1 = 100%, Phase 2 = 100%, Phase 3 = 100%, Phase 4 = 100%, Phase 5 = 100%, Phase 6 = 100%, Phase 7 = 100%, Phase 8 = 100%, Phase 9 = 100%, Phase 10 = 100%, Phase 11 = 100%, Phase 12 = 100% (goal, not current completion).  
 **Progress policy:** Physical-device verification is not a completion axis. Use repository tests, static/module checks, API contracts, dependency audits and reversible integration. Never label an unrun hardware test as passed.
 
@@ -36,9 +36,9 @@ Build a PStudio-owned, browser-first graphics engine with independent contracts 
 | 9 | World Rendering — ワールド描画 | **100%** | Heightfield terrain, world chunks, projected-error LOD/hysteresis, AABB visibility, bounded streaming, deterministic foliage, material packing and executor-backed render system |
 | 10 | Advanced Graphics — 高度な描画技術 | **100%** | GPU VFX compute contract, SH probe GI/dirty scheduling, clustered-light assignments, bounded froxel volumes, Beer–Lambert/HG integration, temporal history and volumetric executor |
 | 11 | PVCS Integration — 視覚補償・性能配分 | **70%** | Domain-isolated governor, reversible transactions and real-callback A/B calibration runner with paired P95, RGBA and temporal evidence capture; production candidate calibration/registry remains |
-| 12 | Three.js Independence — Three.js独立 | **25%** | PStudio-owned Scene/Entity hierarchy and Asset Core integrated into Graphics Core; legacy conversion, mesh/material migration and production renderer replacement remain |
+| 12 | Three.js Independence — Three.js独立 | **40%** | PStudio-owned Scene/Asset/Geometry/Material cores, GPU geometry upload, leased draw lists and opt-in legacy scene importer; complete loader/shader/render-pass migration and production replacement remain |
 
-Phase 9 and 10 are complete for their defined PStudio-owned subsystem APIs, bounded resource/dispatch contracts, integration executors and deterministic repository tests. Their executors remain caller-supplied and the new systems are not automatically wired into the production renderer. Phase 11 and 12 percentages describe repository/API milestones only: Phase 11 now has a real-callback calibration runner but has not collected repeatable production-scene evidence, registered calibrated candidates or enabled automatic actuation; Phase 12 now owns scene/entity transforms and asset lifecycles but has not migrated legacy materials, geometry, loaders, render passes or the production 3D renderer. The overall percentage is not a simple arithmetic mean because phases differ in scope and effort. Existing rendering assets do not substitute for independent-engine implementation.
+Phase 9 and 10 are complete for their defined PStudio-owned subsystem APIs, bounded resource/dispatch contracts, integration executors and deterministic repository tests. Their executors remain caller-supplied and the new systems are not automatically wired into the production renderer. Phase 11 and 12 percentages describe repository/API milestones only: Phase 11 now has a real-callback calibration runner but has not collected repeatable production-scene evidence, registered calibrated candidates or enabled automatic actuation; Phase 12 now owns scene/entity transforms, asset lifecycles, geometry descriptors/buffers, material descriptors/texture leases and a validated scene-submission boundary. It has an opt-in static-mesh legacy importer, but has not migrated the complete GLTF loader/decoder stack, animated/skinned/instanced objects, shader/pass implementations or the production 3D renderer. The overall percentage is not a simple arithmetic mean because phases differ in scope and effort. Existing rendering assets do not substitute for independent-engine implementation.
 
 ## Phase 0 — Foundation (100%)
 
@@ -182,19 +182,41 @@ The PVCS foundation and Visual Compensation Graph remain the source of performan
 
 Phase 11 is **70%** at repository/API scope. In addition to the governor, evidence gates, frame-budget bridge and reversible overlay, the new calibration runner drives caller-supplied baseline/alternative variants, samples a selected metric domain without CPU/GPU substitution, enforces stable context, captures bounded RGBA frames and emits P95/visual/temporal evidence accepted by the governor schema. It always calls the supplied restore callback. Remaining work is to connect this runner to the live production scene capture path, gather repeatable per-scene/per-backend evidence, register only calibrated candidates, add candidate-specific executors where evidence justifies them, and validate longer-term temporal stability. No calibrated candidate or automatic production adjustment is enabled by default.
 
-## Phase 12 — Three.js Independence (25%)
+## Phase 12 — Three.js Independence (40%)
 
-The migration starts by making the PStudio-owned core boundary enforceable without pretending the entire application has already been ported:
+The independence work now includes a complete PStudio-owned data/ownership slice. This is still a repository/API milestone, not a claim that the production renderer has been replaced.
 
-- Graphics Core, Render Graph, PVCS/VCG and World/Advanced core modules are protected by regression tests that reject direct Three.js package imports.
-- The direct PStudio WebGPU Graphics Core stays independent of Three.js.
-- The file pstudio_three_legacy_runtime.mjs is the explicit lazy-loading boundary for the optional Three.js r187 WebGPU compatibility adapter.
-- The file pstudio_rendering_backend.mjs no longer imports three/webgpu at module evaluation time; it only resolves the legacy runtime when that adapter is explicitly initialized.
-- The legacy adapter accepts an injected runtime for deterministic tests and validates the pinned r187 contract.
+### PGEI-owned scene and asset data
 
-Phase 12 is **15%** at repository boundary scope only. Production rendering still depends on window.THREE; TSL modules for materials, environment, GI, water, clustered lighting, shadows, toon and post-processing still import Three.js r187 modules/addons. GLTF and related asset loaders, BVH, scene graph/object/material compatibility and existing editor integrations also remain Three-dependent. The three and three-mesh-bvh packages must not be removed.
+- \`pstudio_graphics_scene_core.mjs\` owns scene/entity identifiers, TRS transforms, validated hierarchy, world matrices and immutable scene snapshots.
+- \`pstudio_graphics_asset_core.mjs\` owns asset identity, injected loaders, dependency references, CPU/GPU budgets, leases and deterministic eviction. Its diagnostics expose both retained records and retained reference counts.
+- Both cores are composed into \`pstudio_graphics_core.mjs\`; existing project/editor paths remain unchanged.
 
-Migration order is compatibility-first: define PStudio scene/material/asset/render-pass contracts; migrate isolated asset and material adapters; provide equivalent shader/pass implementations in PStudio WGSL; connect World/Advanced systems through the Render Graph; compare old/new output and lifecycle behavior; then move one production vertical slice at a time. Keep the current WebGL2 production renderer and legacy Three.js implementation available until each slice passes API, image, temporal, resource-lifetime and rollback gates. No broad import rewrite or default backend switch is part of this step.
+### PGEI-owned geometry and material data
+
+- \`pstudio_graphics_geometry_core.mjs\` owns copied typed-array vertex/index streams, validated semantics and counts, draw ranges/groups, morph-target data and computed bounds. Public reads return copies, so source or consumer mutation cannot corrupt registered geometry.
+- Geometry registration rejects invalid indices, mismatched vertex counts, invalid group ranges and unsupported attribute layouts. Unsupported WebGPU vertex formats remain marked non-uploadable instead of being silently reinterpreted.
+- \`pstudio_graphics_material_core.mjs\` owns backend-neutral PBR, unlit, Toon and custom-shader descriptors, validated factors, alpha modes, texture-slot semantics and a stable 40-float uniform ABI.
+- Material texture bindings retain Asset Core leases. A material cannot be updated or removed while an active scene submission retains its descriptor.
+- \`pstudio_graphics_geometry_uploader.mjs\` materializes owned geometry into Graphics Resource Core GPU buffers, pads upload payloads to WebGPU write alignment, deduplicates concurrent uploads per geometry revision, and rolls back partial uploads. Buffer and source-geometry leases are kept until explicit release; Resource Core recovery recipes retain the initial buffer data.
+
+### Validated scene-to-renderer boundary
+
+- \`pstudio_graphics_scene_pipeline.mjs\` resolves Scene entity references into deterministic draw lists. Every geometry, material and explicit asset reference is checked before submission.
+- Draw lists retain geometry, material and asset leases. Invalid references release partial leases; active submissions prevent destructive geometry/material changes and non-forced core disposal.
+- \`GraphicsCore.buildSceneDrawList()\` and \`GraphicsCore.submitScene()\` provide the opt-in integration surface through Renderer Core. The caller must release an accepted draw-list lease after the backend has finished consuming its referenced data.
+- \`pstudio_graphics_legacy_import.mjs\` is an isolated one-way compatibility importer for static Mesh-like scene objects. It copies geometry and material values into PGEI and refuses unsupported object/material cases rather than silently dropping them. Texture conversion is injected and must return PGEI-owned pixel/encoded data; the importer never stores a source Texture/Material/BufferGeometry/Object3D reference. Import rollback removes all partially created scene, geometry, material and asset records.
+
+### Remaining Phase 12 work
+
+1. Complete the production-format loader path: GLTF/GLB parsing, Draco, Meshopt, KTX2/BasisU, accessor normalization, skinning, morph animation and BVH/acceleration structures.
+2. Add lossless conversion/ownership for cameras, lights, instancing, skeletons, animation clips, line/point primitives, custom/plugin materials and all supported glTF extensions.
+3. Implement and integrate PGEI WGSL material/shader variants and actual GPU draw execution for opaque, masked, blended, transmissive and double-sided materials.
+4. Migrate environment, sky, IBL, shadows, GI, water/reflection, volumetrics, particles and post-processing onto the PStudio Render Graph, preserving the protected Nov 24 sky and signature water.
+5. Move the editor/game runtime to PGEI one compatibility-gated vertical slice at a time. Compare old/new output and temporal stability; keep a reversible production fallback until the required visual and resource-lifecycle gates pass.
+
+The static importer and scene draw-list tests use deterministic source fixtures and mock GPU resources. They do not establish full GLTF compatibility, real GPU rendering, image parity, frame-time parity or production readiness. The visible production renderer remains the existing PStudio3D/Three.js path. Do not remove \`three\` or \`three-mesh-bvh\`, rewrite global imports, or switch the default production renderer as part of this phase slice.
+
 
 ## Delivery and rollback
 
