@@ -39,6 +39,7 @@ function extractAttribute(attribute, name) {
   if (!ArrayBuffer.isView(source) || source instanceof DataView) throw new TypeError("Legacy geometry attribute has no typed-array storage: " + name);
   const count = Number(attribute.count ?? (attribute.data?.stride ? source.length / attribute.data.stride : source.length / itemSize));
   let data;
+  let normalized = attribute.normalized === true;
   if (attribute.isInterleavedBufferAttribute === true) {
     const stride = Number(attribute.data?.stride), offset = Number(attribute.offset);
     if (!Number.isSafeInteger(stride) || stride < itemSize || !Number.isSafeInteger(offset) || offset < 0 || offset + itemSize > stride) {
@@ -52,15 +53,16 @@ function extractAttribute(attribute, name) {
   } else {
     data = new source.constructor(source);
   }
-  if (data instanceof Float64Array) data = new Float32Array(data);
-  if (name === "position" && !(data instanceof Float32Array)) data = new Float32Array(data);
+  if (data instanceof Float64Array) { data = new Float32Array(data); normalized = false; }
+  if (name === "position" && !(data instanceof Float32Array)) { data = new Float32Array(data); normalized = false; }
   if (name === "color" && itemSize === 3 && !(data instanceof Float32Array)) {
     const converted = new Float32Array(data.length);
     const scale = attribute.normalized === true ? (data instanceof Uint8Array || data instanceof Uint8ClampedArray ? 1 / 255 : data instanceof Uint16Array ? 1 / 65535 : 1) : 1;
     for (let i = 0; i < data.length; i += 1) converted[i] = data[i] * scale;
     data = converted;
+    normalized = false;
   }
-  return { data, itemSize, normalized: data === source ? attribute.normalized === true : false };
+  return { data, itemSize, normalized };
 }
 function extractGeometry(geometry, id) {
   const sourceAttributes = geometry?.attributes || {};
@@ -110,7 +112,7 @@ function color(value, fallback) {
 }
 function filterName(value) {
   // Three.js numeric constants: NearestFilter=1003; linear and mipmapped-linear variants use linear sampling.
-  return Number(value) === 1003 ? "nearest" : "linear";
+  return [1003, 1004, 1005].includes(Number(value)) ? "nearest" : "linear";
 }
 function wrapName(value) {
   // Three.js numeric constants: Repeat=1000, ClampToEdge=1001, MirroredRepeat=1002.
