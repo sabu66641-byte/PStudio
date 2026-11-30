@@ -160,9 +160,14 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
   function release(geometryId, revision = null) {
     assertLive();
     let removed = 0;
-    for (const [key, entry] of [...uploads]) {
-      if (entry.publicValue.geometryId !== String(geometryId) || (revision != null && entry.publicValue.revision !== Number(revision))) continue;
-      if (entry.refs > 0) throw new Error("Cannot release geometry GPU buffers while a scene draw list retains them.");
+    const matches = [...uploads].filter(([, entry]) =>
+      entry.publicValue.geometryId === String(geometryId) &&
+      (revision == null || entry.publicValue.revision === Number(revision))
+    );
+    if (matches.some(([, entry]) => entry.refs > 0)) {
+      throw new Error("Cannot release geometry GPU buffers while a scene draw list retains them.");
+    }
+    for (const [key, entry] of matches) {
       uploads.delete(key);
       for (let i = entry.bufferLeases.length - 1; i >= 0; i -= 1) entry.bufferLeases[i].release();
       for (let i = entry.createdIds.length - 1; i >= 0; i -= 1) {
