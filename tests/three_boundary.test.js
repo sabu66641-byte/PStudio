@@ -167,3 +167,15 @@ test('PGEI PS runtime keeps the protected GENESIS environment on the rollback re
   assert.match(adapter, /fallbackLocked/);
   assert.match(adapter, /legacyCanvas\.style\.display = 'block'/);
 });
+
+
+test('PStudio editor 3D preview starts through PGEI before the lazy legacy renderer', () => {
+  const engine = fs.readFileSync(path.join(staticRoot, 'pstudio_engine.js'), 'utf8');
+  const start = engine.indexOf('function setViewMode(mode)');
+  const end = engine.indexOf('function renderHud(commands)', start);
+  assert.ok(start >= 0 && end > start, 'editor 3D view-mode controller must exist');
+  const preview = engine.slice(start, end);
+  assert.match(preview, /window\.PStudioPGEI\?\.render/);
+  assert.match(preview, /ensurePStudioPGEI\(\)/);
+  assert.doesNotMatch(preview, /if\s*\(\s*!window\.PStudio3D\s*\)/);
+});
