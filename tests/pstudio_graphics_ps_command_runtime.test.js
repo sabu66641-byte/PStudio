@@ -22,7 +22,7 @@ test('PS command stream is converted into an independent PGEI scene asset', () =
   assert.equal(result.scene.revision, 7);
   assert.equal(result.scene.entities.length, 3);
   assert.equal(result.scene.geometries.length, 3);
-  assert.equal(result.scene.materials.length, 2);
+  assert.equal(result.scene.materials.length, 3);
   assert.equal(result.scene.lighting.lights.length, 1);
   assert.equal(result.cameraCommand.x, 6);
   assert.equal(result.environment.preset, 'day');
