@@ -372,6 +372,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   function showLegacy(reason, signature = '') {
     active = false;
     fallbackLocked = true;
+    pendingGraphFrame = null;
     if (signature) fallbackSignature = signature;
     canvas.style.display = 'none';
     legacyCanvas.style.display = 'block';
@@ -402,42 +403,53 @@ export function createPStudioPSCommandRenderer(options = {}) {
       runtime.resize(viewport.width,viewport.height,viewport.pixelRatio);
       const device = runtime.getDevice?.();
       if (device && runtime.getCurrentSurfaceView?.()) {
-        const capabilities = runtime.getCapabilities?.() || {};
-        const initialView = camera.setViewport(viewport);
-        const viewProjection = multiply4(initialView.projectionMatrix, initialView.viewMatrix);
-        const emptyScene = createPStudioGraphicsSceneAsset({
-          id: 'pstudio.pgei.empty-bootstrap', revision: 1,
-          geometries: [], materials: [], textures: [], entities: [],
-          clearColor: [0.015, 0.025, 0.04, 1]
-        });
-        const api = {
-          device,
-          getCapabilities: () => runtime.getCapabilities?.() || capabilities,
-          getCurrentSurfaceView: () => runtime.getCurrentSurfaceView?.()
-        };
-        graphExecutor = createPStudioWebGPURenderGraphExecutor({
-          device, api, outputFormat: capabilities.format || 'bgra8unorm',
-          sceneAsset: emptyScene,
-          frame: {
-            scene: emptyScene,
-            view: { ...initialView, viewProjectionMatrix: viewProjection },
-            shadowViewProjection: viewProjection,
-            timeSeconds: 0, deltaSeconds: 0,
+        try {
+          const capabilities = runtime.getCapabilities?.() || {};
+          const initialView = camera.setViewport(viewport);
+          const viewProjection = multiply4(initialView.projectionMatrix, initialView.viewMatrix);
+          const emptyScene = createPStudioGraphicsSceneAsset({
+            id: 'pstudio.pgei.empty-bootstrap', revision: 1,
+            geometries: [], materials: [], textures: [], entities: [],
+            clearColor: [0.015, 0.025, 0.04, 1]
+          });
+          const api = {
+            device,
+            getCapabilities: () => runtime.getCapabilities?.() || capabilities,
+            getCurrentSurfaceView: () => runtime.getCurrentSurfaceView?.()
+          };
+          graphExecutor = createPStudioWebGPURenderGraphExecutor({
+            device, api, outputFormat: capabilities.format || 'bgra8unorm',
+            sceneAsset: emptyScene,
+            frame: {
+              scene: emptyScene,
+              view: { ...initialView, viewProjectionMatrix: viewProjection },
+              shadowViewProjection: viewProjection,
+              timeSeconds: 0, deltaSeconds: 0,
+              features: PGEI_GRAPH_FEATURES
+            }
+          });
+          graphSuite = graphExecutor.createSuite({
+            prefix: 'pstudio.pgei.ps',
+            width: Math.max(1, Math.round(viewport.width * viewport.pixelRatio)),
+            height: Math.max(1, Math.round(viewport.height * viewport.pixelRatio)),
+            outputFormat: capabilities.format || 'bgra8unorm',
             features: PGEI_GRAPH_FEATURES
-          }
-        });
-        graphSuite = graphExecutor.createSuite({
-          prefix: 'pstudio.pgei.ps',
-          width: Math.max(1, Math.round(viewport.width * viewport.pixelRatio)),
-          height: Math.max(1, Math.round(viewport.height * viewport.pixelRatio)),
-          outputFormat: capabilities.format || 'bgra8unorm',
-          features: PGEI_GRAPH_FEATURES
-        });
-        graphMaterialization = await graphSuite.graph.materialize({
-          plan: graphSuite.plan,
-          backend: graphExecutor.backend,
-          resources: { [graphSuite.resources.outputSurface]: runtime.getCurrentSurfaceView() }
-        });
+          });
+          graphMaterialization = await graphSuite.graph.materialize({
+            plan: graphSuite.plan,
+            backend: graphExecutor.backend,
+            resources: { [graphSuite.resources.outputSurface]: runtime.getCurrentSurfaceView() }
+          });
+        } catch (graphError) {
+          graphUnavailable = true;
+          try { graphMaterialization?.release?.(); } catch (_) {}
+          graphMaterialization = null;
+          try { graphSuite?.dispose?.(); } catch (_) {}
+          graphSuite = null;
+          try { graphExecutor?.dispose?.(); } catch (_) {}
+          graphExecutor = null;
+          console.warn('[PStudio] PGEI Render Graph setup failed; retaining the direct PGEI scene path.', graphError);
+        }
       } else {
         graphUnavailable = true;
       }
@@ -480,7 +492,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   function scheduleGraphFrame(frame, signature) {
     if (!graphExecutor || !graphSuite || !graphMaterialization) return false;
     if (pendingGraphFrame) {
-      frame.deltaSeconds = Math.max(0, finite(frame.deltaSeconds, 0) + finite(pendingGraphFrame.deltaSeconds, 0));
+      frame.deltaSeconds = Math.max(0, finite(frame.deltaSeconds, 0) + finite(pendingGraphFrame.frame?.deltaSeconds, 0));
     }
     pendingGraphFrame = { frame, signature };
     if (!graphRenderInFlight) void pumpGraphFrames();
@@ -578,10 +590,10 @@ export function createPStudioPSCommandRenderer(options = {}) {
     pendingGraphFrame = null;
     try { graphMaterialization?.release?.(); } catch (_) {}
     graphMaterialization = null;
-    try { graphExecutor?.dispose?.(); } catch (_) {}
-    graphExecutor = null;
     try { graphSuite?.dispose?.(); } catch (_) {}
     graphSuite = null;
+    try { graphExecutor?.dispose?.(); } catch (_) {}
+    graphExecutor = null;
     runtime?.dispose?.();
     canvas.remove?.();
     active = false;
