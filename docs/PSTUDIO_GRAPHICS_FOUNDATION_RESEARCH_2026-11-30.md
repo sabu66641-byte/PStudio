@@ -100,3 +100,10 @@ The fake-adapter tests validate lifecycle and data flow, not real browser WebGPU
 
 - Added \`static/pstudio_graphics_camera.mjs\`: a renderer-independent perspective/orthographic camera with validated pose, look-at view matrices and WebGPU \`[0, 1]\` depth projection. Camera updates are transactional: invalid pose/projection changes do not corrupt the previous camera state.
 - The production session accepts this camera directly, refreshes its view matrices per frame, and updates viewport dimensions on resize. \`createPStudioGraphicsCamera\`, \`createPStudioGraphicsProductionRuntime\` and \`createPStudioGraphicsProductionSession\` are exported from the PStudio Graphics Core public entry point.
+
+
+## Standalone dependency-free validation (2026-11-30)
+
+- Added the \`npm run test:pgei\` convenience script and a separate GitHub Actions job named \`PGEI standalone tests (no Three.js or npm install)\`.
+- The isolated job checks out the source, installs only Node.js, and runs the PGEI camera, runtime, production-session and dependency-boundary tests directly. It deliberately does not run \`npm install\`, so these PGEI paths are verified without resolving \`three\`, \`three-mesh-bvh\` or other npm packages.
+- The full repository CI still installs its pinned legacy Three.js dependencies for the existing production renderer smoke tests. The isolated job proves independence of the PGEI path; it does not prove that the whole PStudio application has removed Three.js.
