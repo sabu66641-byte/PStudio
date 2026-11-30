@@ -1062,6 +1062,7 @@ async function openGenesisDemo(){
  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  try{
  if(genesisDemoCancelRequested){setGenesisDemoLoading(false);return;}
+ if(typeof window.PStudioLoadLegacyThree==='function')await window.PStudioLoadLegacyThree();
  if(window.PStudio3DReady){
   const ready=await Promise.race([window.PStudio3DReady,new Promise(resolve=>setTimeout(()=>resolve(false),6000))]);
   if(!ready)throw new Error('3D renderer could not initialize. Check the Three.js connection.');
