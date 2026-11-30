@@ -56,9 +56,9 @@ export function buildPStudioSceneDrawList(core, sceneId, options = {}) {
         leases.push(lease);
         assetLeases.push(lease);
       }
-      const gpuGeometry = options.requireGpuUploads === true
-        ? core.geometryUploader?.get(entity.geometryId, geometry.revision)
-        : core.geometryUploader?.get(entity.geometryId, geometry.revision) || null;
+      const gpuGeometryLease = core.geometryUploader?.retain(entity.geometryId, geometry.revision) || null;
+      if (gpuGeometryLease) leases.push(gpuGeometryLease);
+      const gpuGeometry = gpuGeometryLease?.value || null;
       if (options.requireGpuUploads === true && !gpuGeometry) {
         throw new Error("Geometry " + geometry.id + " has not been uploaded to the active PGEI GPU resource backend.");
       }
