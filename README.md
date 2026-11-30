@@ -731,3 +731,14 @@ The ordinary `draw_water` PBR path keeps its existing depth-aware absorption/tra
 The GENESIS sky path retains the original full-resolution day/dusk/night panorama and matching PBR environment map. Its duplicate simplified Canvas sky overlay and frequent background uploads have been removed, so GENESIS no longer replaces the authored preset sky.
 
 **Validation boundary:** automated controller, shader-contract, scene-fixture and CI tests do not establish physical-device image quality or stable frame pacing. WebGL2/WebGPU visual parity, real GPU timings, camera-path capture, adapter/device-loss recovery and 60-minute hardware soak testing remain hardware qualification tasks.
+
+
+## PGEI independent ownership path (opt-in)
+
+The independent Graphics Core now composes PStudio-owned Scene, Asset, Geometry and Material cores. The Geometry Uploader creates backend GPU buffers through Graphics Resource Core, and the Scene Pipeline validates entity references and produces leased draw lists before an optional Renderer Core submission.
+
+The independent GLB loader supports the uncompressed glTF 2.0 static-scene path, including accessors and sparse accessors, geometry indices, node hierarchies, TRS/matrix transforms, morph-target data, PBR material descriptors and embedded texture sources. It rejects unsupported compression or runtime features rather than silently omitting them.
+
+The isolated legacy importer is intentionally fail-closed. It supports static Mesh-like objects and requires an injected texture importer for any legacy texture. The texture importer must return PGEI-owned decoded/encoded data; returning a Three.js Texture/Material/Object3D is rejected. Skinned meshes, instancing, line/point primitives and BackSide-only materials remain unsupported by this importer.
+
+These APIs are a migration foundation, not a replacement for the production renderer. The live editor still uses PStudio3D/Three.js until GLTF decoder coverage, shader/pass parity, GPU draw execution, scene integration and visual/temporal/lifecycle gates are complete. Keep the existing Three.js dependencies and production fallback.
