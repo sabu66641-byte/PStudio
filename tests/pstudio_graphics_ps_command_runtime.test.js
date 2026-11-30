@@ -306,7 +306,9 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
 
     modelTranslationX = 3;
     assert.equal(renderer.invalidateAsset('bird'), true);
-    for (let attempt = 0; attempt < 40 && renderer.getModelStatus('bird').revision === firstModelRevision; attempt++) {
+    for (let attempt = 0; attempt < 100 &&
+      (renderer.getModelStatus('bird').state !== 'ready' || renderer.getModelStatus('bird').revision === firstModelRevision);
+      attempt++) {
       await new Promise(resolve => setTimeout(resolve, 0));
     }
     assert.equal(renderer.getModelStatus('bird').state, 'ready');
