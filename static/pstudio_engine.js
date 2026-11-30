@@ -24,7 +24,7 @@
     if (pgeiBootPromise) return pgeiBootPromise;
     pgeiBootPromise = (async () => {
       try {
-        const module = await import('./pstudio_graphics_ps_command_runtime.mjs');
+        const module = await import('/static/pstudio_graphics_ps_command_runtime.mjs');
         pgeiRenderer = module.createPStudioPSCommandRenderer({
           legacyCanvas: $('game-3d-canvas'),
           assetStore: () => window.PStudioAssetStore,
