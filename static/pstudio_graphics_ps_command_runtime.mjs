@@ -543,9 +543,14 @@ export function createPStudioPSCommandRenderer(options = {}) {
         decodeImage: (bytes, mimeType) => decodePStudioImageRgba8(bytes, mimeType),
         resolveUri: async uri => {
           if (/^data:/i.test(uri)) return uri;
-          const resourceName = decodeURIComponent(String(uri).split(/[?#]/,1)[0].split('/').pop() || '');
-          const external = await store.get(resourceName,{cache:false});
-          if (!external) throw new Error('PGEI external glTF resource not found in PStudio Asset Store: ' + resourceName);
+          const uriPath = decodeURIComponent(String(uri).split(/[?#]/,1)[0]).replace(/\\/g, '/').replace(/^\.\//, '');
+          const candidates = [...new Set([uriPath, uriPath.split('/').pop()].filter(Boolean))];
+          let external = null, resourceName = '';
+          for (const candidate of candidates) {
+            external = await store.get(candidate,{cache:false});
+            if (external) { resourceName = candidate; break; }
+          }
+          if (!external) throw new Error('PGEI external glTF resource not found in PStudio Asset Store: ' + candidates.join(' or '));
           return typeof Blob !== 'undefined' && external instanceof Blob ? await external.arrayBuffer() : external;
         }});
       if (result.report.unsupported.length) {
