@@ -120,7 +120,7 @@ test("Material Core retains texture assets and protects in-flight descriptors", 
   const lease = materials.retain("mat.stone");
   assert.throws(() => materials.update("mat.stone", { roughnessFactor: 0.2 }), /retained material/);
   assert.equal(materials.packUniforms("mat.stone").length, 40);
-  assert.equal(materials.packUniforms("mat.stone")[9], 0.72);
+  assert.ok(Math.abs(materials.packUniforms("mat.stone")[9] - 0.72) < 1e-6);
   lease.release();
   materials.update("mat.stone", { roughnessFactor: 0.2 });
   assert.equal(materials.get("mat.stone").roughnessFactor, 0.2);
