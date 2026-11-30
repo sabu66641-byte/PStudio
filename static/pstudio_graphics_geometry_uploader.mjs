@@ -137,9 +137,9 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
     for (const entry of uploads.values()) { bufferCount += entry.bufferLeases.length; geometryLeaseCount += 1; }
     return Object.freeze({ uploadCount: uploads.size, pendingCount: pending.size, bufferCount, geometryLeaseCount, disposed });
   }
-  async function dispose() {
+  function dispose() {
     if (disposed) return false;
-    await Promise.allSettled([...pending.values()]);
+    if (pending.size > 0) throw new Error("PStudio Geometry Uploader has uploads in flight.");
     for (const entry of [...uploads.values()]) release(entry.publicValue.geometryId, entry.publicValue.revision);
     disposed = true;
     return true;
