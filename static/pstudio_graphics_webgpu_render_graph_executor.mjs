@@ -671,8 +671,18 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     "opaque-forward": async context => {
       const ids = resourceIds(context);
       const color = context.resources[ids.opaqueHdr], depth = context.resources[ids.sceneDepth];
+      const sky = context.resources[ids.skyRadiance];
       const ibl = context.resources[ids.iblSpecular];
       const brdfLut = context.resources[ids.iblBrdfLut];
+      if (sky && color && device.copyTextureToTexture) {
+        const backgroundEncoder = device.createCommandEncoder({ label: "PStudio Sky Background Composite" });
+        backgroundEncoder.copyTextureToTexture(
+          { texture: textureOf(sky) },
+          { texture: textureOf(color) },
+          { width: color.width, height: color.height, depthOrArrayLayers: 1 }
+        );
+        device.queue.submit([backgroundEncoder.finish()]);
+      }
       return renderPStudioGraphicsSceneFrame({
         ...frame, scene,
         renderTarget: {
@@ -682,7 +692,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
           iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
           brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
           width: color.width, height: color.height,
-          loadOp: "clear", depthLoadOp: "load", linearOutput: true
+          loadOp: sky ? "load" : "clear", depthLoadOp: "load", linearOutput: true
         }
       }, {
         ...api, device, canvas: { width: color.width, height: color.height },
