@@ -217,7 +217,6 @@ function collectCommandData(commandMap, options = {}) {
     geometries.push({ id, ...data });
   }
   for (const [ownerId, listValue] of commandMap.entries()) {
-    if (ownerId === '__scene__') continue;
     const list = Array.isArray(listValue) ? listValue : listValue?.draw || [];
     const ownerMaterial = { color: '#d1d5db', roughness: 0.72, metalness: 0.04, shader: 'standard' };
     for (const command of list) {
@@ -276,9 +275,9 @@ function collectCommandData(commandMap, options = {}) {
           const textureIdsMapped = Object.fromEntries(Object.entries(material.textureIds || {}).map(([slot, textureId]) => [slot, textureId ? textureMap.get(textureId) : null]));
           if (!materialIds.has(id)) { materialIds.add(id); materials.push({ ...material, id, textureIds: textureIdsMapped, baseColorTextureId: textureIdsMapped.baseColor || null }); }
         }
-        for (const entity of loaded.asset.entities) {
-          if (entity.morphWeights?.length) {
-            const error = new Error('The PGEI runtime does not yet execute this GLB morph-target animation: ' + modelName);
+        for (const geometry of loaded.asset.geometries) {
+          if (geometry.morphTargets?.length) {
+            const error = new Error('The PGEI runtime does not yet execute GLB morph-target deformation: ' + modelName);
             error.code = 'PSTUDIO_PGEI_MODEL_UNSUPPORTED';
             throw error;
           }
@@ -288,9 +287,6 @@ function collectCommandData(commandMap, options = {}) {
         for (const skin of loaded.asset.skins) skins.push({ ...skin, id: skinMap.get(skin.id),
           joints: skin.joints.map(value => nodeMap.get(value)), skeletonRoot: skin.skeletonRoot ? nodeMap.get(skin.skeletonRoot) : null });
         for (const entity of loaded.asset.entities) {
-          if (entity.morphWeights?.length) {
-            // The WebGPU scene renderer computes a GPU bind pose for static skinned assets.
-          }
           const id = prefix + entity.id;
           entities.push({ ...entity, id, geometryId: geometryMap.get(entity.geometryId),
             materialIds: entity.materialIds.map(value => materialMap.get(value)),
@@ -327,6 +323,10 @@ function collectCommandData(commandMap, options = {}) {
     metadata: { source: 'PStudio PS command adapter', timeSeconds, environmentPreset: environment.preset || 'day' }
   });
   return { scene, modelRequests: [...new Set(modelRequests)], cameraCommand: getCameraCommand(commandMap), environment };
+}
+
+export function buildPStudioGraphicsSceneFromCommands(commands, options = {}) {
+  return collectCommandData(commandListMap(commands), options);
 }
 
 export function createPStudioPSCommandRenderer(options = {}) {
@@ -400,13 +400,14 @@ export function createPStudioPSCommandRenderer(options = {}) {
       if (!store || typeof store.get !== 'function') throw new Error('PStudio binary asset store is unavailable for GLB: ' + key);
       const blob = await store.get(key,{cache:false});
       if (!blob) throw new Error('PStudio stored GLB asset was not found: ' + key);
-      const result = await loadPStudioGLTF(blob,{id:'pstudio.model.'+key,strict:false,
+      const modelInput = typeof Blob !== 'undefined' && blob instanceof Blob ? await blob.arrayBuffer() : blob;
+      const result = await loadPStudioGLTF(modelInput,{id:'pstudio.model.'+key,strict:false,
         resolveUri: async uri => {
           if (/^data:/i.test(uri)) return uri;
           const resourceName = decodeURIComponent(String(uri).split(/[?#]/,1)[0].split('/').pop() || '');
           const external = await store.get(resourceName,{cache:false});
           if (!external) throw new Error('PGEI external glTF resource not found in PStudio Asset Store: ' + resourceName);
-          return external instanceof Blob ? await external.arrayBuffer() : external;
+          return typeof Blob !== 'undefined' && external instanceof Blob ? await external.arrayBuffer() : external;
         }});
       if (result.report.unsupported.length) {
         const error = new Error('GLB uses features not yet supported by the independent PGEI runtime: ' + result.report.unsupported.map(item=>item.feature).join(', '));
@@ -423,19 +424,19 @@ export function createPStudioPSCommandRenderer(options = {}) {
   function render(commands, frame = {}) {
     if (disposed) throw new Error('PGEI PS command renderer is disposed.');
     if (!initialized || runtime?.getState?.().state !== 'ready') return false;
-    const commandMap = commandListMap(commands);
-    lastCommands = commandMap;
-    const { scene, modelRequests, cameraCommand, environment } = collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets});
-    for (const name of modelRequests) loadModel(name).then(()=>{
-      if (active && lastCommands) render(lastCommands,{timeSeconds:frame.timeSeconds});
-    }).catch(error=>showLegacy(error));
-    if (cameraCommand) {
-      camera.setPose({ position:[finite(cameraCommand.x,6),finite(cameraCommand.y,5),finite(cameraCommand.z,8)],
-        target:[finite(cameraCommand.targetX,0),finite(cameraCommand.targetY,0),finite(cameraCommand.targetZ,0)] });
-    } else camera.setPose({position:[6,5,8],target:[0,0,0]});
-    const viewport = dimensions();
-    const view = camera.setViewport(viewport);
     try {
+      const commandMap = commandListMap(commands);
+      lastCommands = commandMap;
+      const { scene, modelRequests, cameraCommand, environment } = collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets});
+      for (const name of modelRequests) loadModel(name).then(()=>{
+        if (active && lastCommands) render(lastCommands,{timeSeconds:frame.timeSeconds,deltaSeconds:frame.deltaSeconds});
+      }).catch(error=>showLegacy(error));
+      if (cameraCommand) {
+        camera.setPose({ position:[finite(cameraCommand.x,6),finite(cameraCommand.y,5),finite(cameraCommand.z,8)],
+          target:[finite(cameraCommand.targetX,0),finite(cameraCommand.targetY,0),finite(cameraCommand.targetZ,0)] });
+      } else camera.setPose({position:[6,5,8],target:[0,0,0]});
+      const viewport = dimensions();
+      const view = camera.setViewport(viewport);
       const result = runtime.render({scene,view,frameId:++frameSequence,
         timeSeconds:finite(frame.timeSeconds,0),deltaSeconds:Math.max(0,finite(frame.deltaSeconds,1/60)),
         environment:{preset:environment.preset||'day',timeOfDay:environment.timeOfDay}});
