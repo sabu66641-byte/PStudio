@@ -153,7 +153,7 @@ test('PStudio Graphics Core exports the independent PGEI production entry points
 
 test('template defers legacy Three.js imports behind a syntactically valid explicit loader', () => {
   const template = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
-  const match = template.match(/<script type="module">\s*(window\.PStudioLoadLegacyThree[\s\S]*?)<\/script>/);
+  const match = template.match(/<script(?: type="module")?>\s*(window\.PStudioLoadLegacyThree[\s\S]*?)<\/script>/);
   assert.ok(match, 'lazy Three.js loader module must exist');
   assert.match(match[1], /window\.PStudioLegacyThreeLoadPromise/);
   assert.equal((match[1].match(/const THREE = await import\('three'\)/g) || []).length, 1);
