@@ -684,7 +684,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       try { render(lastCommands,{timeSeconds:0,deltaSeconds:0}); }
       catch (error) { showLegacy(error,lastRenderSignature); }
     }
-    return removed || true;
+    return true;
   }
   function getModelStatus(name) {
     const key = String(name || '');
