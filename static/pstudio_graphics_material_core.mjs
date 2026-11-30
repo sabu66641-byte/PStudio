@@ -221,8 +221,8 @@ export function createPStudioGraphicsMaterialCore(options = {}) {
   function packUniforms(id) {
     const material = describe(id);
     if (!material) throw new Error("PStudio material not found: " + id);
-    // Stable 32-float ABI for the PGEI material uniform block (128 bytes).
-    const output = new Float32Array(36);
+    // Stable 40-float ABI for the PGEI material uniform block (160 bytes).
+    const output = new Float32Array(40);
     output.set(material.baseColorFactor, 0);
     output.set(material.emissiveFactor, 4);
     output[7] = material.emissiveStrength;
@@ -248,8 +248,7 @@ export function createPStudioGraphicsMaterialCore(options = {}) {
     output[33] = material.iridescenceFactor;
     output[34] = material.iridescenceIor;
     output[35] = material.iridescenceThicknessRange[0];
-    // The second thickness endpoint is stored in the material descriptor and is
-    // supplied as a separate shader specialization value when iridescence is used.
+    output[36] = material.iridescenceThicknessRange[1];
     return output;
   }
   function stats() {
