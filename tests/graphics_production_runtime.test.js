@@ -118,3 +118,34 @@ test('PGEI render failures request rollback without owning the legacy renderer',
   assert.equal(rollback, 'simulated PGEI frame failure');
   runtime.dispose();
 });
+
+
+test('PGEI device loss requests non-destructive rollback and leaves the legacy renderer owned by the caller', async () => {
+  const stats = { frames: [], disposed: false };
+  let rollback = null, deviceLoss = null;
+  const adapter = fakeAdapter(stats);
+  adapter.initialize = async context => {
+    stats.context = context;
+    return {
+      backend: 'webgpu',
+      deviceLost: Promise.resolve({ reason: 'unknown', message: 'simulated device loss' }),
+      render() { return false; },
+      resize() { return true; },
+      dispose() { stats.disposed = true; return true; }
+    };
+  };
+  const runtime = createPStudioGraphicsProductionRuntime({
+    canvas: {}, scene: scene(), view: view(), createAdapter: () => adapter,
+    onRollbackRequested: detail => { rollback = detail.reason; return true; },
+    onDeviceLost: detail => { deviceLoss = detail.message; }
+  });
+  await runtime.initialize();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(runtime.getState().state, 'lost');
+  assert.equal(runtime.getState().rollbackRequested, true);
+  assert.equal(rollback, 'simulated device loss');
+  assert.equal(deviceLoss, 'simulated device loss');
+  assert.equal(stats.disposed, false);
+  runtime.dispose();
+  assert.equal(stats.disposed, true);
+});
