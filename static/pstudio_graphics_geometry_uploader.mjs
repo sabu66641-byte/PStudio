@@ -101,7 +101,7 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
       }
       if (disposed) throw new Error("PStudio Geometry Uploader was disposed during upload.");
       const entry = {
-        key, geometryLease, bufferLeases, createdIds,
+        key, geometryLease, bufferLeases, createdIds, refs: 0,
         publicValue: Object.freeze({
           kind: "pstudio-geometry-gpu-upload", geometryId: descriptor.id, revision: descriptor.revision,
           topology: descriptor.topology, vertexCount: descriptor.vertexCount, indexCount: descriptor.indexCount,
@@ -135,11 +135,34 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
     pending.set(key, promise);
     return promise;
   }
+  function retain(geometryId, revision = null) {
+    assertLive();
+    let entry = null;
+    for (const value of uploads.values()) {
+      if (value.publicValue.geometryId === String(geometryId) && (revision == null || value.publicValue.revision === Number(revision))) {
+        entry = value;
+        break;
+      }
+    }
+    if (!entry) return null;
+    entry.refs += 1;
+    let released = false;
+    return Object.freeze({
+      value: entry.publicValue,
+      release() {
+        if (released) return false;
+        released = true;
+        entry.refs = Math.max(0, entry.refs - 1);
+        return true;
+      }
+    });
+  }
   function release(geometryId, revision = null) {
     assertLive();
     let removed = 0;
     for (const [key, entry] of [...uploads]) {
       if (entry.publicValue.geometryId !== String(geometryId) || (revision != null && entry.publicValue.revision !== Number(revision))) continue;
+      if (entry.refs > 0) throw new Error("Cannot release geometry GPU buffers while a scene draw list retains them.");
       uploads.delete(key);
       for (let i = entry.bufferLeases.length - 1; i >= 0; i -= 1) entry.bufferLeases[i].release();
       for (let i = entry.createdIds.length - 1; i >= 0; i -= 1) {
@@ -158,16 +181,17 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
     return null;
   }
   function stats() {
-    let bufferCount = 0, geometryLeaseCount = 0;
-    for (const entry of uploads.values()) { bufferCount += entry.bufferLeases.length; geometryLeaseCount += 1; }
-    return Object.freeze({ uploadCount: uploads.size, pendingCount: pending.size, bufferCount, geometryLeaseCount, disposed });
+    let bufferCount = 0, geometryLeaseCount = 0, retainedReferenceCount = 0;
+    for (const entry of uploads.values()) { bufferCount += entry.bufferLeases.length; geometryLeaseCount += 1; retainedReferenceCount += entry.refs; }
+    return Object.freeze({ uploadCount: uploads.size, pendingCount: pending.size, bufferCount, geometryLeaseCount, retainedReferenceCount, disposed });
   }
   function dispose() {
     if (disposed) return false;
     if (pending.size > 0) throw new Error("PStudio Geometry Uploader has uploads in flight.");
+    if ([...uploads.values()].some(entry => entry.refs > 0)) throw new Error("PStudio Geometry Uploader has retained scene draw-list leases.");
     for (const entry of [...uploads.values()]) release(entry.publicValue.geometryId, entry.publicValue.revision);
     disposed = true;
     return true;
   }
-  return Object.freeze({ kind: "pstudio-graphics-geometry-uploader", upload, get, release, stats, dispose });
+  return Object.freeze({ kind: "pstudio-graphics-geometry-uploader", upload, get, retain, release, stats, dispose });
 }
