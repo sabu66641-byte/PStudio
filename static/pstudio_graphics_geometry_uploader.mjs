@@ -77,7 +77,9 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
           format: payload.indices instanceof Uint32Array ? "uint32" : "uint16"
         });
       }
-      const morphTargets = payload.morphTargets.map((target, targetIndex) => {
+      const morphTargets = [];
+      for (let targetIndex = 0; targetIndex < payload.morphTargets.length; targetIndex += 1) {
+        const target = payload.morphTargets[targetIndex];
         const attributes = Object.create(null);
         for (const [semantic, data] of Object.entries(target.attributes)) {
           const bytes = alignedBytes(data);
@@ -95,8 +97,8 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
             arrayType: data.constructor.name
           });
         }
-        return Object.freeze({ name: target.name, attributes: Object.freeze(attributes) });
-      });
+        morphTargets.push(Object.freeze({ name: target.name, attributes: Object.freeze(attributes) }));
+      }
       if (disposed) throw new Error("PStudio Geometry Uploader was disposed during upload.");
       const entry = {
         key, geometryLease, bufferLeases, createdIds,
