@@ -80,9 +80,23 @@ test('importing PStudio-owned Graphics Core modules does not require a Three.js 
       import('../static/pstudio_graphics_webgpu_backend.mjs'),
       import('../static/pstudio_graphics_world_core.mjs'),
       import('../static/pstudio_graphics_advanced_core.mjs'),
-      import('../static/pstudio_render_graph.mjs')
+      import('../static/pstudio_render_graph.mjs'),
+      import('../static/pstudio_graphics_scene_asset.mjs'),
+      import('../static/pstudio_graphics_texture_mips.mjs'),
+      import('../static/pstudio_graphics_animation_core.mjs'),
+      import('../static/pstudio_graphics_bvh.mjs'),
+      import('../static/pstudio_graphics_gi.mjs'),
+      import('../static/pstudio_graphics_gltf_codecs.mjs'),
+      import('../static/pstudio_graphics_gltf_loader.mjs'),
+      import('../static/pstudio_graphics_webgpu_scene_renderer.mjs'),
+      import('../static/pstudio_graphics_webgpu_render_graph_executor.mjs'),
+      import('../static/pstudio_graphics_rendering_suite.mjs'),
+      import('../static/pstudio_graphics_editor_bridge.mjs'),
+      import('../static/pstudio_renderer_parity.mjs'),
+      import('../static/pstudio_pvcs.mjs'),
+      import('../static/pstudio_pvcs_browser_runner.mjs')
     ]);
-    assert.equal(modules.length, 15);
+    assert.equal(modules.length, 31);
     assert.equal(globalThis.THREE, undefined);
   } finally {
     if (previous !== undefined) globalThis.THREE = previous;
