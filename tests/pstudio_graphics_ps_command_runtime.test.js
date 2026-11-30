@@ -37,6 +37,21 @@ test('PS command stream is converted into an independent PGEI scene asset', () =
   const boxMaterial = result.scene.materials.find(material => material.id === box.materialIds[0]);
   assert.equal(boxMaterial.roughness, 0.42);
   assert.equal(boxMaterial.metallic, 0.26);
+  assert.ok(boxMaterial.baseColor[0] > 0.1 && boxMaterial.baseColor[0] < 0.3);
+  const sphere = result.scene.entities.find(entity => entity.id.startsWith('ps.entity.sphere-owner'));
+  const sphereMaterial = result.scene.materials.find(material => material.id === sphere.materialIds[0]);
+  assert.ok(sphereMaterial.baseColor[2] > sphereMaterial.baseColor[0]);
+});
+
+test('PS primitive geometry revision changes when the authored dimensions change', () => {
+  const original = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['owner', [{ type: 'box', width: 1, height: 2, depth: 3 }]]
+  ])).scene.geometries[0];
+  const updated = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['owner', [{ type: 'box', width: 2, height: 2, depth: 3 }]]
+  ])).scene.geometries[0];
+  assert.notEqual(original.revision, updated.revision);
+  assert.notDeepEqual(Array.from(original.positions), Array.from(updated.positions));
 });
 
 test('PS terrain, cylinder and capsule commands produce valid indexed PGEI geometry', () => {
