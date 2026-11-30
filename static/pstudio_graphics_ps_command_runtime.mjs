@@ -168,7 +168,7 @@ function getEnvironmentCommand(commandMap) {
 }
 function unsupportedCommand(command) {
   const type = String(command?.type || '');
-  const unsupported = new Set(['water','mirror_water','particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation','animation_blend','animation_layer','ik','locomotion','material_custom','model_mesh_collider']);
+  const unsupported = new Set(['water','mirror_water','particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation','animation_blend','animation_layer','ik','locomotion','material_custom','model_material','model_mesh_collider']);
   if (unsupported.has(type)) return type;
   if (type === 'material' && (command.shader === 'custom' || command.shader === 'normal' || command.shader === 'wireframe')) return 'material:' + String(command.shader);
   return null;
