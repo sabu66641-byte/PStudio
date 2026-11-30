@@ -92,6 +92,7 @@ function normalizeRange(input, total, label) {
 function normalizeGroups(input, range) {
   const groups = input == null ? [{ start: range.start, count: range.count, materialSlot: 0 }] : input;
   if (!Array.isArray(groups)) throw new TypeError("Geometry groups must be an array.");
+  if (groups.length === 0) throw new RangeError("Geometry must contain at least one draw group.");
   const normalized = groups.map((group, index) => {
     const start = finiteInteger(group?.start ?? 0, "Geometry group start", 0);
     const count = finiteInteger(group?.count, "Geometry group count", 1);
@@ -171,6 +172,7 @@ function normalizeGeometry(input = {}, revision = 1) {
   const indices = normalizeIndices(input.indices, normalized.vertexCount);
   const elementCount = indices ? indices.length : normalized.vertexCount;
   const drawRange = normalizeRange(input.drawRange, elementCount, "Geometry drawRange");
+  if (drawRange.count === 0) throw new RangeError("Geometry drawRange must contain at least one draw element.");
   if (topology === "triangle-list" && drawRange.count % 3 !== 0) throw new RangeError("Triangle-list draw count must be divisible by 3.");
   if (topology === "line-list" && drawRange.count % 2 !== 0) throw new RangeError("Line-list draw count must be divisible by 2.");
   if (topology === "triangle-strip" && drawRange.count < 3) throw new RangeError("Triangle-strip draw count must be at least 3.");
@@ -261,12 +263,12 @@ export function createPStudioGraphicsGeometryCore(options = {}) {
     return true;
   }
   function stats() {
-    let retainedCount = 0, estimatedBytes = 0;
+    let retainedCount = 0, retainedReferenceCount = 0, estimatedBytes = 0;
     for (const record of records.values()) {
-      if (record.refs > 0) retainedCount += 1;
+      if (record.refs > 0) { retainedCount += 1; retainedReferenceCount += record.refs; }
       estimatedBytes += record.descriptor.estimatedBytes;
     }
-    return Object.freeze({ geometryCount: records.size, retainedCount, estimatedBytes, disposed });
+    return Object.freeze({ geometryCount: records.size, retainedCount, retainedReferenceCount, estimatedBytes, disposed });
   }
   function dispose(config = {}) {
     if (disposed) return false;
