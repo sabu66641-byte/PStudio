@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildPStudioGraphicsSceneFromCommands } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
+const { loadPStudioGLTF } = require('../static/pstudio_graphics_gltf_loader.mjs');
 
 test('PS command stream is converted into an independent PGEI scene asset', () => {
   const commands = new Map([
@@ -76,4 +77,36 @@ test('PGEI PS conversion does not access a Three.js global', () => {
   } finally {
     if (previous !== undefined) globalThis.THREE = previous;
   }
+});
+
+
+function makeStaticGlb() {
+  const bin = new ArrayBuffer(36), binView = new DataView(bin);
+  [0,0,0, 1,0,0, 0,1,0].forEach((value,index)=>binView.setFloat32(index*4,value,true));
+  const json = {asset:{version:'2.0'},buffers:[{byteLength:36}],bufferViews:[{buffer:0,byteOffset:0,byteLength:36}],
+    accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3'}],
+    meshes:[{primitives:[{attributes:{POSITION:0}}]}],nodes:[{mesh:0,translation:[2,0,0]}],
+    scenes:[{nodes:[0]}],scene:0};
+  const encoded = new TextEncoder().encode(JSON.stringify(json)), padded = (encoded.length+3)&~3;
+  const total=12+8+padded+8+36, glb=new ArrayBuffer(total), view=new DataView(glb);
+  view.setUint32(0,0x46546c67,true);view.setUint32(4,2,true);view.setUint32(8,total,true);
+  view.setUint32(12,padded,true);view.setUint32(16,0x4e4f534a,true);new Uint8Array(glb,20,encoded.length).set(encoded);
+  view.setUint32(20+padded,36,true);view.setUint32(24+padded,0x004e4942,true);new Uint8Array(glb,28+padded,36).set(new Uint8Array(bin));
+  return glb;
+}
+
+test('PGEI command adapter composes stored GLB scene assets without Three.js objects', async () => {
+  const loaded = await loadPStudioGLTF(makeStaticGlb(), { id: 'model.bird' });
+  const result = buildPStudioGraphicsSceneFromCommands(
+    new Map([['player',[{type:'model',name:'bird',x:10,y:2,z:-3,scale:2}]]]),
+    { models: new Map([['bird',loaded]]) }
+  );
+  assert.equal(result.modelRequests.length,0);
+  assert.equal(result.scene.entities.length,1);
+  assert.equal(result.scene.geometries.length,1);
+  assert.equal(result.scene.nodes.length,1);
+  const entity=result.scene.entities[0];
+  assert.ok(entity.geometryId.startsWith('psmodel.bird.'));
+  assert.deepEqual(Array.from(entity.matrixWorld.slice(12,15)),[14,2,-3]);
+  assert.equal(result.scene.kind,'pstudio-graphics-scene-asset');
 });
