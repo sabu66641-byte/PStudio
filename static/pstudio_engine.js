@@ -28,6 +28,15 @@
         pgeiRenderer = module.createPStudioPSCommandRenderer({
           legacyCanvas: $('game-3d-canvas'),
           assetStore: () => window.PStudioAssetStore,
+          getAtmosphereState: () => {
+            const active = window.PStudio3D?.getGenesisEnvironment?.();
+            if (active?.state) return active.state;
+            try {
+              return window.PStudioSceneEnvironment?.getPreset?.(sceneEnvironment?.preset || 'day') || {};
+            } catch (_) {
+              return {};
+            }
+          },
           onStateChange: state => {
             const status = $('game-status');
             if (status && state?.state === 'ready') status.dataset.renderer = 'PGEI';
