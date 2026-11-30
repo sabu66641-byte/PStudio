@@ -210,9 +210,9 @@ export function createPStudioGraphicsAssetCore(options = {}) {
     return trim(domain, budgets[domain]);
   }
   function stats() {
-    let retainedCount = 0, dependentCount = 0, pinnedCount = 0, disposeErrors = 0;
+    let retainedCount = 0, retainedReferenceCount = 0, dependentCount = 0, pinnedCount = 0, disposeErrors = 0;
     for (const record of records.values()) {
-      if (record.refs > 0) retainedCount += 1;
+      if (record.refs > 0) { retainedCount += 1; retainedReferenceCount += record.refs; }
       if (record.dependents > 0) dependentCount += 1;
       if (record.pinned) pinnedCount += 1;
       disposeErrors += record.disposeErrors;
@@ -221,7 +221,7 @@ export function createPStudioGraphicsAssetCore(options = {}) {
       assetCount: records.size, pendingCount: pending.size,
       cpuBytes: total("cpu"), gpuBytes: total("gpu"),
       cpuBudgetBytes: budgets.cpu, gpuBudgetBytes: budgets.gpu,
-      retainedCount, dependentCount, pinnedCount, evictedCount: evicted,
+      retainedCount, retainedReferenceCount, dependentCount, pinnedCount, evictedCount: evicted,
       disposeErrors, disposed
     });
   }
