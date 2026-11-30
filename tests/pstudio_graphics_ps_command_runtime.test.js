@@ -152,3 +152,37 @@ test('existing PGEI Render Graph executor updates the active PS scene frame with
   assert.equal(typeof executor.execute, 'function');
   executor.dispose();
 });
+
+
+test('PGEI Render Graph GPU resource allocation preserves bounded mip chains', async () => {
+  const textureDescriptors = [];
+  const fakeDevice = {
+    createTexture(descriptor) {
+      textureDescriptors.push(descriptor);
+      return { createView() { return {}; }, destroy() {} };
+    },
+    createSampler() { return {}; },
+    createShaderModule() { return {}; },
+    createRenderPipeline() { return {}; },
+    createBindGroupLayout() { return {}; },
+    createPipelineLayout() { return {}; },
+    createCommandEncoder() { return {}; }
+  };
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'graph.mips.scene', geometries: [], materials: [], textures: [], entities: []
+  });
+  const executor = createPStudioWebGPURenderGraphExecutor({ device: fakeDevice, sceneAsset: scene });
+  const resource = await executor.backend.createResource({
+    id: 'ibl-specular-test', width: 64, height: 32, format: 'rgba16float', mipLevelCount: 6
+  });
+  assert.equal(textureDescriptors[0].mipLevelCount, 6);
+  assert.equal(resource.mipLevelCount, 6);
+  const bounded = await executor.backend.createResource({
+    id: 'oversized-mip-test', width: 16, height: 8, format: 'rgba16float', mipLevelCount: 99
+  });
+  assert.equal(textureDescriptors[1].mipLevelCount, 5);
+  assert.equal(bounded.mipLevelCount, 5);
+  resource.texture.destroy();
+  bounded.texture.destroy();
+  executor.dispose();
+});
