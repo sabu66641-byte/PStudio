@@ -401,14 +401,17 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       }
       const width = positiveDimension(descriptor.width || 1);
       const height = positiveDimension(descriptor.height || 1);
+      const maxMipLevels = Math.floor(Math.log2(Math.max(width, height))) + 1;
+      const mipLevelCount = Math.max(1, Math.min(maxMipLevels, Math.floor(Number(descriptor.mipLevelCount) || 1)));
       const isDepth = String(descriptor.format || "").startsWith("depth");
       let usage = usageFlag("RENDER_ATTACHMENT") | usageFlag("TEXTURE_BINDING") | usageFlag("COPY_SRC") | usageFlag("COPY_DST");
       if ((descriptor.usage || []).includes("storage-write")) usage |= usageFlag("STORAGE_BINDING");
       const texture = device.createTexture({
         label: "PStudio Render Graph " + descriptor.id,
-        size: [width, height, 1], format: descriptor.format || (isDepth ? "depth32float" : "rgba16float"), usage
+        size: [width, height, 1], mipLevelCount,
+        format: descriptor.format || (isDepth ? "depth32float" : "rgba16float"), usage
       });
-      return Object.freeze({ texture, view: texture.createView(), width, height, format: descriptor.format, descriptor });
+      return Object.freeze({ texture, view: texture.createView(), width, height, format: descriptor.format, mipLevelCount, descriptor });
     },
     async destroyResource(resource) { try { textureOf(resource)?.destroy?.(); } catch (_) {} },
     async barrier() { /* WebGPU tracks resource transitions at the API level. */ },
