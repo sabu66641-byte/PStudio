@@ -3,6 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { buildPStudioGraphicsSceneFromCommands } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
 const { loadPStudioGLTF } = require('../static/pstudio_graphics_gltf_loader.mjs');
+const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_scene_asset.mjs');
+const { createPStudioWebGPURenderGraphExecutor } = require('../static/pstudio_graphics_webgpu_render_graph_executor.mjs');
 
 test('PS command stream is converted into an independent PGEI scene asset', () => {
   const commands = new Map([
@@ -109,4 +111,29 @@ test('PGEI command adapter composes stored GLB scene assets without Three.js obj
   assert.ok(entity.geometryId.startsWith('psmodel.bird.'));
   assert.deepEqual(Array.from(entity.matrixWorld.slice(12,15)),[14,2,-3]);
   assert.equal(result.scene.kind,'pstudio-graphics-scene-asset');
+});
+
+
+test('existing PGEI Render Graph executor updates the active PS scene frame without rebuilding the executor', () => {
+  const fakeDevice = {
+    createTexture() { return {}; },
+    createShaderModule() { return {}; },
+    createRenderPipeline() { return {}; },
+    createBindGroupLayout() { return {}; },
+    createPipelineLayout() { return {}; },
+    createCommandEncoder() { return {}; },
+    createSampler() { return {}; }
+  };
+  const first = createPStudioGraphicsSceneAsset({ id: 'graph.first', geometries: [], materials: [], textures: [], entities: [] });
+  const second = createPStudioGraphicsSceneAsset({ id: 'graph.second', geometries: [], materials: [], textures: [], entities: [] });
+  const executor = createPStudioWebGPURenderGraphExecutor({
+    device: fakeDevice, sceneAsset: first, frame: { scene: first, timeSeconds: 0 }
+  });
+  const next = executor.setFrame({ scene: second, timeSeconds: 12, features: { water: false, post: false } });
+  assert.equal(next.scene.id, 'graph.second');
+  assert.equal(next.timeSeconds, 12);
+  assert.equal(next.features.water, false);
+  assert.equal(typeof executor.createSuite, 'function');
+  assert.equal(typeof executor.execute, 'function');
+  executor.dispose();
 });
