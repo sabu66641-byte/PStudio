@@ -38,7 +38,8 @@ test('PStudio-owned Graphics Core and Render Graph remain free of direct Three.j
     'pstudio_graphics_rendering_suite.mjs',
     'pstudio_graphics_editor_bridge.mjs',
     'pstudio_graphics_production_runtime.mjs',
-    'pstudio_graphics_production_session.mjs'
+    'pstudio_graphics_production_session.mjs',
+    'pstudio_graphics_camera.mjs'
   ];
   const patterns = [
     /from\s*['"]three(?:\/[^'"]*)?['"]/,
@@ -98,9 +99,10 @@ test('importing PStudio-owned Graphics Core modules does not require a Three.js 
       import('../static/pstudio_pvcs.mjs'),
       import('../static/pstudio_pvcs_browser_runner.mjs'),
       import('../static/pstudio_graphics_production_runtime.mjs'),
-      import('../static/pstudio_graphics_production_session.mjs')
+      import('../static/pstudio_graphics_production_session.mjs'),
+      import('../static/pstudio_graphics_camera.mjs')
     ]);
-    assert.equal(modules.length, 31);
+    assert.equal(modules.length, 32);
     assert.equal(globalThis.THREE, undefined);
   } finally {
     if (previous !== undefined) globalThis.THREE = previous;
@@ -141,4 +143,5 @@ test('PStudio Graphics Core exports the independent PGEI production entry points
   const core = await import('../static/pstudio_graphics_core.mjs');
   assert.equal(typeof core.createPStudioGraphicsProductionRuntime, 'function');
   assert.equal(typeof core.createPStudioGraphicsProductionSession, 'function');
+  assert.equal(typeof core.createPStudioGraphicsCamera, 'function');
 });
