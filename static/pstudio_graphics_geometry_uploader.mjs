@@ -46,6 +46,7 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
     const createdIds = [];
     try {
       for (const [semantic, attribute] of Object.entries(payload.attributes)) {
+        if (!attribute.vertexFormat) throw new TypeError("Geometry attribute " + semantic + " must be repacked to a WebGPU-compatible vertex format before upload.");
         const bytes = alignedBytes(attribute.data);
         const id = resourceId(descriptor.id, descriptor.revision, "vertex." + semantic);
         await resources.createGPU({
