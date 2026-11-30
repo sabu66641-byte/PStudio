@@ -338,6 +338,11 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
 test('PGEI opaque pass composites the atmosphere image before submitting PBR draws', async () => {
   const copies = [], submissions = [];
   const fakeDevice = {
+    createTexture() { return {}; },
+    createShaderModule() { throw new Error('stop after verifying the sky copy'); },
+    createRenderPipeline() { return {}; },
+    createBindGroupLayout() { return {}; },
+    createPipelineLayout() { return {}; },
     createSampler() { return {}; },
     createCommandEncoder() {
       return {
