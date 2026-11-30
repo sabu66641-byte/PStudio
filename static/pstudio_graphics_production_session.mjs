@@ -17,8 +17,6 @@ export function createPStudioGraphicsProductionSession(options = {}) {
     throw new TypeError('PGEI production session requires PStudio Graphics Asset Core.');
   }
   if (!sceneId) throw new TypeError('PGEI production session requires a sceneId.');
-  if (!options.view) throw new TypeError('PGEI production session requires an explicit camera view.');
-
   let camera = options.camera || null;
   let view = options.view || (camera && typeof camera.getView === 'function' ? camera.getView() : null);
   if (!view) throw new TypeError('PGEI production session requires a view or an independent camera.');
