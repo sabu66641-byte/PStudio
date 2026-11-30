@@ -300,3 +300,47 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
     if (previous !== undefined) globalThis.THREE = previous;
   }
 });
+
+
+test('PGEI opaque pass composites the atmosphere image before submitting PBR draws', async () => {
+  const copies = [], submissions = [];
+  const fakeDevice = {
+    createSampler() { return {}; },
+    createCommandEncoder() {
+      return {
+        copyTextureToTexture(source, destination, size) { copies.push({ source, destination, size }); },
+        finish() { return { kind: 'fake-command-buffer' }; }
+      };
+    },
+    queue: { submit(items) { submissions.push(items); } }
+  };
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'graph.sky-composite', geometries: [], materials: [], textures: [], entities: []
+  });
+  const executor = createPStudioWebGPURenderGraphExecutor({
+    device: fakeDevice, sceneAsset: scene,
+    frame: { scene, view: { viewProjectionMatrix: [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] } }
+  });
+  const texture = name => ({ name });
+  const resource = name => ({
+    texture: texture(name), view: { name: name + '-view' },
+    width: 8, height: 4, format: 'rgba16float'
+  });
+  const resources = {
+    sky: resource('sky'), opaque: resource('opaque'), depth: resource('depth'),
+    ibl: resource('ibl'), brdf: resource('brdf'), diffuse: resource('diffuse')
+  };
+  await assert.rejects(executor.handlers['opaque-forward']({
+    resourceIds: {
+      skyRadiance: 'sky', opaqueHdr: 'opaque', sceneDepth: 'depth',
+      iblSpecular: 'ibl', iblBrdfLut: 'brdf', iblDiffuse: 'diffuse'
+    },
+    resources
+  }));
+  assert.equal(copies.length, 1);
+  assert.equal(copies[0].source.texture.name, 'sky');
+  assert.equal(copies[0].destination.texture.name, 'opaque');
+  assert.deepEqual(copies[0].size, { width: 8, height: 4, depthOrArrayLayers: 1 });
+  assert.equal(submissions.length, 1);
+  executor.dispose();
+});
