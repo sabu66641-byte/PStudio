@@ -135,3 +135,10 @@ test('legacy Three.js WebGPU adapter imports its runtime only when explicitly in
   assert.equal(backend.dispose(), false);
   assert.equal(disposed, 1);
 });
+
+
+test('PStudio Graphics Core exports the independent PGEI production entry points', async () => {
+  const core = await import('../static/pstudio_graphics_core.mjs');
+  assert.equal(typeof core.createPStudioGraphicsProductionRuntime, 'function');
+  assert.equal(typeof core.createPStudioGraphicsProductionSession, 'function');
+});
