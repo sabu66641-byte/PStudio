@@ -149,3 +149,21 @@ test('PStudio Graphics Core exports the independent PGEI production entry points
   assert.equal(typeof core.createPStudioGraphicsProductionSession, 'function');
   assert.equal(typeof core.createPStudioGraphicsCamera, 'function');
 });
+
+
+test('template defers legacy Three.js imports behind a syntactically valid explicit loader', () => {
+  const template = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const match = template.match(/<script type="module">\s*(window\.PStudioLoadLegacyThree[\s\S]*?)<\/script>/);
+  assert.ok(match, 'lazy Three.js loader module must exist');
+  assert.match(match[1], /window\.PStudioLegacyThreeLoadPromise/);
+  assert.equal((match[1].match(/const THREE = await import\('three'\)/g) || []).length, 1);
+  assert.doesNotMatch(match[1].split('window.PStudioLegacyThreeLoadPromise = (async () => {')[0], /import\('three'\)/);
+  assert.doesNotThrow(() => new Function('window', 'return (async () => {' + match[1] + '\n})();'));
+});
+
+test('PGEI PS runtime keeps the protected GENESIS environment on the rollback renderer', () => {
+  const adapter = fs.readFileSync(path.join(staticRoot, 'pstudio_graphics_ps_command_runtime.mjs'), 'utf8');
+  assert.match(adapter, /PSTUDIO_PGEI_ENVIRONMENT_PARITY_REQUIRED/);
+  assert.match(adapter, /fallbackLocked/);
+  assert.match(adapter, /legacyCanvas\.style\.display = 'block'/);
+});
