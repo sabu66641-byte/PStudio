@@ -16,7 +16,7 @@ const TYPE_SIZES = Object.freeze({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4
 const REQUIRED_EXTENSIONS = new Set([
   "KHR_materials_unlit", "KHR_materials_clearcoat", "KHR_materials_transmission",
   "KHR_materials_volume", "KHR_materials_sheen", "KHR_materials_specular",
-  "KHR_materials_iridescence", "KHR_texture_transform", "KHR_lights_punctual",
+  "KHR_materials_iridescence", "KHR_materials_ior", "KHR_materials_emissive_strength", "KHR_texture_transform", "KHR_lights_punctual",
   "KHR_mesh_quantization"
 ]);
 
@@ -85,10 +85,16 @@ function viewSlice(container, bufferViewIndex, byteOffset, byteLength) {
   const definition = container.json.bufferViews?.[bufferViewIndex];
   if (!definition) throw new Error("glTF references missing bufferView " + bufferViewIndex + ".");
   if (definition.buffer !== 0) throw new Error("PGEI GLB loader only accepts buffer 0.");
+  if (definition.extensions?.EXT_meshopt_compression) throw new Error("Meshopt-compressed bufferViews require the independent PGEI Meshopt decoder.");
+  const viewOffset = Number(definition.byteOffset || 0);
+  const viewLength = Number(definition.byteLength);
+  if (!Number.isSafeInteger(viewOffset) || viewOffset < 0 || !Number.isSafeInteger(viewLength) || viewLength < 0) {
+    throw new RangeError("glTF bufferView byteOffset/byteLength is invalid.");
+  }
   if (!container.binary) throw new Error("glTF bufferView has no embedded GLB BIN chunk.");
-  const start = Number(definition.byteOffset || 0) + Number(byteOffset || 0);
+  const start = viewOffset + Number(byteOffset || 0);
   const length = Number(byteLength);
-  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < 0 || length < 0 || start + length > Number(definition.byteOffset || 0) + Number(definition.byteLength)) {
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(length) || start < viewOffset || length < 0 || start + length > viewOffset + viewLength) {
     throw new RangeError("glTF bufferView accessor range is outside its declared bounds.");
   }
   const absolute = Number(definition.byteOffset || 0) + Number(byteOffset || 0);
@@ -380,6 +386,7 @@ export async function loadPStudioGLB(core, input, options = {}) {
       metallicFactor: pbr.metallicFactor ?? 1,
       roughnessFactor: pbr.roughnessFactor ?? 1,
       emissiveFactor: source.emissiveFactor || [0, 0, 0],
+      emissiveStrength: extensions.KHR_materials_emissive_strength?.emissiveStrength ?? 1,
       normalScale: [Number(source.normalTexture?.scale ?? 1), Number(source.normalTexture?.scale ?? 1)],
       occlusionStrength: source.occlusionTexture?.strength ?? 1,
       alphaMode: source.alphaMode || "OPAQUE",
@@ -439,9 +446,13 @@ export async function loadPStudioGLB(core, input, options = {}) {
     if (node.camera != null) {
       const camera = json.cameras?.[node.camera];
       if (!camera) throw new Error("glTF node references missing camera.");
-      components.camera = camera.type === "perspective"
-        ? Object.freeze({ projection: "perspective", ...camera.perspective })
-        : Object.freeze({ projection: "orthographic", ...camera.orthographic });
+      if (camera.type === "perspective") {
+        const perspective = camera.perspective || {};
+        components.camera = Object.freeze({ projection: "perspective", fov: Number(perspective.yfov || Math.PI / 3) * 180 / Math.PI, near: Number(perspective.znear || 0.1), far: Number(perspective.zfar || 1000), aspectRatio: perspective.aspectRatio == null ? null : Number(perspective.aspectRatio) });
+      } else {
+        const orthographic = camera.orthographic || {};
+        components.camera = Object.freeze({ projection: "orthographic", left: -Number(orthographic.xmag || 1), right: Number(orthographic.xmag || 1), bottom: -Number(orthographic.ymag || 1), top: Number(orthographic.ymag || 1), near: Number(orthographic.znear || 0.1), far: Number(orthographic.zfar || 1000) });
+      }
     }
     const lightIndex = node.extensions?.KHR_lights_punctual?.light;
     if (lightIndex != null) {
@@ -497,7 +508,7 @@ export async function loadPStudioGLB(core, input, options = {}) {
     for (const nodeIndex of sourceScene.nodes || []) await visitNode(nodeIndex, null);
     return Object.freeze({
       sceneId,
-      entityCount: core.scene.stats().entityCount,
+      entityCount: core.scene.snapshot(sceneId).entities.length,
       geometryIds: Object.freeze([...created.geometries]),
       materialIds: Object.freeze([...created.materials]),
       assetIds: Object.freeze([...created.assets]),
