@@ -1,6 +1,6 @@
 # PStudio Independent Graphics Engine — Architecture Foundation
 
-**Status (2026-11-29):** Phases 2–10 = 100%; Phase 11 PVCS Integration = 70%; Phase 12 Three.js Independence = 40% at repository/API-boundary scope. Phase 5 includes native SDL3 graphics backends for Vulkan/D3D12/Metal with Linux/Windows/macOS compile CI. The production UI still uses the existing PStudio3D / Three.js renderer. The independent WebGPU backend and native runtime are opt-in; neither is silently wired into the live production path.
+**Status (2026-11-29):** Phases 2–10 = 100%; Phase 11 PVCS Integration = 70%; Phase 12 Three.js Independence = 45% at repository/API-boundary scope. Phase 5 includes native SDL3 graphics backends for Vulkan/D3D12/Metal with Linux/Windows/macOS compile CI. The production UI still uses the existing PStudio3D / Three.js renderer. The independent WebGPU backend and native runtime are opt-in; neither is silently wired into the live production path.
 
 ## 1. Target dependency direction
 
@@ -193,7 +193,7 @@ The PVCS governor composes with the existing PVCS and Visual Compensation Graph 
 
 Phase 11 is 70% for the defined decision/governor/transaction foundation and the new real-callback A/B calibration runner. The calibration runner captures repeated baseline/alternative domain metrics plus bounded RGBA and temporal samples through injected live callbacks, and emits governor-compatible evidence only when context is stable. It does not yet connect to the production renderer capture path, register calibrated production candidates or automatically change quality. Candidate evidence must be collected under repeatable workload/context conditions. Remaining tasks include a curated per-scene candidate catalogue, longer temporal/edge-weighted visual evaluation, and candidate-specific adapters only where repeatable evidence warrants them.
 
-## 12. Phase 12 — Three.js Independence (40%)
+## 12. Phase 12 — Three.js Independence (45%)
 
 The repository now has an additive PGEI-owned data/ownership slice while the visible production renderer remains unchanged.
 
@@ -208,7 +208,7 @@ The repository now has an additive PGEI-owned data/ownership slice while the vis
 
 All PGEI-owned data/core/uploader/pipeline/importer modules are covered by the Three.js/browser-global import-boundary test. Geometry buffer upload is a resource-ownership path, not a complete draw pipeline. The material uniform ABI and texture bindings are descriptors, not proof that every material extension has a matching production WGSL shader.
 
-Phase 12 is **40%** at repository/API scope only. Production rendering still depends on \`window.THREE\`; the TSL modules for material conversion, environment, GI, shadows, water, clustered lighting, Toon and post-processing remain Three.js-dependent. The complete GLTF/GLB decoder chain, Draco/Meshopt/BasisU, BVH, skinned/instanced/animated model conversion, full plugin-material compatibility, GPU draw execution and editor integration have not been migrated. The pinned packages remain installed.
+Phase 12 is **40%** at repository/API scope only. Production rendering still depends on \`window.THREE\`; the TSL modules for material conversion, environment, GI, shadows, water, clustered lighting, Toon and post-processing remain Three.js-dependent. The complete GLTF/GLB extension/decoder chain, Draco/Meshopt/KTX2/BasisU transcoding, BVH, skinned/instanced/animated model conversion, full plugin-material compatibility, GPU draw execution and editor integration have not been migrated. The pinned packages remain installed.
 
 The current path is opt-in. The production WebGL2 renderer, Nov 24 sky panorama, matching PMREM/IBL source, signature water/reflection, quality defaults and Reality 55 : Anime 45 art direction remain untouched. No default backend switch or quality reduction is permitted until each production vertical slice passes API/lifecycle, visual, temporal, resource and rollback gates.
 
