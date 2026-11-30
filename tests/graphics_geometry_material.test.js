@@ -95,6 +95,10 @@ test("Geometry Uploader creates aligned GPU buffers and releases them transactio
   assert.ok(first.morphTargets[0].attributes.position.buffer);
   assert.equal(uploader.stats().uploadCount, 1);
   assert.equal(created, 5);
+  const uploadLease = uploader.retain("geo.triangle");
+  assert.ok(uploadLease);
+  assert.throws(() => uploader.release("geo.triangle"), /draw list retains/);
+  assert.equal(uploadLease.release(), true);
   assert.equal(uploader.release("geo.triangle"), 1);
   assert.equal(destroyed, 5);
   assert.equal(geometry.stats().retainedReferenceCount, 0);
