@@ -463,6 +463,9 @@ export function createPStudioPSCommandRenderer(options = {}) {
       viewport,near:0.1,far:2400,fov:55 });
     runtime = createPStudioGraphicsProductionRuntime({
       canvas, view: camera.getView(), camera,
+      createAdapter: options.createAdapter,
+      gpu: options.gpu,
+      navigatorRef: options.navigatorRef,
       now: () => globalThis.performance?.now?.() ?? Date.now(),
       onStateChange: state => { try { options.onStateChange?.(state); } catch (_) {} },
       onRollbackRequested: detail => { showLegacy(new Error(detail.reason)); return true; },
