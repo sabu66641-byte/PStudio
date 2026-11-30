@@ -43,7 +43,9 @@ test('PStudio-owned Graphics Core and Render Graph remain free of direct Three.j
   ];
   const patterns = [
     /from\s*['"]three(?:\/[^'"]*)?['"]/,
-    /import\s*\(\s*['"]three(?:\/[^'"]*)?['"]\s*\)/
+    /import\s*\(\s*['"]three(?:\/[^'"]*)?['"]\s*\)/,
+    /(?:window|globalThis)\s*\.\s*THREE\b/,
+    /\bTHREE\s*\.\s*[A-Za-z_$]/
   ];
   for (const filename of protectedFiles) {
     const source = fs.readFileSync(path.join(staticRoot, filename), 'utf8');
