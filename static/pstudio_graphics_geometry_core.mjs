@@ -1,6 +1,7 @@
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9._:/-]{0,127}$/;
 const TOPOLOGIES = new Set(["triangle-list", "triangle-strip", "line-list", "line-strip", "point-list"]);
 const ARRAY_CTORS = new Set([Float32Array, Uint8Array, Uint8ClampedArray, Int8Array, Uint16Array, Int16Array, Uint32Array, Int32Array]);
+const GPU_VERTEX_FORMATS = new Set(["float32", "float32x2", "float32x3", "float32x4", "uint32", "uint32x2", "uint32x3", "uint32x4", "sint32", "sint32x2", "sint32x3", "sint32x4", "uint16", "uint16x2", "uint16x4", "sint16", "sint16x2", "sint16x4", "unorm16x2", "unorm16x4", "snorm16x2", "snorm16x4", "uint8x2", "uint8x4", "sint8x2", "sint8x4", "unorm8x2", "unorm8x4", "snorm8x2", "snorm8x4"]);
 
 function assertId(value, label) {
   const id = String(value || "").trim();
@@ -30,10 +31,7 @@ function inferVertexFormat(data, itemSize, normalized) {
   if (data instanceof Int32Array) return "sint32" + suffix;
   if (data instanceof Uint16Array) return (normalized ? "unorm16" : "uint16") + suffix;
   if (data instanceof Int16Array) return (normalized ? "snorm16" : "sint16") + suffix;
-  if (data instanceof Uint8Array || data instanceof Uint8ClampedArray) {
-    if (itemSize === 1) return normalized ? "unorm8" : "uint8";
-    return (normalized ? "unorm8" : "uint8") + suffix;
-  }
+  if (data instanceof Uint8Array || data instanceof Uint8ClampedArray) return (normalized ? "unorm8" : "uint8") + suffix;
   if (data instanceof Int8Array) return (normalized ? "snorm8" : "sint8") + suffix;
   return null;
 }
@@ -45,10 +43,8 @@ function normalizeAttribute(name, input) {
   if (data.length === 0 || data.length % itemSize !== 0) throw new RangeError("Geometry attribute " + name + " length must be a non-zero multiple of itemSize.");
   const normalized = source.normalized === true;
   const vertexFormat = source.vertexFormat == null ? inferVertexFormat(data, itemSize, normalized) : String(source.vertexFormat);
-  if (!/^(float32|uint32|sint32|uint16|sint16|unorm16|snorm16|uint8|sint8|unorm8|snorm8)(x[234])?$/.test(vertexFormat)) {
-    throw new TypeError("Geometry attribute " + name + " has an unsupported vertex format.");
-  }
-  return Object.freeze({ data, itemSize, count: data.length / itemSize, normalized, vertexFormat });
+  if (vertexFormat != null && !GPU_VERTEX_FORMATS.has(vertexFormat)) throw new TypeError("Geometry attribute " + name + " has an unsupported WebGPU vertex format.");
+  return Object.freeze({ data, itemSize, count: data.length / itemSize, normalized, vertexFormat, gpuCompatible: vertexFormat != null });
 }
 function normalizeAttributes(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new TypeError("Geometry attributes must be a record.");
@@ -148,7 +144,7 @@ function clonePayload(record, includeData) {
   for (const [name, attribute] of Object.entries(record.attributes)) {
     attributes[name] = Object.freeze({
       itemSize: attribute.itemSize, count: attribute.count, normalized: attribute.normalized,
-      vertexFormat: attribute.vertexFormat,
+      vertexFormat: attribute.vertexFormat, gpuCompatible: attribute.gpuCompatible,
       data: includeData ? new attribute.data.constructor(attribute.data) : null
     });
   }
@@ -185,7 +181,7 @@ function normalizeGeometry(input = {}, revision = 1) {
     estimatedBytes += attribute.data.byteLength;
     attributeDescriptors[name] = Object.freeze({
       itemSize: attribute.itemSize, count: attribute.count, normalized: attribute.normalized,
-      vertexFormat: attribute.vertexFormat, byteLength: attribute.data.byteLength,
+      vertexFormat: attribute.vertexFormat, gpuCompatible: attribute.gpuCompatible, byteLength: attribute.data.byteLength,
       arrayType: attribute.data.constructor.name
     });
   }
