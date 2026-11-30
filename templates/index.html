@@ -3079,7 +3079,6 @@ window.PStudioLoadLegacyThree = () => {
   try {
   // Loaded only when an unsupported scene or explicit rollback needs the preserved legacy renderer.
   const THREE = await import('three');
-  const THREE = await import('three');
   if (String(THREE.REVISION) !== '187') {
     throw new Error(`PStudio requires Three.js r187; received r${String(THREE.REVISION || 'unknown')}.`);
   }
