@@ -228,3 +228,75 @@ test('PGEI rejects invalid or excessive decoded image dimensions', async () => {
     OffscreenCanvas: FakeCanvas
   }), /64-megapixel/);
 });
+
+
+test('PStudio PS command runtime drives the independent PGEI session and rolls unsupported scenes back', async () => {
+  const previous = globalThis.THREE;
+  const frames = [];
+  let disposed = false, fallbacks = 0;
+  const pgeiCanvas = {
+    id: '',
+    style: {},
+    setAttribute() {},
+    getBoundingClientRect() { return { width: 640, height: 360 }; },
+    remove() { this.removed = true; }
+  };
+  const legacyCanvas = {
+    style: {},
+    clientWidth: 640, clientHeight: 360,
+    cloneNode() { return pgeiCanvas; },
+    insertAdjacentElement(position, element) { this.inserted = element; }
+  };
+  const adapter = {
+    supports: () => true,
+    async initialize() {
+      return {
+        backend: 'webgpu',
+        deviceLost: new Promise(() => {}),
+        render(frame) { frames.push(frame); return true; },
+        resize() { return true; },
+        getCapabilities() { return { backend: 'webgpu', testAdapter: true }; },
+        getDevice() { return null; },
+        getCurrentSurfaceView() { return null; },
+        getMetrics() { return null; },
+        dispose() { disposed = true; return true; }
+      };
+    }
+  };
+  try {
+    delete globalThis.THREE;
+    const { createPStudioPSCommandRenderer } = await import('../static/pstudio_graphics_ps_command_runtime.mjs');
+    const renderer = createPStudioPSCommandRenderer({
+      legacyCanvas,
+      createAdapter: () => adapter,
+      onFallback() { fallbacks++; }
+    });
+    assert.equal(await renderer.initialize(), true);
+    assert.equal(renderer.getState().runtime.state, 'ready');
+    assert.equal(renderer.getState().graphAvailable, false);
+    const commands = new Map([
+      ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8, targetX: 0, targetY: 0, targetZ: 0 }]],
+      ['player', [{ type: 'box', x: 1, y: 2, z: 3, width: 2, height: 3, depth: 4, color: '#c08040' }]]
+    ]);
+    assert.equal(renderer.render(commands, { timeSeconds: 1, deltaSeconds: 1 / 60 }), true);
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].scene.entities.length, 1);
+    assert.equal(frames[0].scene.geometries.length, 1);
+    assert.equal(pgeiCanvas.style.display, 'block');
+    assert.equal(legacyCanvas.style.display, 'none');
+    const protectedScene = new Map([['__scene__', [{ type: 'environment', preset: 'day' }]]]);
+    assert.equal(renderer.render(protectedScene), false);
+    assert.equal(fallbacks, 1);
+    assert.equal(pgeiCanvas.style.display, 'none');
+    assert.equal(legacyCanvas.style.display, 'block');
+    assert.equal(renderer.getState().fallbackLocked, true);
+    assert.equal(renderer.render(protectedScene), false);
+    assert.equal(fallbacks, 1);
+    assert.equal(renderer.dispose(), true);
+    assert.equal(disposed, true);
+    assert.equal(pgeiCanvas.removed, true);
+    assert.equal(globalThis.THREE, undefined);
+  } finally {
+    if (previous !== undefined) globalThis.THREE = previous;
+  }
+});
