@@ -150,13 +150,13 @@ export function createPStudioGraphicsCore(options={}) {
   function dispose({ forceResources=false }={}) {
     if (disposed) return false;
     if (geometryUploader?.stats?.().pendingCount > 0) throw new PStudioGraphicsError('Graphics Core has geometry uploads in flight.', { code: 'PSTUDIO_GRAPHICS_GEOMETRY_UPLOADS_IN_FLIGHT' });
-    const geometryLeases = geometry.stats().retainedCount - (geometryUploader?.stats?.().geometryLeaseCount || 0);
+    const geometryLeases = geometry.stats().retainedReferenceCount - (geometryUploader?.stats?.().geometryLeaseCount || 0);
     if (geometryLeases > 0 && !forceResources) throw new PStudioGraphicsError('Graphics Core has retained geometry leases; release scene draw lists first.', { code: 'PSTUDIO_GRAPHICS_CORE_GEOMETRY_LEASES' });
     if (materials.stats().retainedCount > 0 && !forceResources) throw new PStudioGraphicsError('Graphics Core has retained material leases; release scene draw lists first.', { code: 'PSTUDIO_GRAPHICS_CORE_MATERIAL_LEASES' });
     const assetReferences = assets.stats().retainedReferenceCount ?? 0;
     const materialTextureReferences = materials.stats().textureLeaseCount ?? 0;
     if (assetReferences > materialTextureReferences && !forceResources) throw new PStudioGraphicsError('Graphics Core has retained assets; release scene draw lists and external asset leases first.', { code: 'PSTUDIO_GRAPHICS_CORE_ASSET_LEASES' });
-    if (resources.stats().retainedCount > (geometryUploader?.stats?.().bufferCount || 0) && !forceResources) {
+    if ((resources.stats().retainedReferenceCount ?? resources.stats().retainedCount) > (geometryUploader?.stats?.().bufferCount || 0) && !forceResources) {
       throw new PStudioGraphicsError('Graphics Core has externally retained GPU resources.', { code: 'PSTUDIO_GRAPHICS_CORE_RESOURCE_LEASES' });
     }
     if (compute.stats().inFlight > 0) throw new PStudioGraphicsError('Graphics Core has active compute dispatches.', { code: 'PSTUDIO_GRAPHICS_COMPUTE_IN_FLIGHT' });
