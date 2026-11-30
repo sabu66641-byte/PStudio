@@ -360,24 +360,34 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   }
   const api = options.api || {};
   const inputFrame = options.frame || {};
-  const sourceScene = options.sceneAsset || inputFrame.scene;
-  if (sourceScene?.kind !== "pstudio-graphics-scene-asset") throw new TypeError("A PStudio-owned scene asset is required for the geometry passes.");
-  const animation = inputFrame.animation || (inputFrame.animationClipId ? {
-    clipId: inputFrame.animationClipId, timeSeconds: inputFrame.timeSeconds ?? 0,
-    loop: inputFrame.animationLoop === true
-  } : null);
-  let scene = sourceScene;
-  if (animation?.clipId) {
-    scene = evaluatePStudioSceneAnimation(sourceScene, animation.clipId, animation.timeSeconds ?? inputFrame.timeSeconds ?? 0, { loop: animation.loop === true });
-  } else {
-    const geometryById = new Map(sourceScene.geometries.map(geometry => [geometry.id, geometry]));
-    const needsDeformation = sourceScene.entities.some(entity => {
-      const geometry = geometryById.get(entity.geometryId);
-      return entity.visible && (!!entity.skinId || !!geometry?.morphTargets?.length);
-    });
-    if (needsDeformation) scene = evaluatePStudioSceneBindPose(sourceScene);
+  let frame = { ...inputFrame };
+  let scene = null;
+  function setFrame(nextFrame = {}) {
+    if (disposed) throw new Error("PStudio WebGPU Render Graph executor is disposed.");
+    Object.assign(frame, nextFrame);
+    const sourceScene = frame.scene || options.sceneAsset;
+    if (sourceScene?.kind !== "pstudio-graphics-scene-asset") throw new TypeError("A PStudio-owned scene asset is required for the geometry passes.");
+    const animation = frame.animation || (frame.animationClipId ? {
+      clipId: frame.animationClipId, timeSeconds: frame.timeSeconds ?? 0,
+      loop: frame.animationLoop === true
+    } : null);
+    scene = sourceScene;
+    if (animation?.clipId) {
+      scene = evaluatePStudioSceneAnimation(sourceScene, animation.clipId, animation.timeSeconds ?? frame.timeSeconds ?? 0, { loop: animation.loop === true });
+    } else {
+      const geometryById = new Map(sourceScene.geometries.map(geometry => [geometry.id, geometry]));
+      const needsDeformation = sourceScene.entities.some(entity => {
+        const geometry = geometryById.get(entity.geometryId);
+        return entity.visible && (!!entity.skinId || !!geometry?.morphTargets?.length);
+      });
+      if (needsDeformation) scene = evaluatePStudioSceneBindPose(sourceScene);
+    }
+    frame.scene = scene;
+    frame.animation = null;
+    frame.animationClipId = null;
+    return frame;
   }
-  const frame = { ...inputFrame, scene, animation: null, animationClipId: null };
+  setFrame(frame);
   const sceneRendererState = options.sceneRendererState || {};
   const fullscreenCache = new Map();
   const depthCache = { geometry: new Map(), transforms: new Map(), pipelines: new Map() };
@@ -705,7 +715,9 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     "gi-probes": executeFullscreen("gi-probes", ["waterHdr"], "giIrradiance"),
     "volumetric-lighting": executeFullscreen("volumetric-lighting", ["waterHdr", "sceneDepth", "shadowDepth", "skyRadiance"], "volumeHdr"),
     "post-processing": executeFullscreen("post-processing", ["waterHdr", "giIrradiance", "volumeHdr"], "postHdr"),
-    "tone-map-present": executeFullscreen("tone-map-present", ["postHdr"], "outputSurface")
+    "tone-map-present": executeFullscreen("tone-map-present", [
+      frame.features?.post === true ? "postHdr" : frame.features?.water === true ? "waterHdr" : "opaqueHdr"
+    ], "outputSurface")
   });
 
   async function execute(suite, executionOptions = {}) {
@@ -741,5 +753,5 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     ...(suiteOptions || {}),
     handlers: { ...(suiteOptions?.handlers || {}), ...handlers }
   });
-  return Object.freeze({ kind: "pstudio-webgpu-render-graph-executor", backend, handlers, createSuite, execute, dispose });
+  return Object.freeze({ kind: "pstudio-webgpu-render-graph-executor", backend, handlers, createSuite, setFrame, execute, dispose });
 }
