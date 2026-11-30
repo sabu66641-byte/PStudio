@@ -752,7 +752,6 @@ function callBuiltin(c, name, a) {
     const c2=$('game-canvas'), c3=$('game-3d-canvas');
     if (mode === '3d') {
       if(c2)c2.style.display='none'; if(c3)c3.style.display='block';
-      if(!window.PStudio3D){setOutput?.('3D renderer is unavailable. Check the Three.js connection.','error');return;}
       try{
         const commands=buildScenePreview3D();
         const pgeiRendered=window.PStudioPGEI?.render?.(commands,{timeSeconds:0,deltaSeconds:0})===true;
