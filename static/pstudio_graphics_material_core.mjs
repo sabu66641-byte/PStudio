@@ -200,6 +200,7 @@ export function createPStudioGraphicsMaterialCore(options = {}) {
     assertLive();
     const record = records.get(String(id || ""));
     if (!record) throw new Error("PStudio material not found: " + id);
+    if (record.refs > 0) throw new Error("Cannot update a retained material; wait for active scene submissions to release it: " + id);
     const nextDescriptor = normalizeDescriptor({ ...record.descriptor, ...plainRecord(patch, "Material update"), id: record.descriptor.id }, ++revision);
     const nextLeases = acquireTextureLeases(nextDescriptor, assets);
     const previousLeases = record.leases;
@@ -221,7 +222,7 @@ export function createPStudioGraphicsMaterialCore(options = {}) {
     const material = describe(id);
     if (!material) throw new Error("PStudio material not found: " + id);
     // Stable 32-float ABI for the PGEI material uniform block (128 bytes).
-    const output = new Float32Array(32);
+    const output = new Float32Array(36);
     output.set(material.baseColorFactor, 0);
     output.set(material.emissiveFactor, 4);
     output[7] = material.emissiveStrength;
@@ -243,15 +244,22 @@ export function createPStudioGraphicsMaterialCore(options = {}) {
     output.set(material.sheenColorFactor, 27);
     output[30] = material.sheenRoughnessFactor;
     output[31] = material.alphaMode === "BLEND" ? 2 : material.alphaMode === "MASK" ? 1 : 0;
+    output[32] = material.doubleSided ? 1 : 0;
+    output[33] = material.iridescenceFactor;
+    output[34] = material.iridescenceIor;
+    output[35] = material.iridescenceThicknessRange[0];
+    // The second thickness endpoint is stored in the material descriptor and is
+    // supplied as a separate shader specialization value when iridescence is used.
     return output;
   }
   function stats() {
-    let retainedCount = 0, textureBindingCount = 0;
+    let retainedCount = 0, textureBindingCount = 0, textureLeaseCount = 0;
     for (const record of records.values()) {
       if (record.refs > 0) retainedCount += 1;
       textureBindingCount += Object.keys(record.descriptor.textures).length;
+      textureLeaseCount += record.leases.length;
     }
-    return Object.freeze({ materialCount: records.size, retainedCount, textureBindingCount, disposed });
+    return Object.freeze({ materialCount: records.size, retainedCount, textureBindingCount, textureLeaseCount, disposed });
   }
   function dispose(config = {}) {
     if (disposed) return false;
