@@ -327,6 +327,13 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
     assert.equal(renderer.getState().fallbackLocked, true);
     assert.equal(renderer.render(protectedScene), false);
     assert.equal(fallbacks, 1);
+
+    // A scene whose command values change must get a fresh PGEI attempt.
+    // The previous type-only signature incorrectly kept this scene locked on legacy.
+    const changedScene = new Map([['__scene__', [{ type: 'environment', preset: 'day', timeOfDay: 13 }]]]);
+    assert.equal(renderer.render(changedScene), false);
+    assert.equal(fallbacks, 2);
+    assert.equal(renderer.getState().fallbackLocked, true);
     assert.equal(renderer.dispose(), true);
     assert.equal(disposed, true);
     assert.equal(pgeiCanvas.removed, true);
