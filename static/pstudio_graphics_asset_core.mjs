@@ -108,7 +108,7 @@ export function createPStudioGraphicsAssetCore(options = {}) {
     const limit = budgets[descriptor.domain];
     if (descriptor.estimatedBytes > limit) throw new RangeError("Asset exceeds its " + descriptor.domain + " memory budget.");
     // Lock dependencies before trimming so a referenced asset cannot be evicted
-    // in the small window before the new dependent record is committed.
+    // before the new dependent record is committed.
     for (const dependencyId of descriptor.dependencies) records.get(dependencyId).dependents += 1;
     try {
       trim(descriptor.domain, limit - descriptor.estimatedBytes);
