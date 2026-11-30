@@ -80,8 +80,9 @@ export function createPStudioGraphicsProductionSession(options = {}) {
   function resize(width, height, pixelRatio = view.viewport?.pixelRatio || 1) {
     assertLive();
     const nextViewport = { ...(view.viewport || {}), width, height, pixelRatio };
-    if (camera) view = camera.getView(nextViewport);
-    else view = { ...view, viewport: nextViewport };
+    if (camera) {
+      view = typeof camera.setViewport === 'function' ? camera.setViewport(nextViewport) : camera.getView(nextViewport);
+    } else view = { ...view, viewport: nextViewport };
     runtime.setView(view);
     return true;
   }
