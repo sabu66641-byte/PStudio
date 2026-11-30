@@ -85,6 +85,7 @@ export function createPStudioGraphicsCamera(options = {}) {
   if (Math.hypot(...position.map((value, index) => value - target[index])) < 1e-8) {
     throw new RangeError('Camera position and target must be different.');
   }
+  lookAtViewMatrix(position, target, up);
 
   function getView(viewportOverride = viewport) {
     const nextViewport = validateViewport(viewportOverride);
@@ -106,34 +107,37 @@ export function createPStudioGraphicsCamera(options = {}) {
   }
 
   function setPose(patch = {}) {
-    if (patch.position != null) position = vector3(patch.position, position, 'Camera position');
-    if (patch.target != null) target = vector3(patch.target, target, 'Camera target');
-    if (patch.up != null) up = normalize(vector3(patch.up, up, 'Camera up'), 'Camera up');
-    if (Math.hypot(...position.map((value, index) => value - target[index])) < 1e-8) {
+    const nextPosition = patch.position != null ? vector3(patch.position, position, 'Camera position') : position;
+    const nextTarget = patch.target != null ? vector3(patch.target, target, 'Camera target') : target;
+    const nextUp = patch.up != null ? normalize(vector3(patch.up, up, 'Camera up'), 'Camera up') : up;
+    if (Math.hypot(...nextPosition.map((value, index) => value - nextTarget[index])) < 1e-8) {
       throw new RangeError('Camera position and target must be different.');
     }
-    // Validate the basis now so parallel up/forward vectors fail at mutation time.
-    lookAtViewMatrix(position, target, up);
+    // Validate before committing so a rejected pose cannot corrupt camera state.
+    lookAtViewMatrix(nextPosition, nextTarget, nextUp);
+    position = nextPosition;
+    target = nextTarget;
+    up = nextUp;
     return getView();
   }
 
   function setPerspective(patch = {}) {
-    type = 'perspective';
-    fov = number(patch.fov, fov, 'Camera field of view');
-    near = number(patch.near, near, 'Camera near');
-    far = number(patch.far, far, 'Camera far');
-    if (fov <= 1 || fov >= 179) throw new RangeError('Perspective field of view must be between 1 and 179 degrees.');
-    if (near <= 0 || far <= near) throw new RangeError('Camera clipping planes require 0 < near < far.');
+    const nextFov = number(patch.fov, fov, 'Camera field of view');
+    const nextNear = number(patch.near, near, 'Camera near');
+    const nextFar = number(patch.far, far, 'Camera far');
+    if (nextFov <= 1 || nextFov >= 179) throw new RangeError('Perspective field of view must be between 1 and 179 degrees.');
+    if (nextNear <= 0 || nextFar <= nextNear) throw new RangeError('Camera clipping planes require 0 < near < far.');
+    type = 'perspective'; fov = nextFov; near = nextNear; far = nextFar;
     return getView();
   }
 
   function setOrthographic(patch = {}) {
-    type = 'orthographic';
-    orthographicHeight = number(patch.height, orthographicHeight, 'Camera orthographic height');
-    near = number(patch.near, near, 'Camera near');
-    far = number(patch.far, far, 'Camera far');
-    if (orthographicHeight <= 0) throw new RangeError('Orthographic height must be positive.');
-    if (near <= 0 || far <= near) throw new RangeError('Camera clipping planes require 0 < near < far.');
+    const nextHeight = number(patch.height, orthographicHeight, 'Camera orthographic height');
+    const nextNear = number(patch.near, near, 'Camera near');
+    const nextFar = number(patch.far, far, 'Camera far');
+    if (nextHeight <= 0) throw new RangeError('Orthographic height must be positive.');
+    if (nextNear <= 0 || nextFar <= nextNear) throw new RangeError('Camera clipping planes require 0 < near < far.');
+    type = 'orthographic'; orthographicHeight = nextHeight; near = nextNear; far = nextFar;
     return getView();
   }
 
