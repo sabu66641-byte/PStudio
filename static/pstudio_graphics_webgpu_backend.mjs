@@ -368,6 +368,8 @@ export function createPStudioWebGPUCoreAdapter(options = {}) {
       await backend.initialize({ ...context, canvas: options.canvas || context.canvas });
       return Object.freeze({
         backend: 'webgpu', deviceLost: backend.deviceLost,
+        getDevice: () => backend.device,
+        getCurrentSurfaceView: () => backend.getCurrentSurfaceView(),
         render: frame => backend.render(frame), resize: (w, h, r) => backend.resize(w, h, r), waitIdle: () => backend.waitIdle(),
         getCapabilities: () => backend.getCapabilities(), dispose: () => backend.dispose()
       });
