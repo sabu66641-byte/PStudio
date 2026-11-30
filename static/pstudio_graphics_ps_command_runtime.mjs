@@ -174,7 +174,7 @@ function unsupportedCommand(command) {
   return null;
 }
 function collectCommandData(commandMap, options = {}) {
-  const geometries = [], materials = [], textures = [], entities = [], lights = [];
+  const geometries = [], materials = [], textures = [], entities = [], lights = [], nodes = [], skins = [];
   const geometryIds = new Set(), materialIds = new Set(), textureIds = new Set(), loadedModels = options.models || new Map();
   const modelRequests = [];
   const sceneCommands = commandMap.get('__scene__') || [];
@@ -230,7 +230,7 @@ function collectCommandData(commandMap, options = {}) {
         throw error;
       }
       if (command.type === 'camera' || command.type === 'environment' || command.type === 'light' ||
-          command.type === 'model_material' || command.type === 'toon_material') {
+          command.type === 'material' || command.type === 'model_material' || command.type === 'toon_material') {
         if (command.type === 'material') Object.assign(ownerMaterial, command);
         if (command.type === 'toon_material') Object.assign(ownerMaterial, { shader: 'toon' });
         if (command.type === 'light') {
@@ -282,7 +282,13 @@ function collectCommandData(commandMap, options = {}) {
             error.code = 'PSTUDIO_PGEI_MODEL_UNSUPPORTED';
             throw error;
           }
-          if (entity.skinId && !entity.skinPalette) {
+        }
+        for (const node of loaded.asset.nodes) nodes.push({ ...node, id: nodeMap.get(node.id), parentId: node.parentId ? nodeMap.get(node.parentId) : null,
+          matrix: node.matrix, worldMatrix: multiply4(transform, node.worldMatrix) });
+        for (const skin of loaded.asset.skins) skins.push({ ...skin, id: skinMap.get(skin.id),
+          joints: skin.joints.map(value => nodeMap.get(value)), skeletonRoot: skin.skeletonRoot ? nodeMap.get(skin.skeletonRoot) : null });
+        for (const entity of loaded.asset.entities) {
+          if (entity.morphWeights?.length) {
             // The WebGPU scene renderer computes a GPU bind pose for static skinned assets.
           }
           const id = prefix + entity.id;
@@ -292,16 +298,6 @@ function collectCommandData(commandMap, options = {}) {
             nodeId: entity.nodeId ? nodeMap.get(entity.nodeId) : null,
             matrixWorld: multiply4(transform, entity.matrixWorld),
             castShadow: false, receiveShadow: false });
-        }
-        for (const node of loaded.asset.nodes) {
-          // Node IDs are carried by skins and animation targets; renderer scene nodes are immutable metadata.
-        }
-        for (const skin of loaded.asset.skins) {
-          const id = skinMap.get(skin.id);
-          // Static bind-pose evaluation needs the matching prefixed node references.
-          const joints = skin.joints.map(value => nodeMap.get(value));
-          const inverseBindMatrices = skin.inverseBindMatrices;
-          void id; void joints; void inverseBindMatrices;
         }
         continue;
       }
@@ -325,7 +321,7 @@ function collectCommandData(commandMap, options = {}) {
   }
   const scene = createPStudioGraphicsSceneAsset({
     id: 'pstudio.ps-command-scene', revision: Math.max(1,Math.floor(finite(options.revision,1))),
-    geometries, materials, textures, entities, clearColor,
+    geometries, materials, textures, entities, nodes, skins, clearColor,
     lighting: { lights, ambientColor: ambient, sunDirection: night ? [0.1,-0.92,0.22] : dusk ? [-0.48,-0.62,-0.61] : [-0.45,-0.82,-0.36],
       sunColor: defaultLight, sunIntensity: night ? 0.14 : dusk ? 0.7 : 1.0 },
     metadata: { source: 'PStudio PS command adapter', timeSeconds, environmentPreset: environment.preset || 'day' }
@@ -410,7 +406,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
           const resourceName = decodeURIComponent(String(uri).split(/[?#]/,1)[0].split('/').pop() || '');
           const external = await store.get(resourceName,{cache:false});
           if (!external) throw new Error('PGEI external glTF resource not found in PStudio Asset Store: ' + resourceName);
-          return external;
+          return external instanceof Blob ? await external.arrayBuffer() : external;
         }});
       if (result.report.unsupported.length) {
         const error = new Error('GLB uses features not yet supported by the independent PGEI runtime: ' + result.report.unsupported.map(item=>item.feature).join(', '));
