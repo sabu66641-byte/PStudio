@@ -189,7 +189,7 @@ function normalizeGeometry(input = {}, revision = 1) {
   const descriptor = Object.freeze({
     id, revision, topology, vertexCount: normalized.vertexCount, indexCount: indices?.length || 0,
     indexed: !!indices, drawRange, groups, attributes: Object.freeze(attributeDescriptors),
-    morphTargetCount: morphTargets.length, bounds: bounds(normalized.attributes.position),
+    morphTargetCount: morphTargets.length, morphTargetsRelative: input.morphTargetsRelative === true, bounds: bounds(normalized.attributes.position),
     estimatedBytes
   });
   return { id, descriptor, attributes: normalized.attributes, indices, morphTargets, refs: 0 };
