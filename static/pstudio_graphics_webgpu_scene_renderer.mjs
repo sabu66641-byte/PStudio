@@ -1601,6 +1601,8 @@ export function createPStudioWebGPUSceneAdapter(options = {}) {
         resize: (width, height, pixelRatio) => !disposed && handle.resize(width, height, pixelRatio),
         waitIdle: optionsArg => !disposed ? handle.waitIdle(optionsArg) : Promise.resolve(false),
         getCapabilities: () => handle.getCapabilities(),
+        getDevice: () => handle.getDevice?.() || null,
+        getCurrentSurfaceView: () => handle.getCurrentSurfaceView?.() || null,
         getMetrics: () => Object.freeze({ ...(state.gpuTiming || { gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query' }) }),
         dispose() {
           if (disposed) return false;
