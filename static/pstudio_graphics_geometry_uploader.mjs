@@ -11,20 +11,21 @@ function resourceId(geometryId, revision, semantic) {
 }
 
 /**
- * Uploads PStudio-owned geometry through Graphics Resource Core.
- * Buffer lifetime is retained independently of the source arrays and is released
- * transactionally; device recovery is delegated to Resource Core rehydration.
+ * Uploads PStudio-owned geometry through Graphics Resource Core. Uploads are
+ * deduplicated per geometry revision and hold leases on both CPU geometry and
+ * GPU buffers until explicitly released.
  */
 export function createPStudioGraphicsGeometryUploader(options = {}) {
   const geometry = options.geometry;
   const resources = options.resources;
-  if (!geometry || typeof geometry.get !== "function" || typeof geometry.retain !== "function") {
+  if (!geometry || typeof geometry.get !== "function" || typeof geometry.retain !== "function" || typeof geometry.describe !== "function") {
     throw new TypeError("Geometry Uploader requires PStudio Geometry Core.");
   }
-  if (!resources || typeof resources.createGPU !== "function" || typeof resources.retain !== "function") {
+  if (!resources || typeof resources.createGPU !== "function" || typeof resources.retain !== "function" || typeof resources.remove !== "function") {
     throw new TypeError("Geometry Uploader requires PStudio Graphics Resource Core with a GPU backend.");
   }
   const uploads = new Map();
+  const pending = new Map();
   let disposed = false;
 
   function assertLive() {
@@ -33,15 +34,7 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
   function keyFor(descriptor) {
     return descriptor.id + "@" + descriptor.revision;
   }
-  async function upload(geometryId) {
-    assertLive();
-    const geometryLease = geometry.retain(geometryId);
-    const descriptor = geometryLease.descriptor;
-    const key = keyFor(descriptor);
-    if (uploads.has(key)) {
-      geometryLease.release();
-      return uploads.get(key).publicValue;
-    }
+  async function uploadOwned(geometryId, descriptor, geometryLease, key) {
     const payload = geometry.get(geometryId);
     if (!payload || payload.descriptor.revision !== descriptor.revision) {
       geometryLease.release();
@@ -83,6 +76,7 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
           format: payload.indices instanceof Uint32Array ? "uint32" : "uint16"
         });
       }
+      if (disposed) throw new Error("PStudio Geometry Uploader was disposed during upload.");
       const entry = {
         key, geometryLease, bufferLeases, createdIds,
         publicValue: Object.freeze({
@@ -102,6 +96,19 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
       geometryLease.release();
       throw error;
     }
+  }
+  function upload(geometryId) {
+    assertLive();
+    const descriptor = geometry.describe(geometryId);
+    if (!descriptor) return Promise.reject(new Error("PStudio geometry not found: " + geometryId));
+    const key = keyFor(descriptor);
+    const cached = uploads.get(key);
+    if (cached) return Promise.resolve(cached.publicValue);
+    if (pending.has(key)) return pending.get(key);
+    const geometryLease = geometry.retain(geometryId);
+    const promise = uploadOwned(geometryId, descriptor, geometryLease, key).finally(() => pending.delete(key));
+    pending.set(key, promise);
+    return promise;
   }
   function release(geometryId, revision = null) {
     assertLive();
@@ -126,12 +133,13 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
     return null;
   }
   function stats() {
-    let bufferCount = 0;
-    for (const entry of uploads.values()) bufferCount += entry.bufferLeases.length;
-    return Object.freeze({ uploadCount: uploads.size, bufferCount, disposed });
+    let bufferCount = 0, geometryLeaseCount = 0;
+    for (const entry of uploads.values()) { bufferCount += entry.bufferLeases.length; geometryLeaseCount += 1; }
+    return Object.freeze({ uploadCount: uploads.size, pendingCount: pending.size, bufferCount, geometryLeaseCount, disposed });
   }
-  function dispose() {
+  async function dispose() {
     if (disposed) return false;
+    await Promise.allSettled([...pending.values()]);
     for (const entry of [...uploads.values()]) release(entry.publicValue.geometryId, entry.publicValue.revision);
     disposed = true;
     return true;
