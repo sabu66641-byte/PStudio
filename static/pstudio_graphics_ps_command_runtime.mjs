@@ -342,6 +342,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let initialized = false;
   let active = false;
   let disposed = false;
+  let fallbackLocked = false;
+  let fallbackSignature = '';
   let revision = 0;
   let frameSequence = 0;
   let lastCommands = null;
@@ -356,8 +358,10 @@ export function createPStudioPSCommandRenderer(options = {}) {
     legacyCanvas.style.display = 'none';
     active = true;
   }
-  function showLegacy(reason) {
+  function showLegacy(reason, signature = '') {
     active = false;
+    fallbackLocked = true;
+    if (signature) fallbackSignature = signature;
     canvas.style.display = 'none';
     legacyCanvas.style.display = 'block';
     lastError = reason instanceof Error ? reason : new Error(String(reason || 'PGEI returned to the legacy renderer.'));
@@ -424,9 +428,22 @@ export function createPStudioPSCommandRenderer(options = {}) {
   function render(commands, frame = {}) {
     if (disposed) throw new Error('PGEI PS command renderer is disposed.');
     if (!initialized || runtime?.getState?.().state !== 'ready') return false;
+    const commandMap = commandListMap(commands);
+    const signature = [...commandMap.entries()].map(([owner, list]) =>
+      String(owner) + ':' + (Array.isArray(list) ? list : list?.draw || [])
+        .map(command => String(command?.type || '') + (command?.type === 'model' ? ':' + String(command.name || '') : ''))
+        .join(',')
+    ).join('|');
+    if (fallbackLocked && signature === fallbackSignature) return false;
+    if (fallbackLocked && signature !== fallbackSignature) fallbackLocked = false;
     try {
-      const commandMap = commandListMap(commands);
       lastCommands = commandMap;
+      const environmentCommand = getEnvironmentCommand(commandMap);
+      if (environmentCommand) {
+        const error = new Error('The existing PStudio GENESIS/time-of-day sky and environment effects are not yet parity-validated in PGEI; preserving the legacy renderer.');
+        error.code = 'PSTUDIO_PGEI_ENVIRONMENT_PARITY_REQUIRED';
+        throw error;
+      }
       const { scene, modelRequests, cameraCommand, environment } = collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets});
       for (const name of modelRequests) loadModel(name).then(()=>{
         if (active && lastCommands) render(lastCommands,{timeSeconds:frame.timeSeconds,deltaSeconds:frame.deltaSeconds});
@@ -443,7 +460,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       if (result) showPGEI();
       return result;
     } catch (error) {
-      showLegacy(error);
+      showLegacy(error, signature);
       return false;
     }
   }
@@ -466,5 +483,5 @@ export function createPStudioPSCommandRenderer(options = {}) {
   return Object.freeze({kind:'pstudio-pgei-ps-command-renderer',canvas,initialize,render,resize,
     isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,
       modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
-      runtime:runtime?.getState?.()||null}),dispose});
+      fallbackLocked, runtime:runtime?.getState?.()||null}),dispose});
 }
