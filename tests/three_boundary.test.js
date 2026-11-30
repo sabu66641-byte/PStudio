@@ -36,7 +36,9 @@ test('PStudio-owned Graphics Core and Render Graph remain free of direct Three.j
     'pstudio_graphics_bvh.mjs',
     'pstudio_graphics_gltf_loader.mjs',
     'pstudio_graphics_rendering_suite.mjs',
-    'pstudio_graphics_editor_bridge.mjs'
+    'pstudio_graphics_editor_bridge.mjs',
+    'pstudio_graphics_production_runtime.mjs',
+    'pstudio_graphics_production_session.mjs'
   ];
   const patterns = [
     /from\s*['"]three(?:\/[^'"]*)?['"]/,
@@ -94,9 +96,11 @@ test('importing PStudio-owned Graphics Core modules does not require a Three.js 
       import('../static/pstudio_graphics_editor_bridge.mjs'),
       import('../static/pstudio_renderer_parity.mjs'),
       import('../static/pstudio_pvcs.mjs'),
-      import('../static/pstudio_pvcs_browser_runner.mjs')
+      import('../static/pstudio_pvcs_browser_runner.mjs'),
+      import('../static/pstudio_graphics_production_runtime.mjs'),
+      import('../static/pstudio_graphics_production_session.mjs')
     ]);
-    assert.equal(modules.length, 31);
+    assert.equal(modules.length, 33);
     assert.equal(globalThis.THREE, undefined);
   } finally {
     if (previous !== undefined) globalThis.THREE = previous;
