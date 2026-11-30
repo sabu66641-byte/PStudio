@@ -77,6 +77,26 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
           format: payload.indices instanceof Uint32Array ? "uint32" : "uint16"
         });
       }
+      const morphTargets = payload.morphTargets.map((target, targetIndex) => {
+        const attributes = Object.create(null);
+        for (const [semantic, data] of Object.entries(target.attributes)) {
+          const bytes = alignedBytes(data);
+          const id = resourceId(descriptor.id, descriptor.revision, "morph." + targetIndex + "." + semantic);
+          await resources.createGPU({
+            id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
+            usage: ["vertex", "copy-dst"],
+            metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic: "morph." + targetIndex + "." + semantic, morphTarget: target.name }
+          }, { initialData: bytes });
+          createdIds.push(id);
+          const lease = resources.retain(id);
+          bufferLeases.push(lease);
+          attributes[semantic] = Object.freeze({
+            resourceId: id, buffer: lease.value.handle, byteLength: data.byteLength,
+            arrayType: data.constructor.name
+          });
+        }
+        return Object.freeze({ name: target.name, attributes: Object.freeze(attributes) });
+      });
       if (disposed) throw new Error("PStudio Geometry Uploader was disposed during upload.");
       const entry = {
         key, geometryLease, bufferLeases, createdIds,
@@ -84,6 +104,8 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
           kind: "pstudio-geometry-gpu-upload", geometryId: descriptor.id, revision: descriptor.revision,
           topology: descriptor.topology, vertexCount: descriptor.vertexCount, indexCount: descriptor.indexCount,
           drawRange: descriptor.drawRange, groups: descriptor.groups,
+          morphTargetsRelative: descriptor.morphTargetsRelative === true,
+          morphTargets: Object.freeze(morphTargets),
           vertexBuffers: Object.freeze(bufferViews), indexBuffer
         })
       };
