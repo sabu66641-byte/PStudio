@@ -73,7 +73,7 @@ export function createPStudioGraphicsProductionSession(options = {}) {
       throw new TypeError('PGEI camera must implement getView(viewport).');
     }
     camera = nextCamera;
-    view = camera.getView(view.viewport);
+    view = typeof camera.setViewport === 'function' ? camera.setViewport(view.viewport) : camera.getView(view.viewport);
     return runtime.setView(view);
   }
 
