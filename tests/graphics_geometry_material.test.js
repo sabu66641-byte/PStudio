@@ -175,3 +175,34 @@ test("Scene pipeline rejects unresolved references and releases partial leases o
   assert.equal(core.geometry.stats().retainedReferenceCount, 0);
   assert.equal(core.dispose(), true);
 });
+
+
+test("Scene draw lists retain uploaded GPU geometry until explicit release", async () => {
+  const hal = mockHal();
+  const backend = {
+    backend: "webgpu",
+    createResource: async descriptor => ({
+      handle: { id: descriptor.id },
+      dispose: () => true
+    }),
+    destroyResource: () => true
+  };
+  const core = createPStudioGraphicsCore({ hal, gpuRuntime: backend });
+  core.scene.createScene({ id: "scene.gpu" });
+  core.geometry.register(triangleGeometry());
+  core.materials.register({ id: "mat.gpu", roughnessFactor: 0.5 });
+  core.scene.createEntity({
+    id: "entity.gpu", sceneId: "scene.gpu",
+    geometryId: "geo.triangle", materialIds: ["mat.gpu"]
+  });
+  await core.geometryUploader.upload("geo.triangle");
+  const drawList = core.buildSceneDrawList("scene.gpu", { requireGpuUploads: true });
+  assert.equal(drawList.draws[0].gpuGeometry.vertexCount, 3);
+  assert.equal(core.geometryUploader.stats().retainedReferenceCount, 1);
+  assert.throws(() => core.geometryUploader.release("geo.triangle"), /draw list retains/);
+  assert.throws(() => core.dispose(), /retained geometry leases/);
+  drawList.release();
+  assert.equal(core.geometryUploader.stats().retainedReferenceCount, 0);
+  assert.equal(core.geometryUploader.release("geo.triangle"), 1);
+  assert.equal(core.dispose(), true);
+});
