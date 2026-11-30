@@ -34,6 +34,8 @@ function fakeAdapter(stats) {
         resize(w, h, ratio) { stats.resize = [w, h, ratio]; return true; },
         waitIdle() { return Promise.resolve(true); },
         getCapabilities() { return { backend: 'webgpu', test: true }; },
+        getDevice() { return stats.device || null; },
+        getCurrentSurfaceView() { return stats.surfaceView || null; },
         getMetrics() { return { gpuRenderMs: null, gpuTimingFresh: false }; },
         dispose() { stats.disposed = true; return true; }
       };
