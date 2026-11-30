@@ -20,7 +20,7 @@ This is an engineering translation of high-end real-time rendering research, not
 
 | Area | Existing base | Remaining production gap |
 |---|---|---|
-| Renderer ownership | PStudio contracts, Asset/Scene, Render Graph, direct WebGPU scene renderer | Production bridge still requires Three.js Scene/Camera; website and package still import Three.js/GLTFLoader |
+| Renderer ownership | PStudio contracts, native Scene/Asset Core, editor bridge, direct WebGPU scene renderer and new Three.js-free production session | Existing full game-engine production entry still requires Three.js Scene/Camera; website and package still load Three.js/GLTFLoader |
 | Geometry | BVH, instancing, world LOD and streaming APIs | No complete PStudio meshlet/cluster visibility pipeline with GPU culling/occlusion and production executor |
 | Assets | GLB + JSON glTF loader, sparse accessors, caller-controlled URI resolver for external buffers/images, codec adapter seams | Offline/versioned vendored Draco/Basis/Meshopt distributions remain; resolver policy and fetch lifecycle belong to the host application |
 | Materials | PBR, toon/unlit, clearcoat, sheen, specular, transmission/volume slots | Anisotropy, iridescence, dispersion, diffuse transmission; extension texture-array mip/format validation |
@@ -80,3 +80,19 @@ Promotion evidence must include: exact matching scene/camera/time/environment/ex
 - NVIDIA: [RTXDI / ReSTIR SDK](https://github.com/NVIDIA-RTX/RTXDI)
 - W3C: [WebGPU Candidate Recommendation Draft, 2026-05-12](https://www.w3.org/TR/2026/CRD-webgpu-20260512/)
 - Khronos: [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html), [extension registry](https://github.com/KhronosGroup/glTF/blob/main/extensions/README.md), [Meshopt compression](https://github.com/KhronosGroup/glTF/blob/main/extensions/2.0/Khronos/KHR_meshopt_compression/README.md)
+
+
+## PGEI production session integration (2026-11-30)
+
+A Three.js-free vertical slice now connects the PStudio-owned Scene Core and Asset Core to the direct PGEI WebGPU scene renderer:
+
+- \`static/pstudio_graphics_production_runtime.mjs\` owns the direct PGEI scene adapter lifecycle, explicit camera view matrices, frame construction, resize, GPU metrics, device-loss reporting and rollback notification. It accepts only a PStudio scene asset and a PGEI view descriptor; it does not accept a Three.js Scene or Camera.
+- \`static/pstudio_graphics_production_session.mjs\` composes that runtime with \`pstudio_graphics_editor_bridge.mjs\`. Scene Core snapshots and Asset Core geometry/material descriptors are synchronized to a PStudio-owned scene asset and passed directly to the renderer.
+- The session preserves editor operations (selection, inspection, hierarchy mutation, play/pause and BVH picking) and releases Asset Core leases on disposal.
+- The runtime accepts editor-frame timing (\`timeSeconds\`, \`deltaSeconds\`, \`frameId\`) as well as direct frame timing, so the native editor bridge can call it as a renderer without a Three.js adapter.
+- On initialization, render, or WebGPU device-loss failure, an optional \`onRollbackRequested\` callback notifies the application. The PGEI session does not destroy or own the legacy renderer; the application retains responsibility for switching back. This makes rollback non-destructive while migration is in progress.
+- The dependency-boundary test now imports 33 PStudio-owned modules without \`globalThis.THREE\`, including the new runtime and production session. Dedicated tests cover direct adapter initialization, scene/camera updates, editor synchronization, pause behavior, resizing and lease release.
+
+This is a functioning independent PGEI production-session path for the PStudio-native Scene Core / Asset Core editor pipeline. It is **not** the complete replacement of the existing full game engine: \`static/pstudio_3d_engine.js\`, the old production bridge, site CDN imports and pinned npm dependencies still contain Three.js responsibilities. They remain as the compatibility path until their scene, camera, assets, effects and editor integrations are migrated and verified. Do not remove the CDN or npm dependencies on the strength of these tests alone.
+
+The fake-adapter tests validate lifecycle and data flow, not real browser WebGPU rendering, shader validity on a physical GPU, visual parity, performance, memory or device-loss recovery on hardware. Those remain production promotion gates.
