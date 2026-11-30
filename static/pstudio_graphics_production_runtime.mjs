@@ -297,6 +297,8 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
     requestRollback,
     waitIdle: () => handle?.waitIdle?.() || Promise.resolve(false),
     getCapabilities: () => handle?.getCapabilities?.() || null,
+    getDevice: () => handle?.getDevice?.() || null,
+    getCurrentSurfaceView: () => handle?.getCurrentSurfaceView?.() || null,
     getMetrics: () => handle?.getMetrics?.() || null,
     getState,
     dispose
