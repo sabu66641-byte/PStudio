@@ -97,12 +97,12 @@ test('PGEI PS conversion does not access a Three.js global', () => {
 });
 
 
-function makeStaticGlb() {
+function makeStaticGlb(translationX = 2) {
   const bin = new ArrayBuffer(36), binView = new DataView(bin);
   [0,0,0, 1,0,0, 0,1,0].forEach((value,index)=>binView.setFloat32(index*4,value,true));
   const json = {asset:{version:'2.0'},buffers:[{byteLength:36}],bufferViews:[{buffer:0,byteOffset:0,byteLength:36}],
     accessors:[{bufferView:0,componentType:5126,count:3,type:'VEC3'}],
-    meshes:[{primitives:[{attributes:{POSITION:0}}]}],nodes:[{mesh:0,translation:[2,0,0]}],
+    meshes:[{primitives:[{attributes:{POSITION:0}}]}],nodes:[{mesh:0,translation:[translationX,0,0]}],
     scenes:[{nodes:[0]}],scene:0};
   const encoded = new TextEncoder().encode(JSON.stringify(json)), padded = (encoded.length+3)&~3;
   const total=12+8+padded+8+36, glb=new ArrayBuffer(total), view=new DataView(glb);
@@ -233,7 +233,14 @@ test('PGEI rejects invalid or excessive decoded image dimensions', async () => {
 test('PStudio PS command runtime drives the independent PGEI session and rolls unsupported scenes back', async () => {
   const previous = globalThis.THREE;
   const frames = [];
-  let disposed = false, fallbacks = 0;
+  let disposed = false, fallbacks = 0, reads = 0, modelTranslationX = 2;
+  const assetStore = {
+    async get(name) {
+      if (name !== 'bird') return null;
+      reads++;
+      return new Blob([makeStaticGlb(modelTranslationX)], { type: 'model/gltf-binary' });
+    }
+  };
   const pgeiCanvas = {
     id: '',
     style: {},
@@ -268,6 +275,7 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
     const { createPStudioPSCommandRenderer } = await import('../static/pstudio_graphics_ps_command_runtime.mjs');
     const renderer = createPStudioPSCommandRenderer({
       legacyCanvas,
+      assetStore: () => assetStore,
       createAdapter: () => adapter,
       onFallback() { fallbacks++; }
     });
@@ -284,6 +292,31 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
     assert.equal(frames[0].scene.geometries.length, 1);
     assert.equal(pgeiCanvas.style.display, 'block');
     assert.equal(legacyCanvas.style.display, 'none');
+
+    const modelCommands = new Map([['bird-owner', [{ type: 'model', name: 'bird', x: 10, y: 0, z: 0, scale: 1 }]]]);
+    assert.equal(renderer.render(modelCommands), true);
+    for (let attempt = 0; attempt < 40 && renderer.getModelStatus('bird').state !== 'ready'; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    assert.equal(renderer.getModelStatus('bird').state, 'ready');
+    const firstModelRevision = renderer.getModelStatus('bird').revision;
+    const firstModelEntity = frames.at(-1).scene.entities[0];
+    assert.ok(firstModelEntity.geometryId.startsWith('psmodel.bird.' + firstModelRevision + '.'));
+    assert.deepEqual(Array.from(firstModelEntity.matrixWorld.slice(12, 15)), [12, 0, 0]);
+
+    modelTranslationX = 3;
+    assert.equal(renderer.invalidateAsset('bird'), true);
+    for (let attempt = 0; attempt < 40 && renderer.getModelStatus('bird').revision === firstModelRevision; attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    assert.equal(renderer.getModelStatus('bird').state, 'ready');
+    const secondModelRevision = renderer.getModelStatus('bird').revision;
+    const secondModelEntity = frames.at(-1).scene.entities[0];
+    assert.notEqual(secondModelRevision, firstModelRevision);
+    assert.ok(secondModelEntity.geometryId.startsWith('psmodel.bird.' + secondModelRevision + '.'));
+    assert.deepEqual(Array.from(secondModelEntity.matrixWorld.slice(12, 15)), [13, 0, 0]);
+    assert.equal(reads, 2);
+
     const protectedScene = new Map([['__scene__', [{ type: 'environment', preset: 'day' }]]]);
     assert.equal(renderer.render(protectedScene), false);
     assert.equal(fallbacks, 1);
