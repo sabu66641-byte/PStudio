@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildPStudioGraphicsSceneFromCommands, decodePStudioImageRgba8 } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
+const { buildPStudioGraphicsSceneFromCommands, decodePStudioImageRgba8, inspectPStudioPGEICompatibility } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
 const { loadPStudioGLTF } = require('../static/pstudio_graphics_gltf_loader.mjs');
 const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_scene_asset.mjs');
 const { createPStudioWebGPURenderGraphExecutor } = require('../static/pstudio_graphics_webgpu_render_graph_executor.mjs');
@@ -82,6 +82,55 @@ test('unsupported PS rendering commands are surfaced instead of silently approxi
       error => error.code === 'PSTUDIO_PGEI_COMMAND_UNSUPPORTED'
     );
   }
+});
+
+test('PGEI production preflight accepts only implemented command paths', () => {
+  const compatible = inspectPStudioPGEICompatibility(new Map([
+    ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8 }]],
+    ['world', [{ type: 'box', width: 2, height: 1, depth: 3 }, { type: 'sphere', radius: 0.5 }]]
+  ]));
+  assert.equal(compatible.compatible, true);
+  assert.equal(compatible.route, 'pgei');
+  assert.equal(compatible.blockers.length, 0);
+  assert.equal(compatible.commandTypes.box, 1);
+  assert.equal(compatible.commandTypes.sphere, 1);
+});
+
+test('PGEI production preflight preserves legacy rendering for environment and unported effects', () => {
+  const compatibility = inspectPStudioPGEICompatibility(new Map([
+    ['__scene__', [{ type: 'environment', preset: 'day', timeOfDay: 12 }]],
+    ['world', [{ type: 'water' }, { type: 'postfx', bloom: true }, { type: 'custom_draw' }]]
+  ]));
+  assert.equal(compatibility.compatible, false);
+  assert.equal(compatibility.route, 'preserved-legacy');
+  assert.deepEqual(
+    [...new Set(compatibility.blockers.map(item => item.code))].sort(),
+    ['environment-parity', 'unsupported-command']
+  );
+  assert.ok(compatibility.blockers.some(item => item.code === 'environment-parity'));
+  assert.ok(compatibility.blockers.some(item => item.commandType === 'water'));
+});
+
+test('PGEI production preflight reports bounded-light and loaded-model morph blockers', () => {
+  const lights = Array.from({ length: 9 }, (_, index) => ({ type: 'light', intensity: 1, x: index }));
+  const models = new Map([['face', {
+    report: { unsupported: [] },
+    asset: { geometries: [{ id: 'geometry.face', morphTargets: [{ name: 'smile' }] }] }
+  }]]);
+  const compatibility = inspectPStudioPGEICompatibility(new Map([
+    ['world', [...lights, { type: 'model', name: 'face' }]]
+  ]), { models });
+  assert.equal(compatibility.compatible, false);
+  assert.ok(compatibility.blockers.some(item => item.code === 'light-budget'));
+  assert.ok(compatibility.blockers.some(item => item.code === 'morph-target-runtime'));
+});
+
+test('PGEI production preflight distinguishes pending model assets from unsupported content', () => {
+  const compatibility = inspectPStudioPGEICompatibility(new Map([
+    ['world', [{ type: 'model', name: 'character.glb' }]]
+  ]));
+  assert.equal(compatibility.compatible, true);
+  assert.deepEqual(compatibility.pendingAssets, ['character.glb']);
 });
 
 test('PGEI PS conversion does not access a Three.js global', () => {
