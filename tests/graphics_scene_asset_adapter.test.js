@@ -89,11 +89,12 @@ function registerCoreScene(core, sceneId = 'world') {
   });
 }
 
-function makeTriangleGlb() {
+function makeTriangleGlb({ extensionsRequired = [] } = {}) {
   const bin = new ArrayBuffer(36), binView = new DataView(bin);
   [0,0,0, 1,0,0, 0,1,0].forEach((value, index) => binView.setFloat32(index * 4, value, true));
   const document = {
     asset: { version: '2.0' },
+    ...(extensionsRequired.length ? { extensionsRequired } : {}),
     buffers: [{ byteLength: 36 }],
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
     accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0,0,0], max: [1,1,0] }],
@@ -377,6 +378,30 @@ test('GraphicsCore.loadGLB imports through the standalone PGEI loader into owned
   }
 });
 
+
+
+test('GraphicsCore refuses strict:false GLB/glTF promotion when the loader reports unsupported features', async () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  try {
+    const unsupportedGlb = makeTriangleGlb({ extensionsRequired: ['EXT_vendor_required'] });
+    await assert.rejects(
+      core.loadGLB(unsupportedGlb, { sceneId: 'blocked.glb', strict: false }),
+      error => error.code === 'PSTUDIO_PGEI_IMPORT_UNSUPPORTED_FEATURES' &&
+        error.report?.supported === false
+    );
+    await assert.rejects(
+      core.loadGLTF(unsupportedGlb, { sceneId: 'blocked.gltf', strict: false }),
+      error => error.code === 'PSTUDIO_PGEI_IMPORT_UNSUPPORTED_FEATURES' &&
+        error.report?.supported === false
+    );
+    assert.equal(core.scene.stats().sceneCount, 0);
+    assert.equal(core.geometry.stats().geometryCount, 0);
+    assert.equal(core.materials.stats().materialCount, 0);
+    assert.equal(core.assets.stats().assetCount, 0);
+  } finally {
+    core.dispose({ forceResources: true });
+  }
+});
 
 test('PGEI promotion failure during Core-to-scene conversion requests legacy rollback', async () => {
   const core = createPStudioGraphicsCore({ hal: mockHal() });
