@@ -3,6 +3,14 @@
  */
 (() => {
   'use strict';
+  const PGEI_RENDERER_OPT_IN = (() => {
+    try {
+      return window.PStudioFeatureFlags?.pgeiRenderer === true ||
+        new URLSearchParams(String(window.location?.search || '')).get('renderer') === 'pgei';
+    } catch (_) {
+      return window.PStudioFeatureFlags?.pgeiRenderer === true;
+    }
+  })();
   const canvas = document.getElementById('game-3d-canvas');
   if (!canvas) return;
   let renderer = null;
@@ -8561,7 +8569,10 @@ void main(){
     refreshSelectionOutline();
     fallbackFromWebGPUForUnsupportedFeatures(commandsByObject);
     updateCamera(cameraCommand?.dt ?? 1 / 60,cameraOwnerId);
-    if(!productionRendererPromotionStarted){
+    // PGEI owns the direct WebGPU device when explicitly selected. Keep this
+    // renderer on its preserved WebGL2 fallback so two independent WebGPU
+    // instances do not compete for the same page/canvas lifecycle.
+    if(!PGEI_RENDERER_OPT_IN&&!productionRendererPromotionStarted){
       productionRendererPromotionStarted=true;
       requestProductionWebGPUMigration({automatic:true}).catch(error=>{
         console.warn('[PStudio] Automatic WebGPU scene promotion was not completed; WebGL2 remains active.',error);
