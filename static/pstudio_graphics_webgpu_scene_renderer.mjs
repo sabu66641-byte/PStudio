@@ -1603,7 +1603,10 @@ export function createPStudioWebGPUSceneAdapter(options = {}) {
         getCapabilities: () => handle.getCapabilities(),
         getDevice: () => handle.getDevice?.() || null,
         getCurrentSurfaceView: () => handle.getCurrentSurfaceView?.() || null,
-        getMetrics: () => Object.freeze({ ...(state.gpuTiming || { gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query' }) }),
+        getMetrics: () => Object.freeze({
+          ...(state.gpuTiming || { gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query' }),
+          gpuRenderFrameSequence: Number(state.renderFrameSequence) || 0
+        }),
         dispose() {
           if (disposed) return false;
           disposed = true;
