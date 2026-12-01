@@ -1,5 +1,6 @@
 import { createPStudioGraphicsEditorBridge } from './pstudio_graphics_editor_bridge.mjs';
 import { createPStudioGraphicsProductionRuntime } from './pstudio_graphics_production_runtime.mjs';
+import { createPStudioGraphicsSceneAssetAdapter } from './pstudio_graphics_scene_asset_adapter.mjs';
 
 /**
  * Joins the PStudio-owned Scene Core / Asset Core editor pipeline to the
@@ -7,7 +8,12 @@ import { createPStudioGraphicsProductionRuntime } from './pstudio_graphics_produ
  * renderer, or global namespace are accepted by this session.
  */
 export function createPStudioGraphicsProductionSession(options = {}) {
-  const { canvas, sceneCore, assetCore } = options;
+  const { canvas } = options;
+  const graphicsCore = options.graphicsCore || options.core || null;
+  const sceneCore = options.sceneCore || graphicsCore?.scene || null;
+  const assetCore = options.assetCore || graphicsCore?.assets || null;
+  const geometryCore = options.geometryCore || graphicsCore?.geometry || null;
+  const materialCore = options.materialCore || graphicsCore?.materials || null;
   const sceneId = String(options.sceneId || '').trim();
   if (!canvas) throw new TypeError('PGEI production session requires a dedicated canvas.');
   if (!sceneCore || typeof sceneCore.snapshot !== 'function' || typeof sceneCore.createEntity !== 'function') {
@@ -28,10 +34,27 @@ export function createPStudioGraphicsProductionSession(options = {}) {
     scene: null
   });
   let editor;
+  let sceneAssetAdapter = options.sceneAssetAdapter || null;
   try {
+    if (!sceneAssetAdapter && graphicsCore && geometryCore && materialCore) {
+      sceneAssetAdapter = createPStudioGraphicsSceneAssetAdapter({
+        core: graphicsCore,
+        sceneId,
+        assetId: options.assetId,
+        clearColor: options.clearColor,
+        lighting: options.lighting,
+        skins: options.skins,
+        animations: options.animations,
+        resolveSceneMetadata: options.resolveSceneMetadata,
+        resolveTextureAsset: options.resolveTextureAsset
+      });
+    }
     editor = createPStudioGraphicsEditorBridge({
       sceneCore,
       assetCore,
+      geometryCore,
+      materialCore,
+      sceneAssetAdapter,
       sceneId,
       renderer: runtime,
       clearColor: options.clearColor,
@@ -44,6 +67,7 @@ export function createPStudioGraphicsProductionSession(options = {}) {
       ownsRenderer: false
     });
   } catch (error) {
+    try { sceneAssetAdapter?.dispose?.(); } catch (_) {}
     runtime.dispose();
     throw error;
   }

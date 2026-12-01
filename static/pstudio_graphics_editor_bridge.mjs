@@ -31,6 +31,7 @@ export function createPStudioGraphicsEditorBridge(options = {}) {
   const assetCore = options.assetCore;
   const renderer = options.renderer || null;
   const sceneId = String(options.sceneId || "").trim();
+  const sceneAssetAdapter = options.sceneAssetAdapter || null;
   if (!sceneCore || typeof sceneCore.snapshot !== "function" || typeof sceneCore.createEntity !== "function" || typeof sceneCore.updateEntity !== "function") {
     throw new TypeError("A PStudio Graphics Scene Core is required.");
   }
@@ -62,6 +63,17 @@ export function createPStudioGraphicsEditorBridge(options = {}) {
   function sync() {
     assertLive();
     const snapshot = sceneCore.snapshot(sceneId);
+    if (sceneAssetAdapter) {
+      const nextAsset = sceneAssetAdapter.sync();
+      if (cachedAsset === nextAsset) return cachedAsset;
+      const nextCollisionAdapter = createPStudioBVHCollisionAdapter(nextAsset, options.bvhOptions || {});
+      cachedAsset = nextAsset;
+      cachedRevision = nextAsset.revision;
+      collisionAdapter = nextCollisionAdapter;
+      collisionRevision = nextAsset.revision;
+      syncCount += 1;
+      return cachedAsset;
+    }
     if (cachedAsset && cachedRevision === snapshot.revision) return cachedAsset;
     const renderable = snapshot.entities.filter(entity => entity.visible && entity.geometryId);
     const geometryIds = [...new Set(renderable.map(entity => entity.geometryId))];
@@ -193,8 +205,15 @@ export function createPStudioGraphicsEditorBridge(options = {}) {
     assertLive();
     if (id == null) return null;
     const entity = requireEntity(id);
-    const assets = [...(entity.assetIds || []), ...(entity.geometryId ? [entity.geometryId] : []), ...(entity.materialIds || [])]
-      .map(assetId => assetCore.describe(assetId)).filter(Boolean);
+    const assets = [...(entity.assetIds || [])].map(assetId => assetCore.describe(assetId)).filter(Boolean);
+    if (entity.geometryId) {
+      const geometry = options.geometryCore?.describe?.(entity.geometryId) || assetCore.describe(entity.geometryId);
+      if (geometry) assets.push(geometry);
+    }
+    for (const materialId of entity.materialIds || []) {
+      const material = options.materialCore?.describe?.(materialId) || assetCore.describe(materialId);
+      if (material) assets.push(material);
+    }
     return Object.freeze({ entity, assets: Object.freeze(assets), selected: String(id) === selectedEntityId, mode });
   }
   function serialize() {
@@ -205,6 +224,7 @@ export function createPStudioGraphicsEditorBridge(options = {}) {
     if (disposed) return false;
     releaseLeases(leases);
     leases = [];
+    try { sceneAssetAdapter?.dispose?.(); } catch (_) {}
     selectedEntityId = null;
     cachedAsset = null;
     cachedRevision = -1;
@@ -219,6 +239,6 @@ export function createPStudioGraphicsEditorBridge(options = {}) {
     sync, render, select, raycast, selectFromRay, inspect, createEntity, updateEntity, reparentEntity, removeEntity,
     setMode, serialize, dispose,
     getCollisionStats: () => collisionAdapter?.stats?.() || Object.freeze({ cachedGeometryCount: 0, entityCount: 0 }),
-    getState: () => Object.freeze({ disposed, sceneId, mode, selectedEntityId, syncedRevision: cachedRevision, syncCount, renderCount, leaseCount: leases.length })
+    getState: () => Object.freeze({ disposed, sceneId, mode, selectedEntityId, syncedRevision: cachedRevision, syncCount, renderCount, leaseCount: leases.length + (sceneAssetAdapter?.getState?.().leaseCount || 0), sceneAssetAdapter: sceneAssetAdapter?.getState?.() || null })
   });
 }

@@ -1,0 +1,211 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { createPStudioGraphicsCore } = require('../static/pstudio_graphics_core.mjs');
+const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_scene_asset.mjs');
+const { createPStudioGraphicsProductionSession } = require('../static/pstudio_graphics_production_session.mjs');
+
+function mockHal() {
+  let state = 'idle';
+  return {
+    initialize: async () => { state = 'ready'; return { state, backend: 'webgpu' }; },
+    render: () => true,
+    resize: () => true,
+    dispose: () => { state = 'disposed'; return true; },
+    getState: () => ({ state, backend: state === 'ready' ? 'webgpu' : null })
+  };
+}
+function makeView() {
+  return {
+    id: 'core-test-camera',
+    viewport: { width: 640, height: 360, pixelRatio: 1 },
+    viewMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    projectionMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+    cameraPosition: [0, 0, 3]
+  };
+}
+function makeAdapter(state) {
+  return {
+    descriptor: { id: 'pstudio.test.core-scene', backend: 'webgpu', priority: 1 },
+    supports: ({ canvas }) => !!canvas,
+    async initialize() {
+      return {
+        backend: 'webgpu',
+        deviceLost: new Promise(() => {}),
+        render(frame) { state.frames.push(frame); return true; },
+        resize(width, height, ratio) { state.resize = [width, height, ratio]; return true; },
+        getCapabilities() { return { backend: 'webgpu', independent: true }; },
+        getMetrics() { return null; },
+        dispose() { state.disposed = true; return true; }
+      };
+    }
+  };
+}
+function triangle(id = 'geo.triangle') {
+  return {
+    id,
+    attributes: {
+      position: { data: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), itemSize: 3 },
+      normal: { data: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), itemSize: 3 },
+      uv: { data: new Float32Array([0, 0, 1, 0, 0, 1]), itemSize: 2 }
+    },
+    indices: new Uint16Array([0, 1, 2])
+  };
+}
+function registerCoreScene(core, sceneId = 'world') {
+  core.scene.createScene({ id: sceneId, metadata: { clearColor: [0.02, 0.03, 0.05, 1] } });
+  core.assets.register({
+    id: 'texture.albedo', type: 'texture', domain: 'cpu', estimatedBytes: 16,
+    metadata: { width: 2, height: 2, format: 'rgba8unorm-srgb' }
+  }, {
+    width: 2, height: 2, format: 'rgba8unorm-srgb',
+    data: new Uint8Array([255, 80, 40, 255, 240, 100, 50, 255, 220, 70, 45, 255, 250, 90, 60, 255])
+  });
+  core.geometry.register(triangle());
+  core.materials.register({
+    id: 'mat.stone', model: 'pbr',
+    baseColorFactor: [0.8, 0.7, 0.6, 1],
+    metallicFactor: 0.1, roughnessFactor: 0.72,
+    textures: {
+      baseColor: {
+        assetId: 'texture.albedo', texCoord: 0, colorSpace: 'srgb',
+        sampler: { wrapU: 'repeat', wrapV: 'repeat', magFilter: 'linear', minFilter: 'linear' }
+      }
+    }
+  });
+  core.scene.createEntity({
+    id: 'entity.triangle', sceneId,
+    geometryId: 'geo.triangle', materialIds: ['mat.stone'],
+    transform: { position: [1, 0, 0] }
+  });
+}
+function sceneAssetForImport() {
+  return createPStudioGraphicsSceneAsset({
+    id: 'source.asset', revision: 7,
+    textures: [{
+      id: 'source.texture', width: 2, height: 2,
+      data: new Uint8Array([255, 255, 255, 255, 220, 220, 220, 255, 180, 180, 180, 255, 140, 140, 140, 255]),
+      format: 'rgba8unorm-srgb', addressModeU: 'repeat', addressModeV: 'repeat',
+      magFilter: 'linear', minFilter: 'linear', anisotropy: 1, mipSemantic: 'color-srgb'
+    }],
+    geometries: [{
+      id: 'source.geometry',
+      positions: [0, 0, 0, 1, 0, 0, 0, 1, 0],
+      normals: [0, 0, 1, 0, 0, 1, 0, 0, 1],
+      uvs: [0, 0, 1, 0, 0, 1],
+      indices: [0, 1, 2]
+    }],
+    materials: [{
+      id: 'source.material', model: 'pbr',
+      baseColor: [0.7, 0.8, 0.9, 1], metallic: 0.15, roughness: 0.45,
+      textureIds: { baseColor: 'source.texture' },
+      textureTransforms: { baseColor: { offset: [0, 0], scale: [1, 1], rotation: 0, texCoord: 0 } }
+    }],
+    nodes: [{
+      id: 'source.node', name: 'Source Node', parentId: null,
+      translation: [2, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1],
+      matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1],
+      worldMatrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1],
+      matrixAuthored: false
+    }],
+    entities: [{
+      id: 'source.primitive', nodeId: 'source.node',
+      geometryId: 'source.geometry', materialId: 'source.material',
+      matrixWorld: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 2, 0, 0, 1],
+      visible: true
+    }]
+  });
+}
+
+test('PGEI production session renders Scene/Asset/Geometry/Material Core data without retaining edit locks', async () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  const state = { frames: [] };
+  const previous = globalThis.THREE;
+  try {
+    delete globalThis.THREE;
+    registerCoreScene(core);
+    const session = createPStudioGraphicsProductionSession({
+      canvas: {}, graphicsCore: core, sceneId: 'world',
+      view: makeView(), createAdapter: () => makeAdapter(state), now: () => 100
+    });
+    await session.initialize();
+    assert.equal(session.render({ timeSeconds: 1, deltaSeconds: 1 / 60 }), true);
+    assert.equal(state.frames.length, 1);
+    const first = state.frames[0].scene;
+    assert.equal(first.kind, 'pstudio-graphics-scene-asset');
+    assert.equal(first.entities.length, 1);
+    assert.deepEqual(first.entities[0].matrixWorld.slice(12, 15), [1, 0, 0]);
+    assert.equal(first.geometries[0].vertexCount, 3);
+    assert.equal(first.materials[0].roughness, 0.72);
+    assert.equal(first.textures[0].data.byteLength, 16);
+    assert.equal(session.inspect('entity.triangle').assets.length, 2);
+
+    // Core payloads are copied into the immutable Scene Asset. The editor can
+    // update materials immediately after a frame; the adapter does not pin them.
+    core.materials.update('mat.stone', { roughnessFactor: 0.35 });
+    assert.equal(session.render({ timeSeconds: 2, deltaSeconds: 1 / 60 }), true);
+    const second = state.frames[1].scene;
+    assert.equal(second.revision, first.revision + 1);
+    assert.equal(second.materials[0].roughness, 0.35);
+
+    assert.equal(session.dispose(), true);
+    assert.equal(core.geometry.stats().retainedReferenceCount, 0);
+    assert.equal(core.materials.stats().retainedCount, 0);
+    assert.equal(core.assets.stats().retainedReferenceCount, 0);
+  } finally {
+    if (previous !== undefined) globalThis.THREE = previous;
+    core.dispose({ forceResources: true });
+  }
+});
+
+test('PGEI Scene Asset importer registers textures, geometry, materials and hierarchy transactionally', async () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  try {
+    const imported = core.importSceneAsset(sceneAssetForImport(), { sceneId: 'imported.world' });
+    assert.equal(imported.entityCount, 1);
+    assert.equal(imported.geometryCount, 1);
+    assert.equal(imported.materialCount, 1);
+    assert.equal(imported.textureCount, 1);
+    const snapshot = core.scene.snapshot('imported.world');
+    const mesh = snapshot.entities.find(entity => entity.geometryId);
+    assert.ok(mesh);
+    assert.deepEqual(mesh.worldMatrix.slice(12, 15), [2, 0, 0]);
+    assert.equal(core.geometry.stats().geometryCount, 1);
+    assert.equal(core.materials.stats().materialCount, 1);
+    assert.equal(core.assets.stats().assetCount, 1);
+
+    const state = { frames: [] };
+    const session = createPStudioGraphicsProductionSession({
+      canvas: {}, graphicsCore: core, sceneId: 'imported.world',
+      view: makeView(), createAdapter: () => makeAdapter(state)
+    });
+    await session.initialize();
+    assert.equal(session.render(), true);
+    assert.equal(state.frames[0].scene.entities.length, 1);
+    assert.deepEqual(state.frames[0].scene.entities[0].matrixWorld.slice(12, 15), [2, 0, 0]);
+    assert.equal(state.frames[0].scene.materials[0].roughness, 0.45);
+    session.dispose();
+  } finally {
+    core.dispose({ forceResources: true });
+  }
+});
+
+test('PGEI Scene Asset importer rejects lossy shear transforms and rolls back newly registered resources', () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  const source = sceneAssetForImport();
+  const invalid = createPStudioGraphicsSceneAsset({
+    ...source,
+    id: 'source.sheared',
+    nodes: [{
+      ...source.nodes[0],
+      matrixAuthored: true,
+      matrix: [1, 0, 0, 0, 0.5, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+    }]
+  });
+  assert.throws(() => core.importSceneAsset(invalid, { sceneId: 'invalid.world' }), /shear|TRS/);
+  assert.equal(core.scene.stats().sceneCount, 0);
+  assert.equal(core.geometry.stats().geometryCount, 0);
+  assert.equal(core.materials.stats().materialCount, 0);
+  assert.equal(core.assets.stats().assetCount, 0);
+  assert.equal(core.dispose(), true);
+});
