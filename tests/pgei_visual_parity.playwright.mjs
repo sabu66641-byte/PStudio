@@ -182,6 +182,7 @@ async function capturePGEIAlternative() {
       window.PStudioFeatureFlags = { ...(window.PStudioFeatureFlags || {}), pgeiRenderGraph: false };
       window.__pgeiDeviceLosses = [];
       window.__pgeiGpuErrors = [];
+      const wrappedInstanceDevices = new WeakSet();
       const adapterPrototype = globalThis.GPUAdapter?.prototype;
       if (adapterPrototype && typeof adapterPrototype.requestDevice === "function") {
         const originalRequestDevice = adapterPrototype.requestDevice;
@@ -191,6 +192,17 @@ async function capturePGEIAlternative() {
             value: function (...args) {
               return originalRequestDevice.apply(this, args).then(device => {
                 try {
+                  const originalInstanceDestroy = device.destroy?.bind(device);
+                  if (typeof originalInstanceDestroy === "function") {
+                    Object.defineProperty(device, "destroy", {
+                      configurable: true, writable: true,
+                      value: function (...destroyArgs) {
+                        window.__pgeiDeviceDestroyCalls.push({ at: performance.now(), label: device.label || null, stack: new Error("GPUDevice instance destroy() caller").stack });
+                        return originalInstanceDestroy(...destroyArgs);
+                      }
+                    });
+                    wrappedInstanceDevices.add(device);
+                  }
                   device.addEventListener?.("uncapturederror", event => {
                     window.__pgeiGpuErrors.push({
                       at: performance.now(),
@@ -258,11 +270,13 @@ async function capturePGEIAlternative() {
           configurable: true,
           writable: true,
           value: function (...args) {
-            window.__pgeiDeviceDestroyCalls.push({
-              at: performance.now(),
-              label: this.label || null,
-              stack: new Error("GPUDevice.destroy() caller").stack
-            });
+            if (!wrappedInstanceDevices.has(this)) {
+              window.__pgeiDeviceDestroyCalls.push({
+                at: performance.now(),
+                label: this.label || null,
+                stack: new Error("GPUDevice.prototype.destroy() caller").stack
+              });
+            }
             return originalDestroy.apply(this, args);
           }
         });
