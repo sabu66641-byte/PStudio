@@ -69,3 +69,22 @@ These tests use mock GPU adapters and synthetic scenes. They establish API, data
 6. Promote one vertical slice at a time. Keep the existing renderer as the fallback until the slice passes its own compatibility and rollback gates.
 
 **Current decision:** PGEI Scene/Asset/Geometry/Material ownership and its opt-in direct WebGPU session are integrated. The application-wide renderer migration and safe default cutover are not complete.
+
+## Application renderer activation gate (2026-12-01)
+
+The live PS-command bridge is explicitly opt-in. To test it, start PStudio with
+`?renderer=pgei`, or set `window.PStudioFeatureFlags.pgeiRenderer = true`
+before `static/pstudio_engine.js` executes.
+
+Without either opt-in, the application does not create the PGEI canvas or
+initialize a second WebGPU runtime. The existing PStudio3D renderer remains
+the default for editor previews and game execution. This prevents an
+experimental backend from consuming GPU resources or being selected merely
+because the browser exposes WebGPU.
+
+Opt-in does not bypass compatibility checks. Commands or environment states
+without validated PGEI parity return to the preserved renderer. In particular,
+the current GENESIS/time-of-day parity guard intentionally blocks PGEI
+promotion; do not disable it to force a visual comparison. Default-renderer
+promotion still requires the full scene, image, temporal, resource and
+device-loss rollback gates listed above.
