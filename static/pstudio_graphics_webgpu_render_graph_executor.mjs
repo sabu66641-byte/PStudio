@@ -642,10 +642,30 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     });
     pass.setPipeline(pipeline.pipeline);
     pass.setBindGroup(0, pipeline.bindGroup);
-    const geometryMap = new Map(scene.geometries.map(item => [item.id, item]));
-    for (const entity of scene.entities) {
+    let depthScene = scene;
+    const animation = frame.animation || (frame.animationClipId ? {
+      clipId: frame.animationClipId,
+      timeSeconds: frame.timeSeconds ?? 0,
+      loop: frame.animationLoop === true
+    } : null);
+    if (animation?.clipId) {
+      depthScene = evaluatePStudioSceneAnimation(
+        scene, animation.clipId, animation.timeSeconds ?? frame.timeSeconds ?? 0,
+        { loop: animation.loop === true, gpuSkinning: false }
+      );
+    } else {
+      const sourceGeometryMap = new Map((scene.geometries || []).map(item => [item.id, item]));
+      const requiresBindPose = scene.entities?.some(entity => {
+        if (!entity.visible) return false;
+        const geometry = sourceGeometryMap.get(entity.geometryId);
+        return !!entity.skinId || !!entity.morphWeights?.length || !!geometry?.morphTargets?.length;
+      });
+      if (requiresBindPose) depthScene = evaluatePStudioSceneBindPose(scene, { gpuSkinning: false });
+    }
+    const geometryMap = new Map(depthScene.geometries.map(item => [item.id, item]));
+    for (const entity of depthScene.entities) {
       if (!entity.visible || (castShadowOnly && entity.castShadow !== true)) continue;
-      if (entity.skinId || entity.morphWeights?.length) throw new Error("Depth pass requires animated entities to be evaluated into deformed PStudio geometry before rasterization: " + entity.id);
+      if (entity.skinId || entity.morphWeights?.length) throw new Error("Depth pass CPU deformation did not resolve skin or morph streams: " + entity.id);
       const geometry = geometryMap.get(entity.geometryId);
       if (!geometry) throw new Error("Depth pass geometry is missing: " + entity.geometryId);
       const gpu = ensureDepthGeometry(geometry);
@@ -658,7 +678,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     }
     pass.end();
     device.queue.submit([encoder.finish()]);
-    return Object.freeze({ executed: true, stage: resourceName, depthDraws: scene.entities.filter(item => item.visible && (!castShadowOnly || item.castShadow)).length });
+    return Object.freeze({ executed: true, stage: resourceName, depthDraws: depthScene.entities.filter(item => item.visible && (!castShadowOnly || item.castShadow)).length });
   }
 
   const handlers = Object.freeze({
@@ -672,6 +692,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       const ids = resourceIds(context);
       const color = context.resources[ids.opaqueHdr], depth = context.resources[ids.sceneDepth];
       const sky = context.resources[ids.skyRadiance];
+      const shadowDepth = context.resources[ids.shadowDepth];
       const ibl = context.resources[ids.iblSpecular];
       const brdfLut = context.resources[ids.iblBrdfLut];
       let skyBackgroundReady = false;
@@ -692,6 +713,8 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
+          shadowView: shadowDepth ? viewOf(shadowDepth) : undefined,
+          shadowViewProjection: frame.shadowViewProjection,
           iblView: viewOf(ibl), iblMaxMipLevel: Math.max(0, Number(ibl?.mipLevelCount || ibl?.descriptor?.mipLevelCount || 1) - 1),
           iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
           brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
@@ -709,6 +732,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       if (!frame.reflectionViewProjection) throw new TypeError("Planar water reflection requires frame.reflectionViewProjection.");
       const ids = resourceIds(context);
       const color = context.resources[ids.mirrorReflection], depth = context.resources[ids.mirrorDepth];
+      const shadowDepth = context.resources[ids.shadowDepth];
       const ibl = context.resources[ids.iblSpecular];
       const brdfLut = context.resources[ids.iblBrdfLut];
       return renderPStudioGraphicsSceneFrame({
@@ -717,6 +741,8 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
+          shadowView: shadowDepth ? viewOf(shadowDepth) : undefined,
+          shadowViewProjection: frame.shadowViewProjection,
           iblView: viewOf(ibl), iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
           brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
           width: color.width, height: color.height,
