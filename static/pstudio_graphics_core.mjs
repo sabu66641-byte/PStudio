@@ -150,10 +150,21 @@ export function createPStudioGraphicsCore(options={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
     return submitPStudioScene(api, sceneId, frameInput);
   }
+  function assertSceneAssetImportSupported(result) {
+    if (result?.report?.supported === false || (result?.report?.unsupported?.length || 0) > 0) {
+      const error = new PStudioGraphicsError('GLB contains unsupported features and cannot be promoted into the PGEI Scene Core.', {
+        code: 'PSTUDIO_PGEI_IMPORT_UNSUPPORTED_FEATURES'
+      });
+      error.report = result.report;
+      throw error;
+    }
+    return result;
+  }
   async function loadGLB(input, loadOptions={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
     const result = await loadPStudioGLB(input, loadOptions);
     if (loadOptions.sceneId) {
+      assertSceneAssetImportSupported(result);
       const imported = importPStudioGraphicsSceneAsset(api, result.asset, loadOptions);
       return Object.freeze({ ...result, imported });
     }
@@ -163,6 +174,7 @@ export function createPStudioGraphicsCore(options={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
     const result = await loadPStudioGLTF(input, loadOptions);
     if (loadOptions.sceneId) {
+      assertSceneAssetImportSupported(result);
       const imported = importPStudioGraphicsSceneAsset(api, result.asset, loadOptions);
       return Object.freeze({ ...result, imported });
     }

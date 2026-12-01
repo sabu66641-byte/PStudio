@@ -647,7 +647,7 @@ export async function loadPStudioGLB(input, options = {}) {
     id:options.id||"glb.scene",geometries:[...geometries.values()],materials,textures,entities,
     nodes:sceneNodes,skins:skinAssets,animations:animationClips,
     lighting:{lights:importedLights},
-    metadata:{source:"pstudio-glb-loader",glbByteLength:byteLength,gltfVersion:"2.0"}
+    metadata:{source:"pstudio-glb-loader",glbByteLength:byteLength,gltfVersion:"2.0",unsupportedFeatures:unsupported.map(item=>({...item}))}
   });
   const report=Object.freeze({supported:unsupported.length===0,geometryCount:asset.geometries.length,materialCount:asset.materials.length,textureCount:asset.textures.length,entityCount:asset.entities.length,unsupported:Object.freeze(unsupported.map(item=>Object.freeze({...item})))});
   if(options.strict!==false&&!report.supported){const error=new Error("GLB contains features not yet supported by the PStudio-native loader.");error.code="PSTUDIO_GLB_UNSUPPORTED_FEATURES";error.report=report;throw error;}

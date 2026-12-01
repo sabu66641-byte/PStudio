@@ -197,6 +197,13 @@ export function importPStudioGraphicsSceneAsset(core, sceneAsset, options = {}) 
   if (sceneAsset?.kind !== 'pstudio-graphics-scene-asset') {
     throw new TypeError('A validated PStudio scene asset is required.');
   }
+  const unsupported = sceneAsset.metadata?.unsupportedFeatures;
+  if (Array.isArray(unsupported) && unsupported.length > 0) {
+    const error = new Error('PGEI Scene Asset contains unsupported source features and cannot be imported losslessly.');
+    error.code = 'PSTUDIO_PGEI_IMPORT_UNSUPPORTED_FEATURES';
+    error.report = Object.freeze(unsupported.map(item => Object.freeze({ ...item })));
+    throw error;
+  }
   const sceneId = String(options.sceneId || '').trim();
   if (!sceneId) throw new TypeError('PGEI scene import requires a destination sceneId.');
   const prefix = String(options.idPrefix || 'pgei.import.' + sceneId);

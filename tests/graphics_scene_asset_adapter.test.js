@@ -209,3 +209,60 @@ test('PGEI Scene Asset importer rejects lossy shear transforms and rolls back ne
   assert.equal(core.assets.stats().assetCount, 0);
   assert.equal(core.dispose(), true);
 });
+
+
+test('PGEI importer refuses Scene Assets carrying unsupported source features before allocating Core resources', () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  const source = sceneAssetForImport();
+  const unsupported = createPStudioGraphicsSceneAsset({
+    id: 'source.unsupported',
+    revision: source.revision,
+    textures: source.textures,
+    geometries: source.geometries,
+    materials: source.materials,
+    nodes: source.nodes,
+    entities: source.entities,
+    metadata: { unsupportedFeatures: [{ feature: 'extra-skin-influences', count: 8 }] }
+  });
+  assert.throws(
+    () => core.importSceneAsset(unsupported, { sceneId: 'blocked.world' }),
+    error => error.code === 'PSTUDIO_PGEI_IMPORT_UNSUPPORTED_FEATURES'
+  );
+  assert.equal(core.scene.stats().sceneCount, 0);
+  assert.equal(core.geometry.stats().geometryCount, 0);
+  assert.equal(core.materials.stats().materialCount, 0);
+  assert.equal(core.assets.stats().assetCount, 0);
+  core.dispose();
+});
+
+test('PGEI texture adapter rejects float data even when its byte length matches RGBA8 dimensions', async () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  const state = { frames: [] };
+  core.scene.createScene({ id: 'world.float-texture' });
+  core.assets.register({
+    id: 'texture.float', type: 'texture', domain: 'cpu', estimatedBytes: 16,
+    metadata: { width: 2, height: 2, format: 'rgba8unorm-srgb' }
+  }, {
+    width: 2, height: 2, format: 'rgba8unorm-srgb',
+    data: new Float32Array([1, 1, 1, 1])
+  });
+  core.geometry.register(triangle());
+  core.materials.register({
+    id: 'mat.float', textures: {
+      baseColor: { assetId: 'texture.float', colorSpace: 'srgb' }
+    }
+  });
+  core.scene.createEntity({
+    id: 'entity.float', sceneId: 'world.float-texture',
+    geometryId: 'geo.triangle', materialIds: ['mat.float']
+  });
+  const session = createPStudioGraphicsProductionSession({
+    canvas: {}, graphicsCore: core, sceneId: 'world.float-texture',
+    view: makeView(), createAdapter: () => makeAdapter(state)
+  });
+  await session.initialize();
+  assert.throws(() => session.render(), /exact RGBA8 pixels/);
+  assert.equal(state.frames.length, 0);
+  session.dispose();
+  core.dispose({ forceResources: true });
+});

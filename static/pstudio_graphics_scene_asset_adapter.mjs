@@ -50,8 +50,11 @@ function textureBytes(value, descriptor, resolver, context) {
   const width = Number(pixels.width ?? descriptor.metadata?.width);
   const height = Number(pixels.height ?? descriptor.metadata?.height);
   const data = pixels.data ?? pixels.rgba8 ?? pixels.bytes;
+  const expectedBytes = width * height * 4;
   if (!Number.isSafeInteger(width) || width < 1 || !Number.isSafeInteger(height) || height < 1 ||
-      !ArrayBuffer.isView(data) || data instanceof DataView || data.byteLength !== width * height * 4) {
+      !Number.isSafeInteger(expectedBytes) ||
+      (!(data instanceof Uint8Array) && !(data instanceof Uint8ClampedArray)) ||
+      data.byteLength !== expectedBytes) {
     throw new Error('Texture asset must resolve to exact RGBA8 pixels before PGEI submission: ' + descriptor.id);
   }
   return { width, height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength).slice() };
