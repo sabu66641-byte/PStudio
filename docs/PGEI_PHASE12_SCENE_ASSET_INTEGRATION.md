@@ -125,3 +125,12 @@ Current promotion blockers remain:
 5. **GLB/codecs:** single-clip playback and morph/skin evaluation are connected, but blend/layers/IK/locomotion and complete extension/codec/texture parity are not finished. Draco, Meshopt and Basis worker seams do not equal universal GLTF support; unsupported payloads continue to fail closed.
 6. **Image/temporal quality:** no paired real-browser captures have established protected-scene color/image difference, material fidelity, animation/shadow temporal stability, GPU timing or memory behavior against the legacy reference.
 7. **Default renderer:** remains legacy by design until all relevant preceding gates pass together. The opt-in flag is not a production cutover.
+
+## GLB morph and instancing follow-up — 2026-12-01
+
+- The live PS-command conversion no longer blocks morph-target geometries after compatibility preflight. Morph weights and target streams remain in the immutable scene asset; the existing morph-then-skin evaluator resolves bind pose and animation deformation before depth/PBR submission where required.
+- `EXT_mesh_gpu_instancing` is decoded for `TRANSLATION`, `ROTATION` and `SCALE` accessors and expanded into PGEI-owned child Scene Nodes and render entities that share source Geometry and Material assets. Instance transforms compose with the authored parent-node world transform; weight animation tracks are propagated to the generated instance nodes.
+- Production promotion remains fail-closed for skinned instancing, custom per-instance attributes and an instancing extension attached to a node without a mesh. The implementation currently expands instances into scene entities; it does not yet claim a GPU-driven indirect/instance-buffer rendering path.
+- Loader regression coverage verifies transformed instance world positions, Scene Node parentage, malformed node rejection, and that morph-enabled GLB data survives PS conversion into the deformation evaluator.
+
+These GLB improvements increase data-path coverage but do not close all GLTF extension/codec, animation blending, or actual-image parity gates.
