@@ -3,14 +3,12 @@
  */
 (() => {
   'use strict';
-  const PGEI_RENDERER_OPT_IN = (() => {
-    try {
-      return window.PStudioFeatureFlags?.pgeiRenderer === true ||
-        new URLSearchParams(String(window.location?.search || '')).get('renderer') === 'pgei';
-    } catch (_) {
-      return window.PStudioFeatureFlags?.pgeiRenderer === true;
-    }
+  const REQUESTED_RENDERER_MODE = (() => {
+    try { return new URLSearchParams(String(window.location?.search || '')).get('renderer') || ''; }
+    catch (_) { return ''; }
   })();
+  const PGEI_RENDERER_OPT_IN = window.PStudioFeatureFlags?.pgeiRenderer === true || REQUESTED_RENDERER_MODE === 'pgei';
+  const FORCE_LEGACY_WEBGL2 = REQUESTED_RENDERER_MODE === 'webgl2';
   const canvas = document.getElementById('game-3d-canvas');
   if (!canvas) return;
   let renderer = null;
@@ -8572,7 +8570,7 @@ void main(){
     // PGEI owns the direct WebGPU device when explicitly selected. Keep this
     // renderer on its preserved WebGL2 fallback so two independent WebGPU
     // instances do not compete for the same page/canvas lifecycle.
-    if(!PGEI_RENDERER_OPT_IN&&!productionRendererPromotionStarted){
+    if(!PGEI_RENDERER_OPT_IN&&!FORCE_LEGACY_WEBGL2&&!productionRendererPromotionStarted){
       productionRendererPromotionStarted=true;
       requestProductionWebGPUMigration({automatic:true}).catch(error=>{
         console.warn('[PStudio] Automatic WebGPU scene promotion was not completed; WebGL2 remains active.',error);
