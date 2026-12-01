@@ -353,6 +353,20 @@ async function capturePGEIAlternative() {
           { type: "plane", x: 0, y: -0.92, z: 0, width: 10, depth: 10 }
         ]]
       ]);
+      const probeCommands = new Map([
+        ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8, targetX: 0, targetY: 0, targetZ: 0 }]],
+        ['pgei-minimal-probe', [{ type: 'cube', x: 0, y: 0, z: 0, size: 1, color: '#8dbde8' }]]
+      ]);
+      const probeCompatibility = pgei.inspect(probeCommands);
+      if (!probeCompatibility?.compatible) throw new Error('PGEI rejected its minimal WebGPU probe scene: ' + JSON.stringify(probeCompatibility?.blockers || []));
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-before' });
+      const minimalProbeAccepted = pgei.render(probeCommands, { timeSeconds: 0.1, deltaSeconds: 1 / 60 });
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-after', accepted: minimalProbeAccepted, state: pgei.getState?.() || null });
+      if (!minimalProbeAccepted) throw new Error('PGEI did not submit the minimal WebGPU probe scene. state=' + JSON.stringify(pgei.getState?.() || null));
+      await waitFrames(8);
+      if (!pgei.isActive()) throw new Error('PGEI lost its device on the minimal one-cube scene. state=' + JSON.stringify(pgei.getState?.() || null) + ' baseline=' + JSON.stringify(window.__pgeiWebgpuBaseline || null) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []));
+      const minimalProbeCapture = await capture(pgei.canvas);
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-presented', meanLuminance: minimalProbeCapture.meanLuminance });
       const compatible = pgei.inspect(commands);
       if (!compatible?.compatible) {
         throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []) + " [stage=" + currentStage + "]");
