@@ -663,11 +663,15 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       if (requiresBindPose) depthScene = evaluatePStudioSceneBindPose(scene, { gpuSkinning: false });
     }
     const geometryMap = new Map(depthScene.geometries.map(item => [item.id, item]));
+    const activeGeometryIds = new Set();
+    const activeEntityIds = new Set();
     for (const entity of depthScene.entities) {
       if (!entity.visible || (castShadowOnly && entity.castShadow !== true)) continue;
       if (entity.skinId || entity.morphWeights?.length) throw new Error("Depth pass CPU deformation did not resolve skin or morph streams: " + entity.id);
       const geometry = geometryMap.get(entity.geometryId);
       if (!geometry) throw new Error("Depth pass geometry is missing: " + entity.geometryId);
+      activeGeometryIds.add(geometry.id);
+      activeEntityIds.add(entity.id);
       const gpu = ensureDepthGeometry(geometry);
       pass.setVertexBuffer(0, gpu.vertexBuffer);
       pass.setVertexBuffer(1, ensureDepthTransform(entity));
@@ -678,6 +682,20 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     }
     pass.end();
     device.queue.submit([encoder.finish()]);
+    // The shadow-only pass runs before the full depth prepass. Prune only after
+    // the full pass so non-shadow-casting entities can still reuse their buffers.
+    if (!castShadowOnly) {
+      for (const [id, cached] of depthCache.geometry) {
+        if (activeGeometryIds.has(id)) continue;
+        try { cached.vertexBuffer.destroy(); cached.indexBuffer?.destroy(); } catch (_) {}
+        depthCache.geometry.delete(id);
+      }
+      for (const [id, buffer] of depthCache.transforms) {
+        if (activeEntityIds.has(id)) continue;
+        try { buffer.destroy(); } catch (_) {}
+        depthCache.transforms.delete(id);
+      }
+    }
     return Object.freeze({ executed: true, stage: resourceName, depthDraws: depthScene.entities.filter(item => item.visible && (!castShadowOnly || item.castShadow)).length });
   }
 
