@@ -139,8 +139,14 @@ function materialFromCore(core, id, textureMap, textureDescriptors, resolveTextu
     if (textureValue.format && textureValue.format !== format) {
       throw new Error('Texture color-space format conflicts with its material binding: ' + binding.assetId);
     }
+    // Mip generation is semantic: the same CPU image may be bound both as a
+    // normal map and as generic data. Those usages must not share one GPU mip chain.
+    const mipSemantic = slot === 'normal' || slot === 'clearcoatNormal'
+      ? 'normal'
+      : binding.colorSpace === 'srgb' ? 'color-srgb' : 'data';
     const textureKey = JSON.stringify([
-      binding.assetId, format, sampler.magFilter || 'linear', sampler.minFilter || 'linear',
+      binding.assetId, format, mipSemantic,
+      sampler.magFilter || 'linear', sampler.minFilter || 'linear',
       sampler.wrapU || 'repeat', sampler.wrapV || 'repeat', sampler.anisotropy || 1
     ]);
     let textureId = textureMap.get(textureKey);
@@ -151,9 +157,6 @@ function materialFromCore(core, id, textureMap, textureDescriptors, resolveTextu
       textureMap.set(textureKey, textureId);
     }
     const anisotropy = Number(sampler.anisotropy ?? 1);
-    const mipSemantic = slot === 'baseColor' || slot === 'emissive'
-      ? 'color-srgb'
-      : slot === 'normal' || slot === 'clearcoatNormal' ? 'normal' : 'data';
     const textureDescriptor = {
       id: textureId, ...data, format,
       addressModeU: wrapMode(sampler.wrapU || 'repeat'),
@@ -164,8 +167,19 @@ function materialFromCore(core, id, textureMap, textureDescriptors, resolveTextu
     };
     const existing = textureDescriptors.get(textureId);
     if (!existing) textureDescriptors.set(textureId, textureDescriptor);
-    else if (existing.width !== textureDescriptor.width || existing.height !== textureDescriptor.height || existing.format !== textureDescriptor.format || existing.data.byteLength !== textureDescriptor.data.byteLength) {
-      throw new Error('PGEI texture binding hash collision or incompatible texture payload: ' + textureId);
+    else {
+      const samePixels = existing.data.byteLength === textureDescriptor.data.byteLength &&
+        existing.data.every((value, index) => value === textureDescriptor.data[index]);
+      const sameSampler = existing.addressModeU === textureDescriptor.addressModeU &&
+        existing.addressModeV === textureDescriptor.addressModeV &&
+        existing.magFilter === textureDescriptor.magFilter &&
+        existing.minFilter === textureDescriptor.minFilter &&
+        existing.anisotropy === textureDescriptor.anisotropy;
+      if (existing.width !== textureDescriptor.width || existing.height !== textureDescriptor.height ||
+          existing.format !== textureDescriptor.format || existing.mipSemantic !== textureDescriptor.mipSemantic ||
+          !sameSampler || !samePixels) {
+        throw new Error('PGEI texture binding hash collision or incompatible texture payload: ' + textureId);
+      }
     }
     textureIds[slot] = textureId;
     if (binding.texCoord > 1) throw new Error('PGEI material ABI supports TEXCOORD_0 and TEXCOORD_1 only: ' + id);

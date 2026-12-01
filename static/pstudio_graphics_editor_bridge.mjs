@@ -192,6 +192,10 @@ export function createPStudioGraphicsEditorBridge(options = {}) {
     if (mode === "pause") return false;
     const asset = sync();
     const ok = renderer.render({
+      // Forward animation, environment, quality, GI, render-target and signal
+      // inputs unchanged; the bridge only replaces the owned scene and validated
+      // frame timing/camera fields.
+      ...frame,
       scene: asset,
       view: frame.view,
       timeSeconds: Number(frame.timeSeconds) || 0,

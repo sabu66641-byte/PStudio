@@ -61,6 +61,13 @@ function registerCoreScene(core, sceneId = 'world') {
     width: 2, height: 2, format: 'rgba8unorm-srgb',
     data: new Uint8Array([255, 80, 40, 255, 240, 100, 50, 255, 220, 70, 45, 255, 250, 90, 60, 255])
   });
+  core.assets.register({
+    id: 'texture.shared-data', type: 'texture', domain: 'cpu', estimatedBytes: 16,
+    metadata: { width: 2, height: 2, format: 'rgba8unorm' }
+  }, {
+    width: 2, height: 2, format: 'rgba8unorm',
+    data: new Uint8Array([128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255, 128, 128, 255, 255])
+  });
   core.geometry.register(triangle());
   core.materials.register({
     id: 'mat.stone', model: 'pbr',
@@ -70,7 +77,9 @@ function registerCoreScene(core, sceneId = 'world') {
       baseColor: {
         assetId: 'texture.albedo', texCoord: 0, colorSpace: 'srgb',
         sampler: { wrapU: 'repeat', wrapV: 'repeat', magFilter: 'linear', minFilter: 'linear' }
-      }
+      },
+      metallicRoughness: { assetId: 'texture.shared-data', colorSpace: 'linear' },
+      normal: { assetId: 'texture.shared-data', colorSpace: 'linear' }
     }
   });
   core.scene.createEntity({
@@ -147,6 +156,26 @@ function sceneAssetForImport() {
   });
 }
 
+
+test('PGEI production session rejects mixed Core ownership before allocating a runtime', () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  const other = createPStudioGraphicsCore({ hal: mockHal() });
+  try {
+    registerCoreScene(core);
+    other.scene.createScene({ id: 'world' });
+    assert.throws(() => createPStudioGraphicsProductionSession({
+      canvas: {}, graphicsCore: core, sceneCore: other.scene,
+      sceneId: 'world', view: makeView(), createAdapter: () => makeAdapter({ frames: [] })
+    }), /same Graphics Core composition/);
+    assert.equal(core.geometry.stats().retainedReferenceCount, 0);
+    assert.equal(core.materials.stats().retainedCount, 0);
+    assert.equal(core.assets.stats().retainedReferenceCount, 3);
+  } finally {
+    core.dispose({ forceResources: true });
+    other.dispose({ forceResources: true });
+  }
+});
+
 test('PGEI production session renders Scene/Asset/Geometry/Material Core data without retaining edit locks', async () => {
   const core = createPStudioGraphicsCore({ hal: mockHal() });
   const state = { frames: [] };
@@ -159,8 +188,21 @@ test('PGEI production session renders Scene/Asset/Geometry/Material Core data wi
       view: makeView(), createAdapter: () => makeAdapter(state), now: () => 100
     });
     await session.initialize();
-    assert.equal(session.render({ timeSeconds: 1, deltaSeconds: 1 / 60 }), true);
+    const animation = { clipId: 'walk', timeSeconds: 0.25 };
+    const gi = { enabled: true, probeRevision: 4 };
+    const renderTarget = { id: 'preview-target' };
+    const quality = { preset: 'high' };
+    const environment = { preset: 'evening' };
+    assert.equal(session.render({
+      timeSeconds: 1, deltaSeconds: 1 / 60,
+      animation, gi, renderTarget, quality, environment
+    }), true);
     assert.equal(state.frames.length, 1);
+    assert.strictEqual(state.frames[0].animation, animation);
+    assert.strictEqual(state.frames[0].gi, gi);
+    assert.strictEqual(state.frames[0].renderTarget, renderTarget);
+    assert.deepEqual(state.frames[0].quality, quality);
+    assert.deepEqual(state.frames[0].environment, environment);
     const first = state.frames[0].scene;
     assert.equal(first.kind, 'pstudio-graphics-scene-asset');
     assert.equal(first.entities.length, 1);
@@ -168,6 +210,10 @@ test('PGEI production session renders Scene/Asset/Geometry/Material Core data wi
     assert.equal(first.geometries[0].vertexCount, 3);
     assert.equal(first.materials[0].roughness, 0.72);
     assert.equal(first.textures[0].data.byteLength, 16);
+    const sharedTextureDescriptors = first.textures.filter(texture => texture.data[0] === 128 && texture.data[1] === 128);
+    assert.equal(sharedTextureDescriptors.length, 2);
+    assert.deepEqual(new Set(sharedTextureDescriptors.map(texture => texture.mipSemantic)), new Set(['data', 'normal']));
+    assert.notEqual(sharedTextureDescriptors[0].id, sharedTextureDescriptors[1].id);
     assert.equal(session.inspect('entity.triangle').assets.length, 2);
 
     // Core payloads are copied into the immutable Scene Asset. The editor can
