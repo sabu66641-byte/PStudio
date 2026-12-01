@@ -135,6 +135,34 @@ async function captureLegacyReference() {
 async function capturePGEIAlternative() {
   const browser = await chromium.launch({ headless: true, channel: 'chromium', args: browserArgs });
   try {
+    const probePage = await browser.newPage({ viewport: { width: 320, height: 180 }, deviceScaleFactor: 1 });
+    await probePage.goto('about:blank');
+    const webgpuBaseline = await probePage.evaluate(async () => {
+      if (!navigator.gpu) return { available: false };
+      const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+      if (!adapter) return { available: true, adapter: false };
+      const device = await adapter.requestDevice();
+      const canvas = document.createElement('canvas');
+      canvas.width = 64; canvas.height = 64; document.body.append(canvas);
+      const context = canvas.getContext('webgpu');
+      if (!context) return { available: true, adapter: true, context: false };
+      context.configure({ device, format: navigator.gpu.getPreferredCanvasFormat(), usage: GPUTextureUsage.RENDER_ATTACHMENT, alphaMode: 'opaque' });
+      const encoder = device.createCommandEncoder({ label: 'PStudio WebGPU baseline probe' });
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [{ view: context.getCurrentTexture().createView(), clearValue: { r: 0.02, g: 0.04, b: 0.08, a: 1 }, loadOp: 'clear', storeOp: 'store' }]
+      });
+      pass.end();
+      device.queue.submit([encoder.finish()]);
+      const timeout = milliseconds => new Promise(resolve => setTimeout(() => resolve(null), milliseconds));
+      const lostPromise = Promise.resolve(device.lost).then(info => ({ reason: String(info?.reason || 'unknown'), message: String(info?.message || '') }));
+      const queueCompleted = await Promise.race([device.queue.onSubmittedWorkDone().then(() => true), timeout(1200).then(() => false)]);
+      const loss = await Promise.race([lostPromise, timeout(1200)]);
+      const result = { available: true, adapter: true, context: true, queueCompleted, loss, features: [...device.features].map(String) };
+      context.unconfigure();
+      device.destroy();
+      return result;
+    });
+    await probePage.close();
     const page = await browser.newPage({
       viewport: { width: 1280, height: 900 },
       deviceScaleFactor: 1
@@ -144,6 +172,7 @@ async function capturePGEIAlternative() {
     page.on("console", message => {
       if (message.type() === "error") pageErrors.push(message.text());
     });
+    await page.addInitScript(value => { window.__pgeiWebgpuBaseline = value; }, webgpuBaseline);
     await page.addInitScript(() => {
       window.__pgeiDeviceDestroyCalls = [];
       window.__pgeiQueueSubmits = [];
@@ -374,7 +403,7 @@ async function capturePGEIAlternative() {
       const rolledBack = !pgei.isActive() && legacyCanvas.style.display !== "none";
 
       return {
-        webgpu: { available: !!navigator.gpu },
+        webgpu: { available: !!navigator.gpu, baseline: window.__pgeiWebgpuBaseline || null },
         activeMetrics,
         pvcs: {
           captureSize: [pvcsCapture.frame.width, pvcsCapture.frame.height],
