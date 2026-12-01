@@ -2340,3 +2340,10 @@ test('TSL production post-processing composes clouds and shafts before bloom and
   assert.ok(index('createContactShadowsNode')<index('createVolumetricCloudNode'));
   assert.ok(source.includes('function sameRenderSettings(a, b)'));
 });
+
+test('explicit PGEI ownership prevents a competing legacy WebGPU promotion while preserving the WebGL rollback path', () => {
+  assert.match(renderer, /const PGEI_RENDERER_OPT_IN = \(\(\) =>/);
+  assert.match(renderer, /if\(!PGEI_RENDERER_OPT_IN&&!productionRendererPromotionStarted\)/);
+  assert.match(renderer, /requestProductionWebGPUMigration\(\{automatic:true\}\)/);
+  assert.match(renderer, /PGEI_RENDERER_OPT_IN/);
+});
