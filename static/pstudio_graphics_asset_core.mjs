@@ -26,7 +26,7 @@ function normalizeDescriptor(input = {}) {
   const id = assetId(input.id);
   const type = String(input.type || "").trim().toLowerCase();
   if (!type || type.length > 64) throw new TypeError("Asset type is required and must not exceed 64 characters.");
-  const requestedDomain = input.domain == null ? "cpu" : String(input.domain).toLowerCase();
+  const requestedDomain = input.domain == null ? "cpu" : String(input.domain).trim().toLowerCase();
   if (!["cpu", "gpu"].includes(requestedDomain)) throw new TypeError("Asset domain must be cpu or gpu.");
   const domain = requestedDomain;
   const dependencies = Object.freeze([...new Set((input.dependencies || []).map(assetId))]);
@@ -202,7 +202,6 @@ export function createPStudioGraphicsAssetCore(options = {}) {
       throw error;
     }
     let loadedPayload = null;
-    let committed = false;
     const promise = (async () => {
       try {
         const dependencyValues = Object.create(null);
@@ -215,7 +214,6 @@ export function createPStudioGraphicsAssetCore(options = {}) {
         if (loadedPayload.value === undefined || loadedPayload.value === null) throw new Error("Asset loader returned no resource value.");
         if (disposed) throw new Error("PStudio Asset Core was disposed while loading.");
         const registered = register(descriptor, loadedPayload.value, { ...config, dispose: loadedPayload.dispose || config.dispose });
-        committed = true;
         return registered;
       } catch (error) {
         if (loadedPayload) {
