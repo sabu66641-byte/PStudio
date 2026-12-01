@@ -891,7 +891,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       canvas, view: camera.getView(), camera,
       createAdapter: options.createAdapter,
       gpu: options.gpu,
-      enableTimestampQuery: options.enableTimestampQuery === true,
+      enableTimestampQuery: options.enableTimestampQuery !== false,
       navigatorRef: options.navigatorRef,
       now: () => globalThis.performance?.now?.() ?? Date.now(),
       onStateChange: state => { try { options.onStateChange?.(state); } catch (_) {} },
