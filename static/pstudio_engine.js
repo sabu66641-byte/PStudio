@@ -36,6 +36,15 @@
         pgeiRenderer = module.createPStudioPSCommandRenderer({
           legacyCanvas: $('game-3d-canvas'),
           assetStore: () => window.PStudioAssetStore,
+          allowStudioEnvironment: PGEI_OPT_IN,
+          isProtectedEnvironmentActive: () => {
+            try {
+              const active = window.PStudio3D?.getGenesisEnvironment?.();
+              return !!active?.state;
+            } catch (_) {
+              return false;
+            }
+          },
           getAtmosphereState: () => {
             const active = window.PStudio3D?.getGenesisEnvironment?.();
             if (active?.state) return active.state;
