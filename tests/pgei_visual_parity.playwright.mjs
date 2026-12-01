@@ -480,6 +480,8 @@ async function capturePGEIAlternative() {
           gpuTimingAvailable: pvcsStats?.gpuTimingAvailable === true,
           gpuRenderMs: pvcsStats?.gpuRenderMs ?? null,
           gpuTimingSource: pvcsStats?.gpuTimingSource || null,
+          gpuSampleContext: pvcsCapture.metrics?.gpuRenderSampleContext || null,
+          captureContext: pvcsCapture.context,
           overrideApplied: override?.applied === true,
           scaledWidth, originalWidth, restoredWidth, rollbackApplied
         },
@@ -561,6 +563,8 @@ assert.ok(
 );
 if (result.pvcs.gpuTiming) {
   assert.equal(result.pvcs.gpuTimingAvailable, true);
+  assert.deepEqual(result.pvcs.gpuSampleContext, result.pvcs.captureContext,
+    "PVCS GPU samples must retain the exact renderer context used for A/B matching.");
   assert.ok(Number.isFinite(result.pvcs.gpuRenderMs) && result.pvcs.gpuRenderMs >= 0,
     "A fresh PGEI GPU timing sample must contain a finite measured duration.");
   assert.equal(result.pvcs.gpuTimingSource, "timestamp-query");
