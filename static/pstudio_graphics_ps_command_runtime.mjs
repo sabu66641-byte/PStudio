@@ -445,7 +445,7 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
             model: name, feature: String(unsupportedFeature.feature || 'unknown')
           });
         }
-      } else if (type && !['camera','material','toon_material'].includes(type) && !SUPPORTED_PRIMITIVES.has(type)) {
+      } else if (type && !['camera','environment','light','material','toon_material','animation'].includes(type) && !SUPPORTED_PRIMITIVES.has(type)) {
         add('unsupported-command', 'PGEI does not recognize this PS draw command: ' + type + '.', {
           ownerId: String(ownerId), index, commandType: type
         });
