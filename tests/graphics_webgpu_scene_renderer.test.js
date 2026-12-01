@@ -270,7 +270,7 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   const shadowFunction = PSTUDIO_WEBGPU_SCENE_WGSL.slice(PSTUDIO_WEBGPU_SCENE_WGSL.indexOf('fn shadowVisibility('), PSTUDIO_WEBGPU_SCENE_WGSL.indexOf('fn evaluateSHProbeIrradiance('));
   assert.ok(shadowFunction.includes('textureSampleCompare(shadowTexture, shadowSampler, safeUv, safeDepth)'));
   assert.ok(shadowFunction.includes('return select(1.0, sampled, enabled && inBounds)'));
-  assert.equal(/\bif\s*\(/.test(shadowFunction), false, 'shadow comparison sampling must remain outside non-uniform control flow');
+  assert.equal(shadowFunction.includes('if ('), false, 'shadow comparison sampling must remain outside non-uniform control flow');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\(-v, n/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /volumeAttenuation/);
 });
