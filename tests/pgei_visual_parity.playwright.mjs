@@ -138,6 +138,31 @@ async function capturePGEIAlternative() {
     page.on("console", message => {
       if (message.type() === "error") pageErrors.push(message.text());
     });
+    await page.addInitScript(() => {
+      window.__pgeiDeviceDestroyCalls = [];
+      const prototype = globalThis.GPUDevice?.prototype;
+      if (!prototype || typeof prototype.destroy !== "function") {
+        window.__pgeiDeviceDestroyCalls.push({ instrumentation: "GPUDevice.prototype.destroy is unavailable" });
+        return;
+      }
+      const originalDestroy = prototype.destroy;
+      try {
+        Object.defineProperty(prototype, "destroy", {
+          configurable: true,
+          writable: true,
+          value: function (...args) {
+            window.__pgeiDeviceDestroyCalls.push({
+              at: performance.now(),
+              label: this.label || null,
+              stack: new Error("GPUDevice.destroy() caller").stack
+            });
+            return originalDestroy.apply(this, args);
+          }
+        });
+      } catch (error) {
+        window.__pgeiDeviceDestroyCalls.push({ instrumentationError: String(error?.message || error) });
+      }
+    });
     await page.goto(buildUrl("pgei"), { waitUntil: "domcontentloaded", timeout: 60000 });
     const result = await page.evaluate(async () => {
       let currentStage = "bootstrap";
@@ -216,7 +241,7 @@ async function capturePGEIAlternative() {
       }
       currentStage = "wait-for-presentation";
       await withTimeout(new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "] state=" + JSON.stringify(pgei.getState?.() || null) + " metrics=" + JSON.stringify(pgei.getMetrics?.() || null) + " legacy=" + JSON.stringify({status:window.PStudio3D?.getRenderingBackendStatus?.()||null,diagnostics:window.PStudio3D?.getWebGPUMigrationDiagnostics?.()||null}))), 30000);
+        const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "] state=" + JSON.stringify(pgei.getState?.() || null) + " metrics=" + JSON.stringify(pgei.getMetrics?.() || null) + " deviceDestroyCalls=" + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + " legacy=" + JSON.stringify({status:window.PStudio3D?.getRenderingBackendStatus?.()||null,diagnostics:window.PStudio3D?.getWebGPUMigrationDiagnostics?.()||null}))), 30000);
         const poll = () => {
           if (pgei.isActive() && pgei.canvas.style.display !== "none") {
             clearTimeout(timeout);
