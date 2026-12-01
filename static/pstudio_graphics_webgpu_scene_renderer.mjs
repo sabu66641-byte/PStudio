@@ -456,7 +456,7 @@ function geometryVertexData(geometry) {
   }
   return vertices;
 }
-function validateScene(scene, renderTarget = {}) {
+export function validatePStudioWebGPUSceneAsset(scene, renderTarget = null) {
   if (!scene || scene.kind !== 'pstudio-graphics-scene-asset' || !Array.isArray(scene.geometries) ||
       !Array.isArray(scene.materials) || !Array.isArray(scene.entities)) {
     throw new TypeError('A PStudio-owned scene asset is required; Three.js objects are not accepted by this renderer.');
@@ -511,7 +511,7 @@ function validateScene(scene, renderTarget = {}) {
     if (geometry.morphTargets?.length || entity.morphWeights?.length) {
       throw new Error('Independent WebGPU scene renderer does not yet execute morph-target deformation: ' + entity.id);
     }
-    if ((entity.castShadow || entity.receiveShadow) && !renderTarget.shadowView) {
+    if ((entity.castShadow || entity.receiveShadow) && renderTarget != null && !renderTarget.shadowView) {
       throw new Error('PStudio WebGPU renderer requires a Render Graph shadow map for shadow-casting/receiving entities: ' + entity.id);
     }
     if (geometry.indices && !(geometry.indices instanceof Uint16Array) && !(geometry.indices instanceof Uint32Array)) throw new TypeError('Geometry indices must be Uint16Array or Uint32Array.');
@@ -1472,7 +1472,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   state.textures ||= new Map();
   state.skinPalettes ||= new Map();
   state.pipelineTransparent ||= null;
-  const { geometries, materials, textures } = validateScene(scene, frame.renderTarget);
+  const { geometries, materials, textures } = validatePStudioWebGPUSceneAsset(scene, frame.renderTarget);
   const device = api?.device;
   const target = frame.renderTarget || {};
   const surfaceView = target.colorView || api?.getCurrentSurfaceView?.();
