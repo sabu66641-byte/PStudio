@@ -279,7 +279,7 @@ function getEnvironmentCommand(commandMap) {
 }
 function unsupportedCommand(command) {
   const type = String(command?.type || '');
-  const unsupported = new Set(['water','mirror_water','particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation','animation_blend','animation_layer','ik','locomotion','material_custom','model_material','model_mesh_collider']);
+  const unsupported = new Set(['water','mirror_water','particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation_blend','animation_layer','ik','locomotion','material_custom','model_material','model_mesh_collider']);
   if (unsupported.has(type)) return type;
   if (type === 'material' && (command.shader === 'custom' || command.shader === 'normal' || command.shader === 'wireframe')) return 'material:' + String(command.shader);
   return null;
@@ -303,6 +303,7 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
     blockers.push(Object.freeze({ code, message, ...details }));
   };
   let lightCount = 0;
+  let animationCount = 0;
   for (const [ownerId, value] of commandMap.entries()) {
     const list = Array.isArray(value) ? value : value?.draw || [];
     for (let index = 0; index < list.length; index += 1) {
@@ -342,6 +343,25 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
         });
         continue;
       }
+      if (type === 'animation') {
+        if (command.stop !== true && String(command.clipName || '').trim()) {
+          animationCount += 1;
+          const modelCommand = list.find(item => item?.type === 'model' && item.name);
+          const modelName = String(modelCommand?.name || '');
+          if (!modelName) {
+            add('animation-model-missing', 'A PS animation command must belong to an owner with a GLB model command.', { ownerId: String(ownerId), index });
+          } else {
+            const loaded = models.get(modelName);
+            if (!loaded) pendingAssets.add(modelName);
+            else {
+              const clipName = String(command.clipName || '');
+              const clip = (loaded.asset?.animations || []).find(item => item.id === clipName || item.metadata?.name === clipName);
+              if (!clip) add('animation-clip-missing', 'The requested GLB animation clip is not present in the loaded model: ' + clipName + '.', { ownerId: String(ownerId), model: modelName, clipName });
+            }
+          }
+        }
+        continue;
+      }
       if (type === 'light') {
         lightCount += 1;
         if (lightCount > 8) add('light-budget', 'PGEI supports at most eight additional PS lights in this path.', { maximum: 8, actual: lightCount });
@@ -365,13 +385,14 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
             });
           }
         }
-      } else if (type && !['camera','material','toon_material','animation'].includes(type) && !SUPPORTED_PRIMITIVES.has(type)) {
+      } else if (type && !['camera','material','toon_material'].includes(type) && !SUPPORTED_PRIMITIVES.has(type)) {
         add('unsupported-command', 'PGEI does not recognize this PS draw command: ' + type + '.', {
           ownerId: String(ownerId), index, commandType: type
         });
       }
     }
   }
+  if (animationCount > 1) add('animation-multiplex-limit', 'The current PGEI PS frame supports one active GLB animation clip at a time.', { maximum: 1, actual: animationCount });
   const orderedBlockers = Object.freeze(blockers);
   const pending = Object.freeze([...pendingAssets].sort());
   return Object.freeze({
@@ -380,13 +401,15 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
     warnings: Object.freeze(warnings),
     pendingAssets: pending,
     lightCount,
+    animationCount,
     commandCount: Object.values(counts).reduce((sum, count) => sum + count, 0),
     commandTypes: Object.freeze({ ...counts }),
     route: orderedBlockers.length === 0 ? 'pgei' : 'preserved-legacy'
   });
 }
 function collectCommandData(commandMap, options = {}) {
-  const geometries = [], materials = [], textures = [], entities = [], lights = [], nodes = [], skins = [];
+  const geometries = [], materials = [], textures = [], entities = [], lights = [], nodes = [], skins = [], animations = [];
+  const animationSelections = [];
   const geometryIds = new Set(), materialIds = new Set(), textureIds = new Set(), loadedModels = options.models || new Map();
   const modelRequests = [];
   const sceneCommands = commandMap.get('__scene__') || [];
@@ -431,6 +454,8 @@ function collectCommandData(commandMap, options = {}) {
   for (const [ownerId, listValue] of commandMap.entries()) {
     const list = Array.isArray(listValue) ? listValue : listValue?.draw || [];
     const ownerMaterial = { color: '#d1d5db', roughness: 0.72, metalness: 0.04, shader: 'standard' };
+    let ownerModelName = null;
+    let ownerModelPrefix = null;
     for (const command of list) {
       if (!command || typeof command !== 'object') continue;
       const unsupported = unsupportedCommand(command);
@@ -459,12 +484,32 @@ function collectCommandData(commandMap, options = {}) {
         }
         continue;
       }
-      if (command.type === 'animation') continue;
+      if (command.type === 'animation') {
+        if (command.stop === true || !String(command.clipName || '').trim()) continue;
+        const modelCommand = list.find(item => item?.type === 'model' && item.name);
+        const modelName = ownerModelName || String(modelCommand?.name || '');
+        if (!modelName) throw new Error('PGEI animation command is not attached to a GLB model: ' + String(ownerId));
+        const loaded = loadedModels.get(modelName);
+        if (!loaded) { modelRequests.push(modelName); continue; }
+        const prefix = ownerModelPrefix || ('psmodel.' + encodeURIComponent(modelName) + '.' + String(loaded.revision || 1) + '.');
+        const requestedClip = String(command.clipName || '');
+        const sourceClip = (loaded.asset.animations || []).find(item => item.id === requestedClip || item.metadata?.name === requestedClip);
+        if (!sourceClip) throw new Error('PGEI GLB animation clip was not found: ' + requestedClip + ' (' + modelName + ').');
+        animationSelections.push(Object.freeze({
+          ownerId: String(ownerId), modelName,
+          clipId: prefix + sourceClip.id,
+          loop: command.loop !== false,
+          speed: clamp(finite(command.speed, 1), 0, 8)
+        }));
+        continue;
+      }
       if (command.type === 'model') {
         const modelName = String(command.name || '');
+        ownerModelName = modelName;
         const loaded = loadedModels.get(modelName);
         if (!loaded) { modelRequests.push(modelName); continue; }
         const prefix = 'psmodel.' + encodeURIComponent(modelName) + '.' + String(loaded.revision || 1) + '.';
+        ownerModelPrefix = prefix;
         const transform = composeMatrix(
           [finite(command.x,0),finite(command.y,0),finite(command.z,0)],
           [finite(command.rotationX,0),finite(command.rotationY,0),finite(command.rotationZ,0)],
@@ -498,6 +543,17 @@ function collectCommandData(commandMap, options = {}) {
           matrix: node.matrix, worldMatrix: multiply4(transform, node.worldMatrix) });
         for (const skin of loaded.asset.skins) skins.push({ ...skin, id: skinMap.get(skin.id),
           joints: skin.joints.map(value => nodeMap.get(value)), skeletonRoot: skin.skeletonRoot ? nodeMap.get(skin.skeletonRoot) : null });
+        for (const clip of loaded.asset.animations || []) {
+          const mappedId = prefix + clip.id;
+          if (!animations.some(item => item.id === mappedId)) animations.push({
+            ...clip, id: mappedId,
+            tracks: (clip.tracks || []).map(track => {
+              const targetId = nodeMap.get(track.targetId);
+              if (!targetId) throw new Error('PGEI GLB animation references an unknown model node: ' + track.targetId);
+              return { ...track, targetId };
+            })
+          });
+        }
         for (const entity of loaded.asset.entities) {
           const id = prefix + entity.id;
           entities.push({ ...entity, id, geometryId: geometryMap.get(entity.geometryId),
@@ -529,12 +585,13 @@ function collectCommandData(commandMap, options = {}) {
   }
   const scene = createPStudioGraphicsSceneAsset({
     id: 'pstudio.ps-command-scene', revision: Math.max(1,Math.floor(finite(options.revision,1))),
-    geometries, materials, textures, entities, nodes, skins, clearColor,
+    geometries, materials, textures, entities, nodes, skins, animations, clearColor,
     lighting: { lights, ambientColor: ambient, sunDirection: night ? [0.1,-0.92,0.22] : dusk ? [-0.48,-0.62,-0.61] : [-0.45,-0.82,-0.36],
       sunColor: defaultLight, sunIntensity: night ? 0.14 : dusk ? 0.7 : 1.0 },
     metadata: { source: 'PStudio PS command adapter', timeSeconds, environmentPreset: environment.preset || 'day' }
   });
-  return { scene, modelRequests: [...new Set(modelRequests)], cameraCommand: getCameraCommand(commandMap), environment };
+  if (animationSelections.length > 1) throw new Error('PGEI PS command rendering currently supports one active GLB animation clip per frame.');
+  return { scene, modelRequests: [...new Set(modelRequests)], cameraCommand: getCameraCommand(commandMap), environment, animation: animationSelections[0] || null };
 }
 
 export function buildPStudioGraphicsSceneFromCommands(commands, options = {}) {
@@ -567,6 +624,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let lastCommands = null;
   let lastError = null;
   let lastCompatibility = null;
+  let activeAnimationKey = '';
+  let animationEpochSeconds = 0;
   const modelAssets = new Map();
   const modelPromises = new Map();
   const modelEpochs = new Map();
@@ -783,7 +842,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
         showLegacy(error, signature, lastCompatibility);
         return false;
       }
-      const { scene, modelRequests, cameraCommand, environment } = collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets});
+      const { scene, modelRequests, cameraCommand, environment, animation } = collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets});
       for (const name of modelRequests) loadModel(name).then(()=>{
         if (active && lastCommands) render(lastCommands,{timeSeconds:frame.timeSeconds,deltaSeconds:frame.deltaSeconds});
       }).catch(error=>showLegacy(error));
@@ -794,8 +853,26 @@ export function createPStudioPSCommandRenderer(options = {}) {
       const viewport = dimensions();
       const view = camera.setViewport(viewport);
       const viewProjectionMatrix = multiply4(view.projectionMatrix, view.viewMatrix);
+      const nowSeconds = finite(frame.timeSeconds, 0);
+      let animationFrame = null;
+      if (animation) {
+        const animationKey = animation.clipId + '|' + animation.loop + '|' + animation.speed;
+        if (animationKey !== activeAnimationKey) {
+          activeAnimationKey = animationKey;
+          animationEpochSeconds = nowSeconds;
+        }
+        animationFrame = Object.freeze({
+          clipId: animation.clipId,
+          timeSeconds: Math.max(0, nowSeconds - animationEpochSeconds) * animation.speed,
+          loop: animation.loop
+        });
+      } else {
+        activeAnimationKey = '';
+        animationEpochSeconds = nowSeconds;
+      }
       const graphFrame = {
         scene,
+        animation: animationFrame,
         view: { ...view, viewProjectionMatrix },
         shadowViewProjection: viewProjectionMatrix,
         timeSeconds: finite(frame.timeSeconds,0),
@@ -811,6 +888,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       }
       const result = runtime.render({scene,view,frameId:++frameSequence,
         timeSeconds:graphFrame.timeSeconds,deltaSeconds:graphFrame.deltaSeconds,
+        animation: animationFrame,
         environment:{preset:environment.preset||'day',timeOfDay:environment.timeOfDay}});
       if (result) showPGEI();
       return result;
