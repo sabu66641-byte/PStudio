@@ -284,6 +284,91 @@ function unsupportedCommand(command) {
   if (type === 'material' && (command.shader === 'custom' || command.shader === 'normal' || command.shader === 'wireframe')) return 'material:' + String(command.shader);
   return null;
 }
+
+/**
+ * Fail-closed preflight for the live PS command stream. The legacy renderer is
+ * retained whenever a feature lacks PGEI execution or visual-parity evidence.
+ * This is intentionally stricter than the data converter: successful parsing
+ * is not equivalent to production compatibility.
+ */
+export function inspectPStudioPGEICompatibility(commands, options = {}) {
+  const commandMap = commandListMap(commands);
+  const models = options.models || new Map();
+  const blockers = [];
+  const pendingAssets = new Set();
+  const counts = Object.create(null);
+  const add = (code, message, details = {}) => {
+    if (blockers.some(item => item.code === code && item.message === message)) return;
+    blockers.push(Object.freeze({ code, message, ...details }));
+  };
+  let lightCount = 0;
+  for (const [ownerId, value] of commandMap.entries()) {
+    const list = Array.isArray(value) ? value : value?.draw || [];
+    for (let index = 0; index < list.length; index += 1) {
+      const command = list[index];
+      if (!command || typeof command !== 'object') {
+        add('invalid-command', 'A draw command is not a plain object.', { ownerId: String(ownerId), index });
+        continue;
+      }
+      const type = String(command.type || '');
+      counts[type] = (counts[type] || 0) + 1;
+      if (type === 'environment') {
+        add(
+          'environment-parity',
+          'GENESIS, the protected 2026-11-24 sky, and environment/IBL output have not passed PGEI image and temporal parity validation.',
+          { ownerId: String(ownerId), index, preset: String(command.preset || 'day') }
+        );
+        continue;
+      }
+      const unsupported = unsupportedCommand(command);
+      if (unsupported) {
+        add('unsupported-command', 'PGEI does not yet execute this PS command: ' + unsupported + '.', {
+          ownerId: String(ownerId), index, commandType: unsupported
+        });
+        continue;
+      }
+      if (type === 'light') {
+        lightCount += 1;
+        if (lightCount > 8) add('light-budget', 'PGEI supports at most eight additional PS lights in this path.', { maximum: 8, actual: lightCount });
+      }
+      if (type === 'model') {
+        const name = String(command.name || '');
+        const loaded = models.get(name);
+        if (!loaded) {
+          if (name) pendingAssets.add(name);
+          continue;
+        }
+        for (const unsupportedFeature of loaded.report?.unsupported || []) {
+          add('unsupported-model-feature', 'GLB feature is not supported by the active PGEI model path: ' + String(unsupportedFeature.feature || 'unknown') + '.', {
+            model: name, feature: String(unsupportedFeature.feature || 'unknown')
+          });
+        }
+        for (const geometry of loaded.asset?.geometries || []) {
+          if (geometry.morphTargets?.length) {
+            add('morph-target-runtime', 'The PGEI PS runtime does not yet execute GLB morph-target deformation.', {
+              model: name, geometry: geometry.id
+            });
+          }
+        }
+      } else if (type && !['camera','material','toon_material','animation'].includes(type) && !SUPPORTED_PRIMITIVES.has(type)) {
+        add('unsupported-command', 'PGEI does not recognize this PS draw command: ' + type + '.', {
+          ownerId: String(ownerId), index, commandType: type
+        });
+      }
+    }
+  }
+  const orderedBlockers = Object.freeze(blockers);
+  const pending = Object.freeze([...pendingAssets].sort());
+  return Object.freeze({
+    compatible: orderedBlockers.length === 0,
+    blockers: orderedBlockers,
+    pendingAssets: pending,
+    lightCount,
+    commandCount: Object.values(counts).reduce((sum, count) => sum + count, 0),
+    commandTypes: Object.freeze({ ...counts }),
+    route: orderedBlockers.length === 0 ? 'pgei' : 'preserved-legacy'
+  });
+}
 function collectCommandData(commandMap, options = {}) {
   const geometries = [], materials = [], textures = [], entities = [], lights = [], nodes = [], skins = [];
   const geometryIds = new Set(), materialIds = new Set(), textureIds = new Set(), loadedModels = options.models || new Map();
@@ -465,6 +550,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let frameSequence = 0;
   let lastCommands = null;
   let lastError = null;
+  let lastCompatibility = null;
   const modelAssets = new Map();
   const modelPromises = new Map();
   const modelEpochs = new Map();
@@ -476,7 +562,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
     legacyCanvas.style.display = 'none';
     active = true;
   }
-  function showLegacy(reason, signature = '') {
+  function showLegacy(reason, signature = '', compatibility = reason?.compatibility || null) {
     active = false;
     fallbackLocked = true;
     pendingGraphFrame = null;
@@ -484,7 +570,14 @@ export function createPStudioPSCommandRenderer(options = {}) {
     canvas.style.display = 'none';
     legacyCanvas.style.display = 'block';
     lastError = reason instanceof Error ? reason : new Error(String(reason || 'PGEI returned to the legacy renderer.'));
-    try { options.onFallback?.(Object.freeze({ reason: lastError.message, error: lastError })); } catch (_) {}
+    lastCompatibility = compatibility || lastCompatibility;
+    try {
+      options.onFallback?.(Object.freeze({
+        reason: lastError.message,
+        error: lastError,
+        compatibility: lastCompatibility
+      }));
+    } catch (_) {}
   }
   function dimensions() {
     const rect = canvas.getBoundingClientRect?.() || { width: legacyCanvas.clientWidth || 960, height: legacyCanvas.clientHeight || 540 };
@@ -655,11 +748,14 @@ export function createPStudioPSCommandRenderer(options = {}) {
     if (fallbackLocked && signature !== fallbackSignature) fallbackLocked = false;
     try {
       lastCommands = commandMap;
-      const environmentCommand = getEnvironmentCommand(commandMap);
-      if (environmentCommand) {
-        const error = new Error('The existing PStudio GENESIS/time-of-day sky and environment effects are not yet parity-validated in PGEI; preserving the legacy renderer.');
-        error.code = 'PSTUDIO_PGEI_ENVIRONMENT_PARITY_REQUIRED';
-        throw error;
+      lastCompatibility = inspectPStudioPGEICompatibility(commandMap, { models: modelAssets });
+      if (!lastCompatibility.compatible) {
+        const messages = [...new Set(lastCompatibility.blockers.map(item => item.message))];
+        const error = new Error(messages.join(' '));
+        error.code = 'PSTUDIO_PGEI_PRODUCTION_COMPATIBILITY_REQUIRED';
+        error.compatibility = lastCompatibility;
+        showLegacy(error, signature, lastCompatibility);
+        return false;
       }
       const { scene, modelRequests, cameraCommand, environment } = collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets});
       for (const name of modelRequests) loadModel(name).then(()=>{
@@ -693,7 +789,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       if (result) showPGEI();
       return result;
     } catch (error) {
-      showLegacy(error, signature);
+      showLegacy(error, signature, lastCompatibility);
       return false;
     }
   }
@@ -746,9 +842,11 @@ export function createPStudioPSCommandRenderer(options = {}) {
   }
   globalThis.addEventListener?.('resize',resize);
   return Object.freeze({kind:'pstudio-pgei-ps-command-renderer',canvas,initialize,render,resize,
+    inspect: commands => inspectPStudioPGEICompatibility(commands, { models: modelAssets }),
     invalidateAsset,retryModelAsset,getModelStatus,
     isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,
       modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
       fallbackLocked, graphAvailable:!!graphExecutor&&!graphUnavailable,
+      compatibility:lastCompatibility,
       graphRenderInFlight, runtime:runtime?.getState?.()||null}),dispose});
 }
