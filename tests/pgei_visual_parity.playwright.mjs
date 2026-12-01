@@ -212,7 +212,7 @@ async function capturePGEIAlternative() {
       }
       currentStage = "wait-for-presentation";
       await withTimeout(new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "]")), 30000);
+        const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "] state=" + JSON.stringify(pgei.getState?.() || null) + " metrics=" + JSON.stringify(pgei.getMetrics?.() || null))), 30000);
         const poll = () => {
           if (pgei.isActive() && pgei.canvas.style.display !== "none") {
             clearTimeout(timeout);
