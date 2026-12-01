@@ -88,3 +88,12 @@ the current GENESIS/time-of-day parity guard intentionally blocks PGEI
 promotion; do not disable it to force a visual comparison. Default-renderer
 promotion still requires the full scene, image, temporal, resource and
 device-loss rollback gates listed above.
+
+
+## Explicit PGEI Studio preview slice (2026-12-01)
+
+The PS-command bridge now exposes a structured, fail-closed production compatibility report before each frame. It identifies unsupported draw commands, the current eight-additional-light limit, unsupported GLB extensions, morph-target deformation and environment-parity blockers. The application reports PGEI as active only after a frame is accepted; a ready WebGPU device alone is not an active renderer.
+
+With the explicit `?renderer=pgei` opt-in, the isolated `studio` environment preset may render through PGEI only when the protected GENESIS environment is not active. The preview uses PGEI's independent atmosphere and is **not** a parity claim for the protected 2026-11-24 sky. Day/dusk/night GENESIS environments continue to route to the preserved production renderer, as do water, mirror water, particle/trail effects, camera FX, post-processing, unsupported model features and other commands without a validated PGEI implementation.
+
+This is a reversible application preview vertical slice, not the default-renderer cutover. It makes the live PGEI output inspectable for supported Studio scenes without disguising legacy fallback as PGEI success. Before promotion, the actual IDE/Inspector Scene Core integration, production GLB/codec coverage, environment/water/lighting/effects pass parity, real-browser reference captures, temporal stability, device-loss recovery and preserved-scene rollback must still pass.
