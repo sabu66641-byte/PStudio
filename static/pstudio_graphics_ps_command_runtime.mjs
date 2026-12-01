@@ -295,6 +295,7 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
   const commandMap = commandListMap(commands);
   const models = options.models || new Map();
   const blockers = [];
+  const warnings = [];
   const pendingAssets = new Set();
   const counts = Object.create(null);
   const add = (code, message, details = {}) => {
@@ -313,11 +314,25 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
       const type = String(command.type || '');
       counts[type] = (counts[type] || 0) + 1;
       if (type === 'environment') {
-        add(
-          'environment-parity',
-          'GENESIS, the protected 2026-11-24 sky, and environment/IBL output have not passed PGEI image and temporal parity validation.',
-          { ownerId: String(ownerId), index, preset: String(command.preset || 'day') }
-        );
+        const preset = String(command.preset || 'day').toLowerCase();
+        const protectedEnvironment = typeof options.isProtectedEnvironmentActive === 'function'
+          ? options.isProtectedEnvironmentActive() === true
+          : options.isProtectedEnvironmentActive === true;
+        const explicitStudioPreview = preset === 'studio' &&
+          options.allowStudioEnvironment === true && !protectedEnvironment;
+        if (explicitStudioPreview) {
+          warnings.push(Object.freeze({
+            code: 'studio-environment-preview',
+            message: 'The opt-in PGEI Studio preview uses its independent atmosphere and is not a parity claim for the protected GENESIS sky.',
+            ownerId: String(ownerId), index, preset
+          }));
+        } else {
+          add(
+            'environment-parity',
+            'GENESIS, the protected 2026-11-24 sky, and environment/IBL output have not passed PGEI image and temporal parity validation.',
+            { ownerId: String(ownerId), index, preset }
+          );
+        }
         continue;
       }
       const unsupported = unsupportedCommand(command);
@@ -362,6 +377,7 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
   return Object.freeze({
     compatible: orderedBlockers.length === 0,
     blockers: orderedBlockers,
+    warnings: Object.freeze(warnings),
     pendingAssets: pending,
     lightCount,
     commandCount: Object.values(counts).reduce((sum, count) => sum + count, 0),
@@ -752,7 +768,11 @@ export function createPStudioPSCommandRenderer(options = {}) {
     if (fallbackLocked && signature !== fallbackSignature) fallbackLocked = false;
     try {
       lastCommands = commandMap;
-      lastCompatibility = inspectPStudioPGEICompatibility(commandMap, { models: modelAssets });
+      lastCompatibility = inspectPStudioPGEICompatibility(commandMap, {
+        models: modelAssets,
+        allowStudioEnvironment: options.allowStudioEnvironment === true,
+        isProtectedEnvironmentActive: options.isProtectedEnvironmentActive
+      });
       if (!lastCompatibility.compatible) {
         const messages = [...new Set(lastCompatibility.blockers.map(item => item.message))];
         const error = new Error(messages.join(' '));
@@ -848,7 +868,11 @@ export function createPStudioPSCommandRenderer(options = {}) {
   }
   globalThis.addEventListener?.('resize',resize);
   return Object.freeze({kind:'pstudio-pgei-ps-command-renderer',canvas,initialize,render,resize,
-    inspect: commands => inspectPStudioPGEICompatibility(commands, { models: modelAssets }),
+    inspect: commands => inspectPStudioPGEICompatibility(commands, {
+      models: modelAssets,
+      allowStudioEnvironment: options.allowStudioEnvironment === true,
+      isProtectedEnvironmentActive: options.isProtectedEnvironmentActive
+    }),
     invalidateAsset,retryModelAsset,getModelStatus,
     isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,
       modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
