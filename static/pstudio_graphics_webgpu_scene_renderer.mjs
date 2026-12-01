@@ -89,7 +89,7 @@ const WGSL = [
 '  let c2 = cross(matrix[0], matrix[1]);',
 '  let determinant = dot(matrix[0], c0);',
 '  if (abs(determinant) < 0.000001) { return matrix; }',
-'  return mat3x3<f32>(c0, c1, c2) / determinant;',
+'  return mat3x3<f32>(c0 / determinant, c1 / determinant, c2 / determinant);',
 '}',
 'fn directionToLatLong(direction: vec3<f32>) -> vec2<f32> {',
 '  let d = normalize(direction);',
