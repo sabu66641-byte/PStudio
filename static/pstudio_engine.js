@@ -35,6 +35,7 @@
         const module = await import('/static/pstudio_graphics_ps_command_runtime.mjs');
         pgeiRenderer = module.createPStudioPSCommandRenderer({
           legacyCanvas: $('game-3d-canvas'),
+          enableRenderGraph: window.PStudioFeatureFlags?.pgeiRenderGraph !== false,
           assetStore: () => window.PStudioAssetStore,
           allowStudioEnvironment: PGEI_OPT_IN,
           isProtectedEnvironmentActive: () => {
