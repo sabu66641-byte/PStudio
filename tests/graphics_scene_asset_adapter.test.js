@@ -330,3 +330,36 @@ test('GraphicsCore.loadGLB imports through the standalone PGEI loader into owned
     core.dispose({ forceResources: true });
   }
 });
+
+
+test('PGEI promotion failure during Core-to-scene conversion requests legacy rollback', async () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  const state = { frames: [], disposed: false };
+  let rollbackReason = null;
+  try {
+    core.scene.createScene({ id: 'unsupported.material.world' });
+    core.geometry.register(triangle());
+    core.materials.register({
+      id: 'mat.custom', model: 'custom',
+      shader: { vertexShaderId: 'shader.vertex', fragmentShaderId: 'shader.fragment' }
+    });
+    core.scene.createEntity({
+      id: 'entity.custom', sceneId: 'unsupported.material.world',
+      geometryId: 'geo.triangle', materialIds: ['mat.custom']
+    });
+    const session = createPStudioGraphicsProductionSession({
+      canvas: {}, graphicsCore: core, sceneId: 'unsupported.material.world',
+      view: makeView(), createAdapter: () => makeAdapter(state),
+      onRollbackRequested: detail => { rollbackReason = detail.reason; return true; }
+    });
+    await session.initialize();
+    assert.throws(() => session.render(), /Custom PGEI shader materials require a production shader adapter/);
+    assert.equal(state.frames.length, 0);
+    assert.match(rollbackReason, /Custom PGEI shader materials/);
+    assert.equal(session.getState().runtime.rollbackRequested, true);
+    session.dispose();
+    assert.equal(state.disposed, true);
+  } finally {
+    core.dispose({ forceResources: true });
+  }
+});

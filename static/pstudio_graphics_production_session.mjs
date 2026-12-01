@@ -117,12 +117,22 @@ export function createPStudioGraphicsProductionSession(options = {}) {
       view = camera.getView(view.viewport);
       runtime.setView(view);
     }
-    return editor.render({
-      ...frame,
-      view,
-      timeSeconds: Number(frame.timeSeconds) || 0,
-      deltaSeconds: Math.max(0, Number(frame.deltaSeconds) || 0)
-    });
+    try {
+      return editor.render({
+        ...frame,
+        view,
+        timeSeconds: Number(frame.timeSeconds) || 0,
+        deltaSeconds: Math.max(0, Number(frame.deltaSeconds) || 0)
+      });
+    } catch (error) {
+      // Scene/material/asset conversion can fail before the WebGPU adapter sees
+      // a frame. Treat that as a promotion failure too, so the caller can restore
+      // the still-owned legacy renderer instead of remaining on a blank canvas.
+      try {
+        if (!runtime.getState().rollbackRequested) runtime.requestRollback(error);
+      } catch (_) {}
+      throw error;
+    }
   }
 
   function getState() {
