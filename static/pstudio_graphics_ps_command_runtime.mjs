@@ -684,6 +684,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let lastEstimatedGpuBytes = null;
   let pvcsOverrideSequence = 0;
   let lastPvcsGpuSampleSequence = 0;
+  let lastPvcsGpuSampleContext = null;
   const pvcsOverrides = new Map();
   const pvcsGpuFrameContexts = new Map();
   const lastCpuStageMetrics = new Map();
@@ -763,9 +764,11 @@ export function createPStudioPSCommandRenderer(options = {}) {
     }
     if (!captured || captured.profiler?.isMonitoringEnabled?.() !== true ||
         captured.generation !== captured.profiler.getMonitoringGeneration?.()) return false;
-    return captured.profiler.recordGpuFrameMetrics?.(
+    const recorded = captured.profiler.recordGpuFrameMetrics?.(
       gpu.gpuRenderMs, captured.context, captured.generation
     ) === true;
+    if (recorded) lastPvcsGpuSampleContext = captured.context || null;
+    return recorded;
   }
   function beginPVCSFrame() {
     if (!active || disposed) return { profiler: null, enabled: false, context: null, generation: null };
@@ -822,7 +825,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
       gpuStageMetrics: Object.freeze({}), renderFrameSequence: frameSequence,
       gpuRenderSampleSequence: Number(gpu.gpuRenderSampleSequence) || 0,
       gpuRenderSourceFrameSequence: Number(gpu.gpuRenderSourceFrameSequence) || 0,
-      gpuRenderFrameSequence: Number(gpu.gpuRenderFrameSequence) || 0
+      gpuRenderFrameSequence: Number(gpu.gpuRenderFrameSequence) || 0,
+      gpuRenderSampleContext: lastPvcsGpuSampleContext
     });
   }
   async function capturePVCSFrame(captureOptions = {}) {
@@ -848,7 +852,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
         metrics: Object.freeze({
           cpuFrameMs: stats.cpuFrameMs, cpuStageMetrics: stats.cpuStageMetrics, cpuRenderSubmitMs: stats.cpuRenderSubmitMs,
           gpuRenderMs: stats.gpuRenderMs, gpuTimingFresh: stats.gpuTimingFresh, gpuRenderSampleSequence: stats.gpuRenderSampleSequence,
-          gpuRenderSourceFrameSequence: stats.gpuRenderSourceFrameSequence, gpuStageMetrics: stats.gpuStageMetrics,
+          gpuRenderSourceFrameSequence: stats.gpuRenderSourceFrameSequence, gpuRenderSampleContext: stats.gpuRenderSampleContext,
+          gpuStageMetrics: stats.gpuStageMetrics,
           gpuEstimatedBytes: stats.estimatedGpuBytes, memorySource: 'pgei-scene-upload-estimate', renderFrameSequence: stats.renderFrameSequence
         })
       });
