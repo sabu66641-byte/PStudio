@@ -371,6 +371,66 @@ test('existing PGEI Render Graph executor updates the active PS scene frame with
 });
 
 
+test('PGEI shadow/depth passes prune animated geometry and transform buffers after scene replacement', async () => {
+  const makePass = () => ({
+    setPipeline(){}, setBindGroup(){}, setVertexBuffer(){}, setIndexBuffer(){},
+    draw(){}, drawIndexed(){}, end(){}
+  });
+  const fakeDevice = {
+    createTexture(){return {createView(){return {};},destroy(){}};},
+    createSampler(){return {};},
+    createShaderModule(){return {};},
+    createBindGroupLayout(){return {};},
+    createPipelineLayout(){return {};},
+    createRenderPipeline(){return {};},
+    createBindGroup(){return {};},
+    createBuffer(){return {destroy(){this.destroyed=true;}};},
+    createCommandEncoder(){return {beginRenderPass:makePass,finish(){return {};}};},
+    queue:{writeBuffer(){},submit(){}}
+  };
+  const first = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['__scene__',[{type:'grid',size:20,divisions:10}]],
+    ['crate',[{type:'box',width:2,height:2,depth:2}]]
+  ]),{revision:1}).scene;
+  const second = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['other',[{type:'sphere',radius:1}]]
+  ]),{revision:2}).scene;
+  const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+  const executor=createPStudioWebGPURenderGraphExecutor({
+    device:fakeDevice,sceneAsset:first,
+    frame:{scene:first,shadowViewProjection:identity}
+  });
+  const resource = name => ({view:{name},format:'depth32float'});
+  try {
+    await executor.handlers['shadow-map']({
+      resourceIds:{shadowDepth:'shadow'},
+      resources:{shadow:resource('shadow')}
+    });
+    assert.equal(executor.getDiagnostics().depthGeometryCount,1,'shadow-only pass draws only shadow casters');
+    await executor.handlers['depth-prepass']({
+      resourceIds:{sceneDepth:'depth'},
+      resources:{depth:resource('depth')}
+    });
+    assert.equal(executor.getDiagnostics().depthGeometryCount,2);
+    assert.equal(executor.getDiagnostics().depthTransformCount,2);
+
+    executor.setFrame({scene:second,shadowViewProjection:identity});
+    await executor.handlers['shadow-map']({
+      resourceIds:{shadowDepth:'shadow'},
+      resources:{shadow:resource('shadow')}
+    });
+    await executor.handlers['depth-prepass']({
+      resourceIds:{sceneDepth:'depth'},
+      resources:{depth:resource('depth')}
+    });
+    assert.equal(executor.getDiagnostics().depthGeometryCount,1);
+    assert.equal(executor.getDiagnostics().depthTransformCount,1);
+    assert.equal(executor.getDiagnostics().sceneId,second.id);
+  } finally {
+    executor.dispose();
+  }
+});
+
 test('PGEI Render Graph GPU resource allocation preserves bounded mip chains', async () => {
   const textureDescriptors = [];
   const fakeDevice = {
