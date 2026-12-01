@@ -120,12 +120,39 @@ async function captureLegacyReference() {
         ]]
       ]);
       const renderResult = window.PStudio3D.render(commands);
-      await waitFrames(12);
+      if (typeof window.PStudio3D.capturePVCSFrame !== "function") {
+        throw new Error("The Three.js renderer does not expose its calibrated PVCS frame-capture path.");
+      }
+      // WebGL's default preserveDrawingBuffer=false makes an asynchronous
+      // createImageBitmap(canvas) after several compositor frames undefined.
+      // Capture synchronously after an explicit draw through the renderer-owned
+      // PVCS path so the visual gate measures rendered pixels, not a discarded
+      // browser presentation buffer.
+      const rendererCapture = await window.PStudio3D.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
+      const captureData = Array.from(rendererCapture.frame.data);
+      let captureLuminance = 0;
+      for (let offset = 0; offset < captureData.length; offset += 4) {
+        captureLuminance += 0.2126 * captureData[offset] + 0.7152 * captureData[offset + 1] + 0.0722 * captureData[offset + 2];
+      }
+      const captureSurface = document.createElement("canvas");
+      captureSurface.width = rendererCapture.frame.width;
+      captureSurface.height = rendererCapture.frame.height;
+      const captureContext = captureSurface.getContext("2d", { willReadFrequently: true });
+      if (!captureContext) throw new Error("The Three.js PVCS capture could not be encoded for comparison.");
+      captureContext.putImageData(new ImageData(new Uint8ClampedArray(captureData), captureSurface.width, captureSurface.height), 0, 0);
+      const frame = {
+        width: captureSurface.width,
+        height: captureSurface.height,
+        data: captureData,
+        meanLuminance: captureLuminance / (captureData.length / 4) / 255,
+        dataUrl: captureSurface.toDataURL("image/png")
+      };
       return {
-        frame: await capture(legacyCanvas), revision: THREE.REVISION,
+        frame, revision: THREE.REVISION,
         backend: referenceBackend, renderResult,
         canvas: { width: legacyCanvas.width, height: legacyCanvas.height, display: getComputedStyle(legacyCanvas).display, visibility: getComputedStyle(legacyCanvas).visibility },
-        rendererStats: window.PStudio3D.getPerformanceStats?.() || null
+        rendererStats: window.PStudio3D.getPerformanceStats?.() || null,
+        captureContext: rendererCapture.context || null
       };
     });
     return { ...result, pageErrors };
