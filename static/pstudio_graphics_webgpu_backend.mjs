@@ -72,7 +72,7 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
         ...(contextOptions.requiredFeatures || []),
         ...(options.requiredFeatures || [])
       ];
-      const optionalTimestampQuery = options.enableTimestampQuery !== false ? ['timestamp-query'] : [];
+      const optionalTimestampQuery = options.enableTimestampQuery === true ? ['timestamp-query'] : [];
       const requiredFeatures = [...new Set([...requestedFeatures, ...optionalTimestampQuery])]
         .filter(feature => adapter.features?.has?.(feature));
       device = await adapter.requestDevice({ requiredFeatures, requiredLimits: options.requiredLimits || {} });
