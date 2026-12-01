@@ -773,7 +773,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       renderEffects: Object.freeze({ ao: false, ssr: false, volumetricClouds: false, volumetricFog: false, contactShadows: false }),
       cpuFrameMs: lastCpuFrameMs, cpuRenderSubmitMs: lastCpuRenderSubmitMs, frameIntervalMs: lastFrameIntervalMs,
       gpuTimingFresh: gpu.gpuTimingFresh === true, gpuRenderMs, gpuTimingAvailable: gpu.gpuTimingAvailable === true,
-      gpuTimingSource: gpu.gpuTimingSource || 'unavailable', estimatedGpuBytes: lastEstimatedGpuBytes,
+      gpuTimingSource: gpu.gpuTimingAvailable === true ? String(gpu.gpuTimingSource || 'unavailable') : 'unavailable', estimatedGpuBytes: lastEstimatedGpuBytes,
       cpuStageMetrics: Object.freeze(Object.fromEntries(lastCpuStageMetrics)),
       gpuStageMetrics: Object.freeze({}), renderFrameSequence: frameSequence,
       gpuRenderSampleSequence: Number(gpu.gpuRenderSampleSequence) || 0,
