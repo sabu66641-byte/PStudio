@@ -37,6 +37,7 @@
           legacyCanvas: $('game-3d-canvas'),
           enableRenderGraph: window.PStudioFeatureFlags?.pgeiRenderGraph !== false,
           enableTimestampQuery: window.PStudioFeatureFlags?.pgeiTimestampQuery === true,
+          getPVCS: () => window.PStudioPVCS || null,
           assetStore: () => window.PStudioAssetStore,
           allowStudioEnvironment: PGEI_OPT_IN,
           isProtectedEnvironmentActive: () => {
