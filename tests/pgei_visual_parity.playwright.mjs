@@ -146,6 +146,9 @@ async function capturePGEIAlternative() {
     });
     await page.addInitScript(() => {
       window.__pgeiDeviceDestroyCalls = [];
+      window.__pgeiQueueSubmits = [];
+      window.__pgeiContextUnconfigureCalls = [];
+      window.__pgeiTimeline = [{ at: performance.now(), event: 'init-script' }];
       // Isolate the direct PGEI scene path from the Render Graph path for this diagnostic run.
       window.PStudioFeatureFlags = { ...(window.PStudioFeatureFlags || {}), pgeiRenderGraph: false };
       window.__pgeiDeviceLosses = [];
@@ -187,6 +190,33 @@ async function capturePGEIAlternative() {
         }
       } else {
         window.__pgeiGpuErrors.push({ instrumentation: "GPUAdapter.prototype.requestDevice is unavailable" });
+      }
+      const queuePrototype = globalThis.GPUQueue?.prototype;
+      if (queuePrototype && typeof queuePrototype.submit === 'function') {
+        const originalSubmit = queuePrototype.submit;
+        try {
+          Object.defineProperty(queuePrototype, 'submit', {
+            configurable: true, writable: true,
+            value: function (...args) {
+              window.__pgeiQueueSubmits.push({ at: performance.now(), count: Array.isArray(args[0]) ? args[0].length : null, stack: new Error('GPUQueue.submit() caller').stack });
+              window.__pgeiTimeline.push({ at: performance.now(), event: 'queue-submit' });
+              return originalSubmit.apply(this, args);
+            }
+          });
+        } catch (error) { window.__pgeiQueueSubmits.push({ instrumentationError: String(error?.message || error) }); }
+      } else { window.__pgeiQueueSubmits.push({ instrumentation: 'GPUQueue.prototype.submit is unavailable' }); }
+      const contextPrototype = globalThis.GPUCanvasContext?.prototype;
+      if (contextPrototype && typeof contextPrototype.unconfigure === 'function') {
+        const originalUnconfigure = contextPrototype.unconfigure;
+        try {
+          Object.defineProperty(contextPrototype, 'unconfigure', {
+            configurable: true, writable: true,
+            value: function (...args) {
+              window.__pgeiContextUnconfigureCalls.push({ at: performance.now(), stack: new Error('GPUCanvasContext.unconfigure() caller').stack });
+              return originalUnconfigure.apply(this, args);
+            }
+          });
+        } catch (error) { window.__pgeiContextUnconfigureCalls.push({ instrumentationError: String(error?.message || error) }); }
       }
       const prototype = globalThis.GPUDevice?.prototype;
       if (!prototype || typeof prototype.destroy !== "function") {
@@ -247,6 +277,7 @@ async function capturePGEIAlternative() {
         new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out during " + label + " after " + milliseconds + "ms.")), milliseconds))
       ]);
       currentStage = "pgei-initialize";
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-ready-wait-start' });
       const pgeiReady = await Promise.race([
         Promise.resolve(window.PStudioPGEIReady),
         new Promise(resolve => setTimeout(() => resolve(false), 60000))
@@ -255,6 +286,7 @@ async function capturePGEIAlternative() {
         throw new Error("The PGEI WebGPU renderer did not become ready. [stage=" + currentStage + "]");
       }
       const pgei = window.PStudioPGEI;
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-ready', state: pgei.getState?.() || null });
       currentStage = "renderer-setup";
       window.switchWorkspaceView?.("game");
       const legacyCanvas = document.getElementById("game-3d-canvas");
@@ -282,7 +314,9 @@ async function capturePGEIAlternative() {
       if (!compatible?.compatible) {
         throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []) + " [stage=" + currentStage + "]");
       }
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-render-before' });
       const accepted = pgei.render(commands, { timeSeconds: 0.25, deltaSeconds: 1 / 60 });
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-render-after', accepted, state: pgei.getState?.() || null });
       if (!accepted) {
         throw new Error("PGEI did not accept the parity scene. [stage=" + currentStage + "] state=" +
           JSON.stringify(pgei.getState?.() || null) + " compatibility=" + JSON.stringify(pgei.inspect(commands) || null));
@@ -315,7 +349,7 @@ async function capturePGEIAlternative() {
       pvcs.setMonitoringEnabled(true);
       const pvcsRenderAccepted = pgei.render(commands, { timeSeconds: 0.2583333, deltaSeconds: 1 / 60 });
       await waitFrames(4);
-      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null) + ' deviceDestroyCalls=' + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []));
+      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null) + ' deviceDestroyCalls=' + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []) + ' unconfigureCalls=' + JSON.stringify(window.__pgeiContextUnconfigureCalls || []) + ' timeline=' + JSON.stringify(window.__pgeiTimeline || []));
       const pvcsCapture = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
       const pgeiConversionMetrics = pvcs.snapshot().graph.nodes.find(node => node.id === 'pgei-scene-conversion')?.metrics || null;
       const pvcsStats = pgei.getPerformanceStats?.() || null;
