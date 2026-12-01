@@ -546,6 +546,10 @@ assert.ok(result.pgei.meanLuminance > 0.015,
     rendererState: result.pgei.rendererState,
     pageErrors: alternative.pageErrors
   }));
+assert.deepEqual(result.pgei.gpuErrors, [],
+  "PGEI must not submit invalid WebGPU pipelines or commands: " + JSON.stringify(result.pgei.gpuErrors));
+assert.equal(result.pgei.deviceLosses.length, 0,
+  "PGEI must preserve the WebGPU device throughout the visual and PVCS checks: " + JSON.stringify(result.pgei.deviceLosses));
 assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js visual parity exceeded the tolerated difference: " + JSON.stringify(result.visual));
 assert.ok(result.temporal.meanAbsoluteDifference < 20, "Static-scene temporal stability regressed: " + JSON.stringify(result.temporal));
 assert.ok(result.pvcs.captureSize[0] > 0 && result.pvcs.captureSize[1] > 0, "PGEI PVCS must capture a non-empty frame.");
