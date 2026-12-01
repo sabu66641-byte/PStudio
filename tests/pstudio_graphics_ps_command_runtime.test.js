@@ -282,7 +282,7 @@ test('PGEI rejects invalid or excessive decoded image dimensions', async () => {
 test('PStudio PS command runtime drives the independent PGEI session and rolls unsupported scenes back', async () => {
   const previous = globalThis.THREE;
   const frames = [];
-  let disposed = false, fallbacks = 0, reads = 0, modelTranslationX = 2;
+  let disposed = false, fallbacks = 0, activations = 0, lastFallback = null, reads = 0, modelTranslationX = 2;
   const assetStore = {
     async get(name) {
       if (name !== 'bird') return null;
@@ -326,7 +326,8 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
       legacyCanvas,
       assetStore: () => assetStore,
       createAdapter: () => adapter,
-      onFallback() { fallbacks++; }
+      onActivation(detail) { activations++; assert.equal(detail.backend, 'webgpu'); },
+      onFallback(detail) { fallbacks++; lastFallback = detail; }
     });
     assert.equal(await renderer.initialize(), true);
     assert.equal(renderer.getState().runtime.state, 'ready');
@@ -341,6 +342,8 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
     assert.equal(frames[0].scene.geometries.length, 1);
     assert.equal(pgeiCanvas.style.display, 'block');
     assert.equal(legacyCanvas.style.display, 'none');
+    assert.equal(activations, 1, 'PGEI activation is reported only after a frame is accepted');
+    assert.equal(renderer.getState().compatibility.compatible, true);
 
     const modelCommands = new Map([['bird-owner', [{ type: 'model', name: 'bird', x: 10, y: 0, z: 0, scale: 1 }]]]);
     assert.equal(renderer.render(modelCommands), true);
@@ -371,8 +374,12 @@ test('PStudio PS command runtime drives the independent PGEI session and rolls u
     const protectedScene = new Map([['__scene__', [{ type: 'environment', preset: 'day' }]]]);
     assert.equal(renderer.render(protectedScene), false);
     assert.equal(fallbacks, 1);
+    assert.equal(lastFallback.compatibility.compatible, false);
+    assert.equal(lastFallback.compatibility.blockers[0].code, 'environment-parity');
+    assert.equal(renderer.inspect(protectedScene).route, 'preserved-legacy');
     assert.equal(pgeiCanvas.style.display, 'none');
     assert.equal(legacyCanvas.style.display, 'block');
+    assert.equal(renderer.getState().compatibility.compatible, false);
     assert.equal(renderer.getState().fallbackLocked, true);
     assert.equal(renderer.render(protectedScene), false);
     assert.equal(fallbacks, 1);
