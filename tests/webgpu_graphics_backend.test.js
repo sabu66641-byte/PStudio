@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createPStudioWebGPUGraphicsBackend, createPStudioWebGPUCoreAdapter } = require('../static/pstudio_graphics_webgpu_backend.mjs');
+const { validatePStudioWebGPUSceneAsset } = require('../static/pstudio_graphics_webgpu_scene_renderer.mjs');
 const { createPStudioGraphicsResourceCore } = require('../static/pstudio_graphics_resource_core.mjs');
 const { createPStudioGraphicsShaderCore } = require('../static/pstudio_graphics_shader_core.mjs');
 const { createPStudioGraphicsComputeCore } = require('../static/pstudio_graphics_compute_core.mjs');
@@ -53,6 +54,17 @@ test('timestamp-query is opt-in and is not requested by default', async () => {
   }
   assert.deepEqual(await requestedFeatures(false), []);
   assert.deepEqual(await requestedFeatures(true), ['timestamp-query']);
+});
+
+test('direct PGEI scene validation allows an omitted shadow target but validates explicit targets', () => {
+  const scene = {
+    kind: 'pstudio-graphics-scene-asset',
+    geometries: [{ id: 'geometry', vertexCount: 3, indices: new Uint16Array([0, 1, 2]) }],
+    materials: [{ id: 'material', model: 'pbr' }],
+    entities: [{ id: 'entity', visible: true, geometryId: 'geometry', materialIds: ['material'], castShadow: true, receiveShadow: true }]
+  };
+  assert.doesNotThrow(() => validatePStudioWebGPUSceneAsset(scene, null));
+  assert.throws(() => validatePStudioWebGPUSceneAsset(scene, {}), /requires a Render Graph shadow map/);
 });
 
 test('direct WebGPU backend creates, writes and destroys GPU-owned resources', async () => {
