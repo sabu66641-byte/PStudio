@@ -102,6 +102,27 @@ test('PVCS discards async completion after the monitoring session ends', async (
   assert.equal(node.metrics.sampleCount, 0);
 });
 
+test('PVCS routes measurements, frame capture and reversible budgets to active PGEI', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const pgei = fs.readFileSync(path.join(root, 'static/pstudio_graphics_ps_command_runtime.mjs'), 'utf8');
+  const { createPStudioPVCS } = await loadModules();
+  const pvcs = createPStudioPVCS({ now: () => 100 });
+  const node = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-scene-conversion');
+  assert.ok(node, 'PGEI scene conversion must be a first-class PVCS stage.');
+  assert.match(html, /const getPStudioPVCSRenderer = \(\) =>/);
+  assert.match(html, /pgei\?\.isActive\?\.\(\) === true/);
+  assert.match(html, /getEngine: options\?\.getEngine \|\| getPStudioPVCSRenderer/);
+  assert.match(html, /createPStudioPVCSFrameBudgetExecutor\(\{ getRenderer: getPStudioPVCSRenderer \}\)/);
+  assert.match(pgei, /async function capturePVCSFrame\(captureOptions = \{\}\)/);
+  assert.match(pgei, /function getPerformanceStats\(\)/);
+  assert.match(pgei, /function applyPVCSFrameBudgetOverride\(profile = \{\}\)/);
+  assert.match(pgei, /function rollbackPVCSFrameBudgetOverride\(token\)/);
+  assert.match(pgei, /if \(!active \|\| disposed\) return \{ profiler: null, enabled: false/);
+});
+
 test('PVCS renderer-stage integration remains opt-in and sky assets remain pinned', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
