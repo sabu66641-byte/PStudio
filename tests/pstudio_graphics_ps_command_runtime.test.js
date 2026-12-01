@@ -398,7 +398,7 @@ test('PGEI shadow/depth passes prune animated geometry and transform buffers aft
   const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
   const executor=createPStudioWebGPURenderGraphExecutor({
     device:fakeDevice,sceneAsset:first,
-    frame:{scene:first,shadowViewProjection:identity}
+    frame:{scene:first,shadowViewProjection:identity,view:{viewProjectionMatrix:identity}}
   });
   const resource = name => ({view:{name},format:'depth32float'});
   try {
@@ -414,7 +414,7 @@ test('PGEI shadow/depth passes prune animated geometry and transform buffers aft
     assert.equal(executor.getDiagnostics().depthGeometryCount,2);
     assert.equal(executor.getDiagnostics().depthTransformCount,2);
 
-    executor.setFrame({scene:second,shadowViewProjection:identity});
+    executor.setFrame({scene:second,shadowViewProjection:identity,view:{viewProjectionMatrix:identity}});
     await executor.handlers['shadow-map']({
       resourceIds:{shadowDepth:'shadow'},
       resources:{shadow:resource('shadow')}
