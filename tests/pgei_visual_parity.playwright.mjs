@@ -113,7 +113,6 @@ try {
 
     const commands = new Map([
       ["__scene__", [
-        { type: "environment", preset: "studio", background: "#182637" },
         { type: "camera", x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
         { type: "light", kind: "directional", x: -4, y: 7, z: 5, targetX: 0, targetY: 0, targetZ: 0, color: "#fff1d8", intensity: 2.1 },
         { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 }
