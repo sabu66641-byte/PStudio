@@ -67,6 +67,7 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
     canvas,
     navigatorRef: options.navigatorRef,
     gpu: options.gpu,
+    enableTimestampQuery: options.enableTimestampQuery === true,
     device: options.device,
     adapter: options.gpuAdapter
   });
