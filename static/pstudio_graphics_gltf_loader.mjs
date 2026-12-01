@@ -531,6 +531,9 @@ export async function loadPStudioGLB(input, options = {}) {
       translation:node.translation||[0,0,0],rotation:node.rotation||[0,0,0,1],scale:node.scale||[1,1,1],
       matrix:local,worldMatrix:world,matrixAuthored:node.matrix!=null,weights:node.weights||[]
     });
+    if(node.mesh==null&&node.extensions?.EXT_mesh_gpu_instancing){
+      unsupported.push({feature:"EXT_mesh_gpu_instancing-without-mesh",nodeIndex});
+    }
     if(node.mesh!=null){
       const matching=meshPrimitives.filter(item=>item.meshIndex===node.mesh);
       const skinId=node.skin==null?null:"glb.skin."+node.skin;
