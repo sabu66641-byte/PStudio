@@ -814,5 +814,15 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     ...(suiteOptions || {}),
     handlers: { ...(suiteOptions?.handlers || {}), ...handlers }
   });
-  return Object.freeze({ kind: "pstudio-webgpu-render-graph-executor", backend, handlers, createSuite, setFrame, execute, dispose });
+  function getDiagnostics() {
+    return Object.freeze({
+      disposed,
+      sceneId: scene?.id || null,
+      depthGeometryCount: depthCache.geometry.size,
+      depthTransformCount: depthCache.transforms.size,
+      depthPipelineCount: depthCache.pipelines.size,
+      fullscreenPipelineCount: fullscreenCache.size
+    });
+  }
+  return Object.freeze({ kind: "pstudio-webgpu-render-graph-executor", backend, handlers, createSuite, setFrame, execute, getDiagnostics, dispose });
 }
