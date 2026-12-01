@@ -737,7 +737,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       await runtime.initialize();
       runtime.resize(viewport.width,viewport.height,viewport.pixelRatio);
       const device = runtime.getDevice?.();
-      if (device && runtime.getCurrentSurfaceView?.()) {
+      if (device && runtime.getCurrentSurfaceView?.() && options.enableRenderGraph !== false) {
         try {
           const capabilities = runtime.getCapabilities?.() || {};
           const initialView = camera.setViewport(viewport);
