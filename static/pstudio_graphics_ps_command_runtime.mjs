@@ -726,6 +726,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
     try { return options.getPVCS?.() || options.pvcs || globalThis.PStudioPVCS || null; } catch (_) { return null; }
   }
   function beginPVCSFrame() {
+    if (!active || disposed) return { profiler: null, enabled: false, context: null, generation: null };
     const profiler = resolvePVCS();
     if (profiler?.isMonitoringEnabled?.() !== true) return { profiler, enabled: false, context: null, generation: null };
     const context = profiler.beginFrame?.() || profiler.captureContext?.() || null;
