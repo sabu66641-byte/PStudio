@@ -721,5 +721,7 @@ test('PGEI GLB morph targets survive command conversion and bind-pose deformatio
   assert.deepEqual(converted.entities[0].morphWeights,[1]);
   const deformed = evaluatePStudioSceneBindPose(converted,{gpuSkinning:false});
   assert.equal(deformed.metadata.bindPoseResolved,true);
-  assert.ok(deformed.geometries[0].positions[2] > converted.geometries[0].positions[2]);
+  const deformedGeometry = deformed.geometries.find(item => item.id === deformed.entities[0].geometryId);
+  assert.ok(deformedGeometry, 'the entity must reference its evaluated morph geometry');
+  assert.ok(deformedGeometry.positions[2] > converted.geometries[0].positions[2]);
 });
