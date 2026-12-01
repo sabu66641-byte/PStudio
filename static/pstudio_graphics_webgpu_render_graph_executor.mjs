@@ -814,6 +814,12 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     ...(suiteOptions || {}),
     handlers: { ...(suiteOptions?.handlers || {}), ...handlers }
   });
+  function getMetrics() {
+    return Object.freeze({
+      ...(sceneRendererState?.gpuTiming || { gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query' }),
+      gpuRenderFrameSequence: Number(sceneRendererState?.renderFrameSequence) || 0
+    });
+  }
   function getDiagnostics() {
     return Object.freeze({
       disposed,
@@ -821,8 +827,9 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       depthGeometryCount: depthCache.geometry.size,
       depthTransformCount: depthCache.transforms.size,
       depthPipelineCount: depthCache.pipelines.size,
-      fullscreenPipelineCount: fullscreenCache.size
+      fullscreenPipelineCount: fullscreenCache.size,
+      gpuRenderFrameSequence: Number(sceneRendererState?.renderFrameSequence) || 0
     });
   }
-  return Object.freeze({ kind: "pstudio-webgpu-render-graph-executor", backend, handlers, createSuite, setFrame, execute, getDiagnostics, dispose });
+  return Object.freeze({ kind: "pstudio-webgpu-render-graph-executor", backend, handlers, createSuite, setFrame, execute, getMetrics, getDiagnostics, dispose });
 }
