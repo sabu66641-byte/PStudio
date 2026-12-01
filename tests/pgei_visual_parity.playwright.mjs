@@ -136,7 +136,7 @@ async function capturePGEIAlternative() {
   const browser = await chromium.launch({ headless: true, channel: 'chromium', args: browserArgs });
   try {
     const probePage = await browser.newPage({ viewport: { width: 320, height: 180 }, deviceScaleFactor: 1 });
-    await probePage.goto(buildUrl('webgl2'), { waitUntil: 'domcontentloaded', timeout: 60000 });
+    await probePage.goto(new URL('/static/pgei_webgpu_probe.html', baseUrl).toString(), { waitUntil: 'load', timeout: 60000 });
     const webgpuBaseline = await probePage.evaluate(async () => {
       if (!navigator.gpu) return { available: false };
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
