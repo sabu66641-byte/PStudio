@@ -37,6 +37,24 @@ function fakeDevice() {
   return { device, calls };
 }
 
+test('timestamp-query is opt-in and is not requested by default', async () => {
+  async function requestedFeatures(enableTimestampQuery) {
+    const { device } = fakeDevice();
+    let request = null;
+    const adapter = {
+      features: new Set(['timestamp-query']),
+      async requestDevice(value) { request = value; return device; }
+    };
+    const gpu = { async requestAdapter() { return adapter; } };
+    const backend = createPStudioWebGPUGraphicsBackend({ gpu, enableTimestampQuery });
+    await backend.initialize();
+    backend.dispose();
+    return request?.requiredFeatures || [];
+  }
+  assert.deepEqual(await requestedFeatures(false), []);
+  assert.deepEqual(await requestedFeatures(true), ['timestamp-query']);
+});
+
 test('direct WebGPU backend creates, writes and destroys GPU-owned resources', async () => {
   const { device, calls } = fakeDevice();
   const runtime = createPStudioWebGPUGraphicsBackend({ device });
