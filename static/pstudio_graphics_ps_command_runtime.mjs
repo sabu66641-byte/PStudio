@@ -592,13 +592,6 @@ function collectCommandData(commandMap, options = {}) {
           const textureIdsMapped = Object.fromEntries(Object.entries(material.textureIds || {}).map(([slot, textureId]) => [slot, textureId ? textureMap.get(textureId) : null]));
           if (!materialIds.has(id)) { materialIds.add(id); materials.push({ ...material, id, textureIds: textureIdsMapped, baseColorTextureId: textureIdsMapped.baseColor || null }); }
         }
-        for (const geometry of loaded.asset.geometries) {
-          if (geometry.morphTargets?.length) {
-            const error = new Error('The PGEI runtime does not yet execute GLB morph-target deformation: ' + modelName);
-            error.code = 'PSTUDIO_PGEI_MODEL_UNSUPPORTED';
-            throw error;
-          }
-        }
         for (const node of loaded.asset.nodes) nodes.push({ ...node, id: nodeMap.get(node.id), parentId: node.parentId ? nodeMap.get(node.parentId) : null,
           matrix: node.matrix, worldMatrix: multiply4(transform, node.worldMatrix) });
         for (const skin of loaded.asset.skins) skins.push({ ...skin, id: skinMap.get(skin.id),
