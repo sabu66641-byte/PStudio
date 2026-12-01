@@ -133,7 +133,7 @@ test('PGEI production preflight preserves legacy rendering for environment and u
   assert.ok(compatibility.blockers.some(item => item.commandType === 'water'));
 });
 
-test('PGEI production preflight reports bounded-light and loaded-model morph blockers', () => {
+test('PGEI production preflight enforces the light budget and allows morphs handled by the deformation evaluator', () => {
   const lights = Array.from({ length: 9 }, (_, index) => ({ type: 'light', intensity: 1, x: index }));
   const models = new Map([['face', {
     report: { unsupported: [] },
@@ -144,7 +144,13 @@ test('PGEI production preflight reports bounded-light and loaded-model morph blo
   ]), { models });
   assert.equal(compatibility.compatible, false);
   assert.ok(compatibility.blockers.some(item => item.code === 'light-budget'));
-  assert.ok(compatibility.blockers.some(item => item.code === 'morph-target-runtime'));
+  assert.ok(!compatibility.blockers.some(item => item.code === 'morph-target-runtime'));
+
+  const morphOnly = inspectPStudioPGEICompatibility(new Map([
+    ['world', [{ type: 'model', name: 'face' }]]
+  ]), { models });
+  assert.equal(morphOnly.compatible, true);
+  assert.equal(morphOnly.route, 'pgei');
 });
 
 test('PGEI production preflight distinguishes pending model assets from unsupported content', () => {
@@ -167,6 +173,128 @@ test('PGEI PS conversion does not access a Three.js global', () => {
   }
 });
 
+
+function makeAnimatedGlb() {
+  const bin = new ArrayBuffer(68), binView = new DataView(bin);
+  [0,0,0, 1,0,0, 0,1,0].forEach((value,index)=>binView.setFloat32(index*4,value,true));
+  binView.setFloat32(36,0,true);binView.setFloat32(40,1,true);
+  [0,0,0, 1,0,0].forEach((value,index)=>binView.setFloat32(44+index*4,value,true));
+  const json = {
+    asset:{version:'2.0'},
+    buffers:[{byteLength:68}],
+    bufferViews:[
+      {buffer:0,byteOffset:0,byteLength:36},
+      {buffer:0,byteOffset:36,byteLength:8},
+      {buffer:0,byteOffset:44,byteLength:24}
+    ],
+    accessors:[
+      {bufferView:0,componentType:5126,count:3,type:'VEC3'},
+      {bufferView:1,componentType:5126,count:2,type:'SCALAR',min:[0],max:[1]},
+      {bufferView:2,componentType:5126,count:2,type:'VEC3'}
+    ],
+    meshes:[{primitives:[{attributes:{POSITION:0}}]}],
+    nodes:[{mesh:0,translation:[0,0,0]}],
+    animations:[{name:'Walk',samplers:[{input:1,output:2,interpolation:'LINEAR'}],channels:[{sampler:0,target:{node:0,path:'translation'}}]}],
+    scenes:[{nodes:[0]}],scene:0
+  };
+  const encoded = new TextEncoder().encode(JSON.stringify(json)), padded = (encoded.length+3)&~3;
+  const total=12+8+padded+8+68, glb=new ArrayBuffer(total), view=new DataView(glb);
+  view.setUint32(0,0x46546c67,true);view.setUint32(4,2,true);view.setUint32(8,total,true);
+  view.setUint32(12,padded,true);view.setUint32(16,0x4e4f534a,true);new Uint8Array(glb,20,encoded.length).set(encoded);
+  view.setUint32(20+padded,68,true);view.setUint32(24+padded,0x004e4942,true);new Uint8Array(glb,28+padded,68).set(new Uint8Array(bin));
+  return glb;
+}
+
+test('PGEI imports GLB clips into the scene and resolves a PS animation command', async () => {
+  const loaded = await loadPStudioGLTF(makeAnimatedGlb(), { id: 'model.hero' });
+  assert.equal(loaded.asset.animations.length, 1);
+  assert.equal(loaded.asset.animations[0].metadata.name, 'Walk');
+  const commands = new Map([['hero-owner', [
+    { type: 'model', name: 'hero', x: 0, y: 0, z: 0, scale: 1 },
+    { type: 'animation', clipName: 'Walk', loop: true, speed: 1.5 }
+  ]]]);
+  const models = new Map([['hero', loaded]]);
+  const compatibility = inspectPStudioPGEICompatibility(commands, { models });
+  assert.equal(compatibility.compatible, true);
+  assert.equal(compatibility.animationCount, 1);
+  const result = buildPStudioGraphicsSceneFromCommands(commands, { models, revision: 4 });
+  assert.equal(result.scene.animations.length, 1);
+  assert.ok(result.scene.animations[0].id.startsWith('psmodel.hero.'));
+  assert.ok(result.scene.animations[0].tracks[0].targetId.startsWith('psmodel.hero.'));
+  assert.equal(result.animation.clipId, result.scene.animations[0].id);
+  assert.equal(result.animation.loop, true);
+  assert.equal(result.animation.speed, 1.5);
+});
+
+test('PGEI rejects animation clips which are missing and multiple active clip commands', async () => {
+  const loaded = await loadPStudioGLTF(makeAnimatedGlb(), { id: 'model.hero' });
+  const models = new Map([['hero', loaded]]);
+  const missing = inspectPStudioPGEICompatibility(new Map([['hero-owner', [
+    { type: 'model', name: 'hero' }, { type: 'animation', clipName: 'NotThere' }
+  ]]]), { models });
+  assert.equal(missing.compatible, false);
+  assert.ok(missing.blockers.some(item => item.code === 'animation-clip-missing'));
+
+  const multiple = inspectPStudioPGEICompatibility(new Map([['hero-owner', [
+    { type: 'model', name: 'hero' },
+    { type: 'animation', clipName: 'Walk' },
+    { type: 'animation', clipName: 'Walk' }
+  ]]]), { models });
+  assert.equal(multiple.compatible, false);
+  assert.ok(multiple.blockers.some(item => item.code === 'animation-multiplex-limit'));
+
+  const unsupportedBlend = inspectPStudioPGEICompatibility(new Map([['hero-owner', [
+    { type: 'model', name: 'hero' }, { type: 'animation_blend', first: 'Walk', second: 'Walk', weight: 0.5 }
+  ]]]), { models });
+  assert.equal(unsupportedBlend.compatible, false);
+  assert.ok(unsupportedBlend.blockers.some(item => item.code === 'unsupported-command'));
+});
+
+test('PGEI PS renderer forwards active GLB animation timing to the independent runtime', async () => {
+  const frames = [];
+  const canvas = {
+    style:{}, setAttribute(){}, getBoundingClientRect(){return {width:640,height:360};}, remove(){}
+  };
+  const legacyCanvas = {
+    style:{}, clientWidth:640, clientHeight:360,
+    cloneNode(){return canvas;}, insertAdjacentElement(){}
+  };
+  const assetStore = { async get(name) {
+    return name === 'hero' ? new Blob([makeAnimatedGlb()], {type:'model/gltf-binary'}) : null;
+  }};
+  const adapter = {
+    supports:()=>true,
+    async initialize() { return {
+      deviceLost:new Promise(()=>{}),
+      render(frame){frames.push(frame);return true;},
+      resize(){return true;},
+      getCapabilities(){return {backend:'webgpu'};},
+      getDevice(){return null;}, getCurrentSurfaceView(){return null;},
+      dispose(){return true;}
+    }; }
+  };
+  const { createPStudioPSCommandRenderer } = await import('../static/pstudio_graphics_ps_command_runtime.mjs');
+  const renderer = createPStudioPSCommandRenderer({
+    legacyCanvas, assetStore:()=>assetStore, createAdapter:()=>adapter
+  });
+  try {
+    assert.equal(await renderer.initialize(), true);
+    const commands = new Map([['hero-owner', [
+      {type:'model',name:'hero',x:0,y:0,z:0,scale:1},
+      {type:'animation',clipName:'Walk',loop:false,speed:2}
+    ]]]);
+    assert.equal(renderer.render(commands,{timeSeconds:10,deltaSeconds:1/60}), true);
+    for(let i=0;i<100 && renderer.getModelStatus('hero').state!=='ready';i++) await new Promise(resolve=>setTimeout(resolve,0));
+    assert.equal(renderer.getModelStatus('hero').state,'ready');
+    const played = frames.at(-1);
+    assert.equal(played.animation.clipId.includes('glb.animation.0'),true);
+    assert.equal(played.animation.loop,false);
+    assert.equal(played.animation.timeSeconds,0);
+    assert.equal(played.scene.animations.length,1);
+  } finally {
+    renderer.dispose();
+  }
+});
 
 function makeStaticGlb(translationX = 2) {
   const bin = new ArrayBuffer(36), binView = new DataView(bin);
