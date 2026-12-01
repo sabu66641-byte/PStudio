@@ -525,6 +525,8 @@ const result = {
   pgei: {
     meanLuminance: alternative.captures.pgei.meanLuminance,
     minimalProbeMeanLuminance: alternative.minimalProbeMeanLuminance,
+    minimalProbeImmediateMeanLuminance: alternative.minimalProbeImmediateMeanLuminance,
+    minimalProbeImmediateCanvas: alternative.minimalProbeImmediateCanvas,
     canvas: alternative.canvas,
     gpuQueueSubmits: alternative.gpuQueueSubmits,
     gpuErrors: alternative.gpuErrors,
