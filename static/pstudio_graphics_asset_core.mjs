@@ -26,7 +26,9 @@ function normalizeDescriptor(input = {}) {
   const id = assetId(input.id);
   const type = String(input.type || "").trim().toLowerCase();
   if (!type || type.length > 64) throw new TypeError("Asset type is required and must not exceed 64 characters.");
-  const domain = input.domain === "gpu" ? "gpu" : "cpu";
+  const requestedDomain = input.domain == null ? "cpu" : String(input.domain).toLowerCase();
+  if (!["cpu", "gpu"].includes(requestedDomain)) throw new TypeError("Asset domain must be cpu or gpu.");
+  const domain = requestedDomain;
   const dependencies = Object.freeze([...new Set((input.dependencies || []).map(assetId))]);
   if (dependencies.includes(id)) throw new Error("An asset cannot depend on itself.");
   return Object.freeze({
@@ -111,6 +113,16 @@ export function createPStudioGraphicsAssetCore(options = {}) {
     // before the new dependent record is committed.
     for (const dependencyId of descriptor.dependencies) records.get(dependencyId).dependents += 1;
     try {
+      const requiredBytes = Math.max(0, total(descriptor.domain) + descriptor.estimatedBytes - limit);
+      if (requiredBytes > 0) {
+        const candidates = [...records.values()]
+          .filter(record => record.descriptor.domain === descriptor.domain && record.refs === 0 && record.dependents === 0 && !record.pinned)
+          .sort((a, b) => a.lastUsed - b.lastUsed);
+        const reclaimableBytes = candidates.reduce((sum, record) => sum + record.descriptor.estimatedBytes, 0);
+        if (reclaimableBytes < requiredBytes) {
+          throw new RangeError("Asset budget cannot admit the new asset without evicting retained resources.");
+        }
+      }
       trim(descriptor.domain, limit - descriptor.estimatedBytes);
       if (total(descriptor.domain) + descriptor.estimatedBytes > limit) throw new RangeError("Asset budget cannot admit the new asset without evicting retained resources.");
     } catch (error) {
@@ -182,21 +194,36 @@ export function createPStudioGraphicsAssetCore(options = {}) {
       return (await pendingRecord.promise).value;
     }
     for (const dependencyId of descriptor.dependencies) if (!records.has(dependencyId)) throw new Error("Asset dependency is not registered: " + dependencyId);
+    const dependencyLeases = [];
+    try {
+      for (const dependencyId of descriptor.dependencies) dependencyLeases.push(retain(dependencyId));
+    } catch (error) {
+      for (let index = dependencyLeases.length - 1; index >= 0; index -= 1) dependencyLeases[index].release();
+      throw error;
+    }
     let loadedPayload = null;
+    let committed = false;
     const promise = (async () => {
       try {
         const dependencyValues = Object.create(null);
-        for (const dependencyId of descriptor.dependencies) dependencyValues[dependencyId] = get(dependencyId);
+        for (let index = 0; index < descriptor.dependencies.length; index += 1) {
+          dependencyValues[descriptor.dependencies[index]] = dependencyLeases[index].value;
+        }
         const result = await loader(descriptor, Object.freeze(dependencyValues));
         loadedPayload = result && typeof result === "object" && (Object.prototype.hasOwnProperty.call(result, "value") || typeof result.dispose === "function")
           ? result : { value: result };
         if (loadedPayload.value === undefined || loadedPayload.value === null) throw new Error("Asset loader returned no resource value.");
         if (disposed) throw new Error("PStudio Asset Core was disposed while loading.");
-        return register(descriptor, loadedPayload.value, { ...config, dispose: loadedPayload.dispose || config.dispose });
+        const registered = register(descriptor, loadedPayload.value, { ...config, dispose: loadedPayload.dispose || config.dispose });
+        committed = true;
+        return registered;
       } catch (error) {
-        try { loadedPayload?.dispose?.(loadedPayload.value, "load-failed"); } catch (_) {}
+        if (loadedPayload) {
+          try { (loadedPayload.dispose || config.dispose)?.(loadedPayload.value, "load-failed"); } catch (_) {}
+        }
         throw error;
       } finally {
+        for (let index = dependencyLeases.length - 1; index >= 0; index -= 1) dependencyLeases[index].release();
         pending.delete(descriptor.id);
       }
     })();
@@ -227,6 +254,7 @@ export function createPStudioGraphicsAssetCore(options = {}) {
   }
   function dispose(config = {}) {
     if (disposed) return false;
+    if (pending.size > 0) throw new Error("PStudio Asset Core has in-flight asset loads; await them before disposal.");
     if (!config.force && [...records.values()].some(record => record.refs > 0)) throw new Error("PStudio Asset Core has retained assets; release leases or request force disposal.");
     const remaining = new Set(records.keys());
     while (remaining.size) {
