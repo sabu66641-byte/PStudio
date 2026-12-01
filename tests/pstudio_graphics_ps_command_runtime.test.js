@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildPStudioGraphicsSceneFromCommands, decodePStudioImageRgba8, inspectPStudioPGEICompatibility } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
+const { buildPStudioGraphicsSceneFromCommands, computePStudioPGEIShadowViewProjection, decodePStudioImageRgba8, inspectPStudioPGEICompatibility } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
 const { loadPStudioGLTF } = require('../static/pstudio_graphics_gltf_loader.mjs');
 const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_scene_asset.mjs');
 const { createPStudioWebGPURenderGraphExecutor } = require('../static/pstudio_graphics_webgpu_render_graph_executor.mjs');
@@ -41,6 +41,24 @@ test('PS command stream is converted into an independent PGEI scene asset', () =
   const sphere = result.scene.entities.find(entity => entity.id.startsWith('ps.entity.sphere-owner'));
   const sphereMaterial = result.scene.materials.find(material => material.id === sphere.materialIds[0]);
   assert.ok(sphereMaterial.baseColor[2] > sphereMaterial.baseColor[0]);
+});
+
+test('PGEI builds a finite scene-fitted directional shadow matrix and assigns shadow flags', () => {
+  const scene = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['__scene__', [{ type: 'grid', size: 20, divisions: 10 }]],
+    ['crate', [{ type: 'box', x: 2, y: 1, z: -3, width: 2, height: 3, depth: 4 }]]
+  ])).scene;
+  const crate = scene.entities.find(entity => entity.id.includes('crate'));
+  const grid = scene.entities.find(entity => entity.id.includes('__scene__'));
+  assert.equal(crate.castShadow, true);
+  assert.equal(crate.receiveShadow, true);
+  assert.equal(grid.castShadow, false);
+  assert.equal(grid.receiveShadow, false);
+  const shadow = computePStudioPGEIShadowViewProjection(scene);
+  assert.equal(shadow.length, 16);
+  assert.ok(shadow.every(Number.isFinite));
+  assert.notDeepEqual(shadow, [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+  assert.equal(computePStudioPGEIShadowViewProjection(null), null);
 });
 
 test('PS primitive geometry revision changes when the authored dimensions change', () => {
