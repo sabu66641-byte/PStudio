@@ -399,10 +399,12 @@ async function capturePGEIAlternative() {
         rect: (() => { const rect = pgei.canvas.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; })(),
         connected: pgei.canvas.isConnected
       };
+      // Snapshot the drawing buffer before the browser advances the WebGPU
+      // canvas frame. A delayed read may observe a replacement surface texture.
+      const minimalProbeCapture = minimalProbeImmediateCapture;
       await waitFrames(8);
       if (!pgei.isActive()) throw new Error('PGEI lost its device on the minimal one-cube scene. state=' + JSON.stringify(pgei.getState?.() || null) + ' baseline=' + JSON.stringify(window.__pgeiWebgpuBaseline || null) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []));
-      const minimalProbeCapture = await capture(pgei.canvas);
-      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-presented', immediateLuminance: minimalProbeImmediateCapture.meanLuminance, meanLuminance: minimalProbeCapture.meanLuminance });
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-presented', immediateLuminance: minimalProbeImmediateCapture.meanLuminance });
       const compatible = pgei.inspect(commands);
       if (!compatible?.compatible) {
         throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []) + " [stage=" + currentStage + "]");
@@ -414,6 +416,7 @@ async function capturePGEIAlternative() {
         throw new Error("PGEI did not accept the parity scene. [stage=" + currentStage + "] state=" +
           JSON.stringify(pgei.getState?.() || null) + " compatibility=" + JSON.stringify(pgei.inspect(commands) || null));
       }
+      const pgeiCapture = await capture(pgei.canvas);
       currentStage = "wait-for-presentation";
       await withTimeout(new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "] state=" + JSON.stringify(pgei.getState?.() || null) + " metrics=" + JSON.stringify(pgei.getMetrics?.() || null) + " deviceDestroyCalls=" + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + " deviceLosses=" + JSON.stringify(window.__pgeiDeviceLosses || []) + " gpuErrors=" + JSON.stringify(window.__pgeiGpuErrors || []) + " legacy=" + JSON.stringify({status:window.PStudio3D?.getRenderingBackendStatus?.()||null,diagnostics:window.PStudio3D?.getWebGPUMigrationDiagnostics?.()||null}))), 30000);
@@ -428,7 +431,6 @@ async function capturePGEIAlternative() {
         poll();
       }), "PGEI frame presentation", 35000);
       await waitFrames(5);
-      const pgeiCapture = await capture(pgei.canvas);
       const activeMetrics = pgei.getMetrics?.() || null;
       currentStage = 'pvcs-integration';
       if (!window.PStudioPVCS) {
@@ -441,9 +443,9 @@ async function capturePGEIAlternative() {
       if (!pvcs) throw new Error('PVCS did not initialize for the PGEI renderer.');
       pvcs.setMonitoringEnabled(true);
       const pvcsRenderAccepted = pgei.render(commands, { timeSeconds: 0.2583333, deltaSeconds: 1 / 60 });
-      await waitFrames(4);
-      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null) + ' deviceDestroyCalls=' + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []) + ' unconfigureCalls=' + JSON.stringify(window.__pgeiContextUnconfigureCalls || []) + ' timeline=' + JSON.stringify(window.__pgeiTimeline || []) + ' baseline=' + JSON.stringify(window.__pgeiWebgpuBaseline || null));
       const pvcsCapture = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
+      await waitFrames(4);
+      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null) + ' deviceDestroyCalls=' + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []) + ' unconfigureCalls=' + JSON.stringify(window.__pgeiContextUnconfigureCalls || []) + ' timeline=' + JSON.stringify(window.__pgeiTimeline || []));
       const pgeiConversionMetrics = pvcs.snapshot().graph.nodes.find(node => node.id === 'pgei-scene-conversion')?.metrics || null;
       const pvcsStats = pgei.getPerformanceStats?.() || null;
       const originalWidth = pgei.canvas.width;
@@ -453,8 +455,8 @@ async function capturePGEIAlternative() {
       const restoredWidth = pgei.canvas.width;
       pvcs.setMonitoringEnabled(false);
       pgei.render(commands, { timeSeconds: 0.2666667, deltaSeconds: 1 / 60 });
-      await waitFrames(5);
       const pgeiNextCapture = await capture(pgei.canvas);
+      await waitFrames(5);
 
       currentStage = "rollback";
       const rollbackCommands = new Map(commands);
@@ -489,7 +491,7 @@ async function capturePGEIAlternative() {
           gpuTimingAvailable: pvcsStats?.gpuTimingAvailable === true,
           gpuRenderMs: pvcsStats?.gpuRenderMs ?? null,
           gpuTimingSource: pvcsStats?.gpuTimingSource || null,
-          gpuSampleContext: pvcsCapture.metrics?.gpuRenderSampleContext || null,
+          gpuSampleContext: pvcsStats?.gpuRenderSampleContext || null,
           captureContext: pvcsCapture.context,
           overrideApplied: override?.applied === true,
           scaledWidth, originalWidth, restoredWidth, rollbackApplied
