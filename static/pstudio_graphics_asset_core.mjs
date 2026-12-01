@@ -202,7 +202,7 @@ export function createPStudioGraphicsAssetCore(options = {}) {
       throw error;
     }
     let loadedPayload = null;
-    const promise = (async () => {
+    const promise = Promise.resolve().then(async () => {
       try {
         const dependencyValues = Object.create(null);
         for (let index = 0; index < descriptor.dependencies.length; index += 1) {
@@ -224,7 +224,7 @@ export function createPStudioGraphicsAssetCore(options = {}) {
         for (let index = dependencyLeases.length - 1; index >= 0; index -= 1) dependencyLeases[index].release();
         pending.delete(descriptor.id);
       }
-    })();
+    });
     pending.set(descriptor.id, { key: descriptorKey(descriptor), promise });
     return (await promise).value;
   }
