@@ -92,8 +92,36 @@ device-loss rollback gates listed above.
 
 ## Explicit PGEI Studio preview slice (2026-12-01)
 
-The PS-command bridge now exposes a structured, fail-closed production compatibility report before each frame. It identifies unsupported draw commands, the current eight-additional-light limit, unsupported GLB extensions, morph-target deformation and environment-parity blockers. The application reports PGEI as active only after a frame is accepted; a ready WebGPU device alone is not an active renderer.
+The PS-command bridge now exposes a structured, fail-closed production compatibility report before each frame. It identifies unsupported draw commands, the current eight-additional-light limit, unsupported GLB extensions, animation requests that cannot be resolved, and environment-parity blockers. GLB morph targets are no longer rejected by this PS preflight: the independent animation evaluator performs morph-then-skin deformation before the scene renderer consumes the frame. The application reports PGEI as active only after a frame is accepted; a ready WebGPU device alone is not an active renderer.
 
 With the explicit `?renderer=pgei` opt-in, the isolated `studio` environment preset may render through PGEI only when the protected GENESIS environment is not active. The preview uses PGEI's independent atmosphere and is **not** a parity claim for the protected 2026-11-24 sky. Day/dusk/night GENESIS environments continue to route to the preserved production renderer, as do water, mirror water, particle/trail effects, camera FX, post-processing, unsupported model features and other commands without a validated PGEI implementation.
 
 This is a reversible application preview vertical slice, not the default-renderer cutover. It makes the live PGEI output inspectable for supported Studio scenes without disguising legacy fallback as PGEI success. Before promotion, the actual IDE/Inspector Scene Core integration, production GLB/codec coverage, environment/water/lighting/effects pass parity, real-browser reference captures, temporal stability, device-loss recovery and preserved-scene rollback must still pass.
+
+## Follow-up: GLB clip playback and directional shadow path (2026-12-01)
+
+The following bounded integration slices are now present on the PR #140 branch:
+
+- A PS animation command can select one GLB animation clip by clip id or imported clip name. The bridge remaps clip and track node ids into the per-model scene namespace and forwards loop, playback speed and elapsed clip time to the PGEI frame.
+- Missing clips, model-less animation commands, and more than one active clip on a PS owner are explicit compatibility blockers. Animation blending, animation layers, IK and locomotion remain blocked; they are not approximated as ordinary clip playback.
+- GLB morph targets use the existing independent morph-then-skin evaluator instead of being rejected by the PS compatibility preflight. Skinning/morphs in depth passes are evaluated to CPU-deformed streams before depth rasterization. This is not a claim that every GLTF animation extension or interpolation behavior is supported.
+- The PS scene adapter marks supported model and primitive geometry as shadow casting/receiving (the editor grid is excluded). A scene-fitted directional-light view-projection is generated from visible world bounds; the Render Graph shadow texture and matrix are forwarded to the PGEI PBR draw pass.
+- The depth-pass geometry and transform cache prunes stale entries after the complete depth prepass, avoiding unbounded retention as evaluated geometry ids change between frames. Executor diagnostics expose depth geometry/transform/pipeline and fullscreen pipeline counts.
+
+These additions cover a single directional shadow map and one active GLB clip per PS owner. They do **not** establish CSM, contact-shadow parity, VFX, water, full GI, volumetric-lighting or post-processing parity.
+
+## Closure policy — frozen acceptance gates
+
+The seven outstanding migration areas are treated as one promotion program, but each has its own measurable gate. A line is only marked complete when the live IDE/Inspector workflow, the PGEI application path, relevant asset cases, regression tests, resource lifecycle, rollback behavior and visual/temporal acceptance evidence all pass. API declarations or mock-adapter tests alone are not sufficient.
+
+The acceptance scope is frozen for this migration. After a gate is signed off, later code changes do not silently reduce its completion percentage. A verified defect against the frozen acceptance criteria is tracked as a regression/hotfix; a genuinely new requirement is tracked as an explicit scope change. This prevents completion percentages from oscillating because of undocumented scope drift, without pretending that software can never have regressions.
+
+Current promotion blockers remain:
+
+1. **IDE/Inspector:** the production IDE's sceneObjects, selection, property editing, project save/load and ECS data are not yet fully owned/synchronized by the PGEI Scene/Asset/Geometry/Material Cores and live production session.
+2. **GENESIS/protected sky:** the Nov 24 protected panorama, day/dusk/night/weather transitions, cloud and moon/sun behavior, PMREM and IBL have no accepted PGEI image/temporal parity package. The studio preview is not a substitute.
+3. **Water/GI/volumetrics:** the PS route still disables these graph features and blocks water / mirror_water; water reflection inputs and scene-specific masks are not fully connected. Existing graph shaders are preliminary paths, not full production parity.
+4. **Shadows/VFX/post:** a single directional shadow path is integrated, but CSM/contact shadows and quality comparison are outstanding. GPU particles/trails/VFX remain blocked. Bloom, SSAO/GTAO, SSR, TAA/SMAA and production post stack are not integrated into the PS route.
+5. **GLB/codecs:** single-clip playback and morph/skin evaluation are connected, but blend/layers/IK/locomotion and complete extension/codec/texture parity are not finished. Draco, Meshopt and Basis worker seams do not equal universal GLTF support; unsupported payloads continue to fail closed.
+6. **Image/temporal quality:** no paired real-browser captures have established protected-scene color/image difference, material fidelity, animation/shadow temporal stability, GPU timing or memory behavior against the legacy reference.
+7. **Default renderer:** remains legacy by design until all relevant preceding gates pass together. The opt-in flag is not a production cutover.
