@@ -60,6 +60,73 @@ function multiply4(a, b) {
   }
   return out;
 }
+export function computePStudioPGEIShadowViewProjection(scene) {
+  if (!scene || scene.kind !== 'pstudio-graphics-scene-asset') return null;
+  const geometries = new Map((scene.geometries || []).map(item => [item.id, item]));
+  const spheres = [];
+  for (const entity of scene.entities || []) {
+    if (entity.visible === false) continue;
+    const geometry = geometries.get(entity.geometryId);
+    const bounds = geometry?.bounds;
+    const matrix = entity.matrixWorld;
+    if (!bounds?.min || !bounds?.max || !matrix || matrix.length !== 16) continue;
+    const localCenter = bounds.min.map((value, axis) => (Number(value) + Number(bounds.max[axis])) * 0.5);
+    const halfExtents = bounds.min.map((value, axis) => Math.max(0, (Number(bounds.max[axis]) - Number(value)) * 0.5));
+    const center = [
+      matrix[0] * localCenter[0] + matrix[4] * localCenter[1] + matrix[8] * localCenter[2] + matrix[12],
+      matrix[1] * localCenter[0] + matrix[5] * localCenter[1] + matrix[9] * localCenter[2] + matrix[13],
+      matrix[2] * localCenter[0] + matrix[6] * localCenter[1] + matrix[10] * localCenter[2] + matrix[14]
+    ];
+    const scale = Math.max(
+      Math.hypot(matrix[0], matrix[1], matrix[2]),
+      Math.hypot(matrix[4], matrix[5], matrix[6]),
+      Math.hypot(matrix[8], matrix[9], matrix[10])
+    );
+    const radius = Math.max(0.001, Math.hypot(...halfExtents) * scale);
+    if (center.every(Number.isFinite) && Number.isFinite(radius)) spheres.push({ center, radius });
+  }
+  if (!spheres.length) return null;
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const sphere of spheres) for (let axis = 0; axis < 3; axis += 1) {
+    min[axis] = Math.min(min[axis], sphere.center[axis] - sphere.radius);
+    max[axis] = Math.max(max[axis], sphere.center[axis] + sphere.radius);
+  }
+  const center = min.map((value, axis) => (value + max[axis]) * 0.5);
+  const radius = Math.max(1, ...spheres.map(item => Math.hypot(
+    item.center[0] - center[0], item.center[1] - center[1], item.center[2] - center[2]
+  ) + item.radius));
+  const sun = vec3(scene.lighting?.sunDirection, [0.4, -0.8, 0.3]);
+  let lightDirection = sun.map(value => -value);
+  let lightLength = Math.hypot(...lightDirection);
+  if (!Number.isFinite(lightLength) || lightLength < 1e-6) { lightDirection = [0.3, 0.8, 0.4]; lightLength = Math.hypot(...lightDirection); }
+  lightDirection = lightDirection.map(value => value / lightLength);
+  const eye = center.map((value, axis) => value + lightDirection[axis] * (radius * 2.5 + 1));
+  const zAxis = eye.map((value, axis) => value - center[axis]);
+  const zLength = Math.hypot(...zAxis);
+  const z = zAxis.map(value => value / zLength);
+  let up = Math.abs(z[1]) > 0.96 ? [0, 0, 1] : [0, 1, 0];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const xRaw = cross(up, z), xLength = Math.hypot(...xRaw);
+  const x = xRaw.map(value => value / Math.max(1e-8, xLength));
+  const y = cross(z, x);
+  const view = [
+    x[0], y[0], z[0], 0,
+    x[1], y[1], z[1], 0,
+    x[2], y[2], z[2], 0,
+    -dot(x, eye), -dot(y, eye), -dot(z, eye), 1
+  ];
+  const half = radius * 1.1;
+  const near = 0.1, far = radius * 6 + 2;
+  const projection = [
+    1 / half, 0, 0, 0,
+    0, 1 / half, 0, 0,
+    0, 0, 1 / (near - far), 0,
+    0, 0, near / (near - far), 1
+  ];
+  return multiply4(projection, view);
+}
+
 function composeMatrix(position, rotation, scale) {
   const [x, y, z] = rotation.map(value => finite(value, 0));
   const c1 = Math.cos(x / 2), c2 = Math.cos(y / 2), c3 = Math.cos(z / 2);
@@ -554,7 +621,7 @@ function collectCommandData(commandMap, options = {}) {
             skinId: entity.skinId ? skinMap.get(entity.skinId) : null,
             nodeId: entity.nodeId ? nodeMap.get(entity.nodeId) : null,
             matrixWorld: multiply4(transform, entity.matrixWorld),
-            castShadow: false, receiveShadow: false });
+            castShadow: true, receiveShadow: true });
         }
         continue;
       }
@@ -573,7 +640,7 @@ function collectCommandData(commandMap, options = {}) {
       const scaleValue = Math.max(0.0001,finite(command.scale,1));
       entities.push({ id: 'ps.entity.' + ownerId + '.' + list.indexOf(command), geometryId,
         materialIds: [materialId], matrixWorld: composeMatrix(position, rotation, [scaleValue,scaleValue,scaleValue]),
-        visible: true, castShadow: false, receiveShadow: false, layers: 0 });
+        visible: true, castShadow: command.type !== 'grid', receiveShadow: command.type !== 'grid', layers: 0 });
     }
   }
   const scene = createPStudioGraphicsSceneAsset({
@@ -846,6 +913,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       const viewport = dimensions();
       const view = camera.setViewport(viewport);
       const viewProjectionMatrix = multiply4(view.projectionMatrix, view.viewMatrix);
+      const shadowViewProjection = computePStudioPGEIShadowViewProjection(scene) || viewProjectionMatrix;
       const nowSeconds = finite(frame.timeSeconds, 0);
       let animationFrame = null;
       if (animation) {
@@ -867,7 +935,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
         scene,
         animation: animationFrame,
         view: { ...view, viewProjectionMatrix },
-        shadowViewProjection: viewProjectionMatrix,
+        shadowViewProjection,
         timeSeconds: finite(frame.timeSeconds,0),
         deltaSeconds: Math.max(0,finite(frame.deltaSeconds,1/60)),
         cameraHeight: finite(view.cameraPosition?.[1], 0),
