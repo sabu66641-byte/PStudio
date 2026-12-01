@@ -242,7 +242,9 @@ export function importPStudioGraphicsSceneAsset(core, sceneAsset, options = {}) 
       core.geometry.register({
         id, topology: 'triangle-list', attributes,
         indices: source.indices ? new (source.indices.constructor)(source.indices) : null,
-        groups: (source.groups || []).map(group => ({ start: group.start, count: group.count, materialSlot: group.materialIndex })),
+        groups: Array.isArray(source.groups) && source.groups.length
+          ? source.groups.map(group => ({ start: group.start, count: group.count, materialSlot: group.materialIndex }))
+          : [{ start: 0, count: source.indices?.length || source.positions.length / 3, materialSlot: 0 }],
         morphTargets, morphTargetsRelative: true
       });
       registered.geometries.push(id);

@@ -79,6 +79,36 @@ function registerCoreScene(core, sceneId = 'world') {
     transform: { position: [1, 0, 0] }
   });
 }
+
+function makeTriangleGlb() {
+  const bin = new ArrayBuffer(36), binView = new DataView(bin);
+  [0,0,0, 1,0,0, 0,1,0].forEach((value, index) => binView.setFloat32(index * 4, value, true));
+  const document = {
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: 36 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0,0,0], max: [1,1,0] }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, mode: 4 }] }],
+    nodes: [{ mesh: 0, translation: [2,0,0] }],
+    scenes: [{ nodes: [0] }],
+    scene: 0
+  };
+  const json = new TextEncoder().encode(JSON.stringify(document));
+  const jsonLength = (json.length + 3) & ~3;
+  const total = 12 + 8 + jsonLength + 8 + 36;
+  const glb = new ArrayBuffer(total), view = new DataView(glb);
+  view.setUint32(0, 0x46546c67, true);
+  view.setUint32(4, 2, true);
+  view.setUint32(8, total, true);
+  view.setUint32(12, jsonLength, true);
+  view.setUint32(16, 0x4e4f534a, true);
+  new Uint8Array(glb, 20, json.length).set(json);
+  view.setUint32(20 + jsonLength, 36, true);
+  view.setUint32(24 + jsonLength, 0x004e4942, true);
+  new Uint8Array(glb, 28 + jsonLength, 36).set(new Uint8Array(bin));
+  return glb;
+}
+
 function sceneAssetForImport() {
   return createPStudioGraphicsSceneAsset({
     id: 'source.asset', revision: 7,
@@ -265,4 +295,35 @@ test('PGEI texture adapter rejects float data even when its byte length matches 
   assert.equal(state.frames.length, 0);
   session.dispose();
   core.dispose({ forceResources: true });
+});
+
+
+test('GraphicsCore.loadGLB imports through the standalone PGEI loader into owned cores', async () => {
+  const core = createPStudioGraphicsCore({ hal: mockHal() });
+  try {
+    const loaded = await core.loadGLB(makeTriangleGlb(), { sceneId: 'loaded.glb.world' });
+    assert.equal(loaded.report.supported, true);
+    assert.equal(loaded.imported.geometryCount, 1);
+    assert.equal(loaded.imported.materialCount, 1);
+    assert.equal(loaded.imported.entityCount, 1);
+    const snapshot = core.scene.snapshot('loaded.glb.world');
+    const mesh = snapshot.entities.find(entity => entity.geometryId);
+    assert.ok(mesh);
+    assert.deepEqual(mesh.worldMatrix.slice(12, 15), [2, 0, 0]);
+    assert.equal(core.geometry.describe(mesh.geometryId).vertexCount, 3);
+    assert.equal(core.materials.describe(mesh.materialIds[0]).model, 'pbr');
+
+    const state = { frames: [] };
+    const session = createPStudioGraphicsProductionSession({
+      canvas: {}, graphicsCore: core, sceneId: 'loaded.glb.world',
+      view: makeView(), createAdapter: () => makeAdapter(state)
+    });
+    await session.initialize();
+    assert.equal(session.render(), true);
+    assert.equal(state.frames[0].scene.entities.length, 1);
+    assert.deepEqual(state.frames[0].scene.entities[0].matrixWorld.slice(12, 15), [2, 0, 0]);
+    session.dispose();
+  } finally {
+    core.dispose({ forceResources: true });
+  }
 });
