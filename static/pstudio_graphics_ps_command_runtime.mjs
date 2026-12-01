@@ -675,6 +675,16 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let revision = 0;
   let frameSequence = 0;
   let lastCommands = null;
+  let lastSceneId = 'pstudio.ps-command-scene';
+  let renderScale = 1;
+  let lastCpuFrameMs = null;
+  let lastCpuRenderSubmitMs = null;
+  let lastFrameIntervalMs = null;
+  let previousFrameStartAt = null;
+  let lastEstimatedGpuBytes = null;
+  let pvcsOverrideSequence = 0;
+  const pvcsOverrides = new Map();
+  const lastCpuStageMetrics = new Map();
   let lastError = null;
   let lastCompatibility = null;
   let activeAnimationKey = '';
@@ -711,10 +721,114 @@ export function createPStudioPSCommandRenderer(options = {}) {
       }));
     } catch (_) {}
   }
+  function pvcsNow() { return globalThis.performance?.now?.() ?? Date.now(); }
+  function resolvePVCS() {
+    try { return options.getPVCS?.() || options.pvcs || globalThis.PStudioPVCS || null; } catch (_) { return null; }
+  }
+  function beginPVCSFrame() {
+    const profiler = resolvePVCS();
+    if (profiler?.isMonitoringEnabled?.() !== true) return { profiler, enabled: false, context: null, generation: null };
+    const context = profiler.beginFrame?.() || profiler.captureContext?.() || null;
+    return { profiler, enabled: true, context, generation: profiler.getMonitoringGeneration?.() ?? null };
+  }
+  function measurePVCSStage(frameState, stageId, callback) {
+    if (frameState?.enabled !== true) return callback();
+    const startedAt = pvcsNow();
+    try { return frameState.profiler.measure?.(stageId, callback, frameState.context) ?? callback(); }
+    finally {
+      const elapsed = Math.max(0, pvcsNow() - startedAt);
+      lastCpuStageMetrics.set(stageId, Object.freeze({ cpuStageMs: elapsed, sourceFrameSequence: frameSequence + 1, context: frameState.context }));
+    }
+  }
+  function finishPVCSFrame(frameState, startedAt) {
+    if (frameState?.enabled !== true) return;
+    lastCpuFrameMs = Math.max(0, pvcsNow() - startedAt);
+    frameState.profiler.recordFrameMetrics?.(lastCpuFrameMs);
+  }
+  function estimateSceneUploadBytes(scene) {
+    let total = 0;
+    const count = value => { if (ArrayBuffer.isView(value)) total += value.byteLength; };
+    for (const geometry of scene?.geometries || []) {
+      for (const key of ['positions','normals','uvs','uv2s','indices','jointIndices','jointWeights','tangents','colors']) count(geometry[key]);
+    }
+    for (const texture of scene?.textures || []) count(texture.data);
+    for (const skin of scene?.skins || []) count(skin.inverseBindMatrices);
+    return total;
+  }
+  function getPerformanceStats() {
+    const viewport = dimensions();
+    const gpu = runtime?.getMetrics?.() || {};
+    const gpuRenderMs = gpu.gpuRenderMs == null || !Number.isFinite(Number(gpu.gpuRenderMs)) ? null : Number(gpu.gpuRenderMs);
+    return Object.freeze({
+      backend: 'webgpu', scene: lastSceneId,
+      quality: String(options.getQuality?.() || options.qualityPreset || 'pgei-default'),
+      renderWidth: Math.max(1, Number(canvas.width) || Math.round(viewport.width * viewport.pixelRatio)),
+      renderHeight: Math.max(1, Number(canvas.height) || Math.round(viewport.height * viewport.pixelRatio)),
+      renderPixelRatio: viewport.pixelRatio,
+      renderEffects: Object.freeze({ ao: false, ssr: false, volumetricClouds: false, volumetricFog: false, contactShadows: false }),
+      cpuFrameMs: lastCpuFrameMs, cpuRenderSubmitMs: lastCpuRenderSubmitMs, frameIntervalMs: lastFrameIntervalMs,
+      gpuTimingFresh: gpu.gpuTimingFresh === true, gpuRenderMs, gpuTimingAvailable: gpu.gpuTimingAvailable === true,
+      gpuTimingSource: gpu.gpuTimingSource || 'unavailable', estimatedGpuBytes: lastEstimatedGpuBytes,
+      cpuStageMetrics: Object.freeze(Object.fromEntries(lastCpuStageMetrics)),
+      gpuStageMetrics: Object.freeze({}), renderFrameSequence: frameSequence,
+      gpuRenderSampleSequence: Number(gpu.gpuRenderSampleSequence) || 0,
+      gpuRenderSourceFrameSequence: Number(gpu.gpuRenderSourceFrameSequence) || 0
+    });
+  }
+  async function capturePVCSFrame(captureOptions = {}) {
+    if (!active || disposed) throw new Error('PGEI must be the active renderer before capturing a PVCS frame.');
+    if (typeof globalThis.createImageBitmap !== 'function') throw new Error('This browser cannot snapshot the active WebGPU canvas for PVCS visual comparison.');
+    const maxWidth = clamp(Math.floor(finite(captureOptions.maxWidth, 640)), 32, 1024);
+    const maxHeight = clamp(Math.floor(finite(captureOptions.maxHeight, 360)), 18, 1024);
+    const bitmap = await globalThis.createImageBitmap(canvas);
+    try {
+      const scale = Math.min(1, maxWidth / Math.max(1, bitmap.width), maxHeight / Math.max(1, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const surface = globalThis.document.createElement('canvas');
+      surface.width = width; surface.height = height;
+      const context2d = surface.getContext('2d', { willReadFrequently: true });
+      if (!context2d) throw new Error('PGEI PVCS readback surface could not create a 2D context.');
+      context2d.drawImage(bitmap, 0, 0, width, height);
+      const pixels = context2d.getImageData(0, 0, width, height);
+      const stats = getPerformanceStats();
+      return Object.freeze({
+        frame: Object.freeze({ width, height, channels: 4, data: new Uint8Array(pixels.data.buffer.slice(pixels.data.byteOffset, pixels.data.byteOffset + pixels.data.byteLength)) }),
+        context: Object.freeze({ backend: stats.backend, scene: stats.scene, quality: stats.quality, renderWidth: stats.renderWidth, renderHeight: stats.renderHeight, renderPixelRatio: stats.renderPixelRatio, effects: stats.renderEffects }),
+        metrics: Object.freeze({
+          cpuFrameMs: stats.cpuFrameMs, cpuStageMetrics: stats.cpuStageMetrics, cpuRenderSubmitMs: stats.cpuRenderSubmitMs,
+          gpuRenderMs: stats.gpuRenderMs, gpuTimingFresh: stats.gpuTimingFresh, gpuRenderSampleSequence: stats.gpuRenderSampleSequence,
+          gpuRenderSourceFrameSequence: stats.gpuRenderSourceFrameSequence, gpuStageMetrics: stats.gpuStageMetrics,
+          gpuEstimatedBytes: stats.estimatedGpuBytes, memorySource: 'pgei-scene-upload-estimate', renderFrameSequence: stats.renderFrameSequence
+        })
+      });
+    } finally { bitmap.close?.(); }
+  }
+  function applyPVCSFrameBudgetOverride(profile = {}) {
+    if (!runtime || disposed || !profile || typeof profile !== 'object' || Array.isArray(profile)) return Object.freeze({ applied: false, reason: 'PGEI runtime is unavailable or profile is invalid.' });
+    const keys = Object.keys(profile);
+    if (keys.length !== 1 || keys[0] !== 'scale') return Object.freeze({ applied: false, reason: 'PGEI currently supports only the measured render-scale compensation control.' });
+    if (pvcsOverrides.size) return Object.freeze({ applied: false, reason: 'A PGEI PVCS override is already active.' });
+    const nextScale = Number(profile.scale);
+    if (!Number.isFinite(nextScale) || nextScale < 0.65 || nextScale > 1) return Object.freeze({ applied: false, reason: 'PGEI render scale must be between 0.65 and 1.' });
+    const token = Object.freeze({ kind: 'pgei-pvcs-rollback', id: ++pvcsOverrideSequence });
+    const previousScale = renderScale;
+    renderScale = nextScale;
+    if (!resize()) { renderScale = previousScale; return Object.freeze({ applied: false, reason: 'PGEI could not apply the render-scale change.' }); }
+    pvcsOverrides.set(token, previousScale);
+    return Object.freeze({ applied: true, rollbackToken: token, state: Object.freeze({ renderScale }) });
+  }
+  function rollbackPVCSFrameBudgetOverride(token) {
+    if (!pvcsOverrides.has(token)) return false;
+    const previousScale = pvcsOverrides.get(token);
+    renderScale = previousScale;
+    pvcsOverrides.delete(token);
+    return resize();
+  }
   function dimensions() {
     const rect = canvas.getBoundingClientRect?.() || { width: legacyCanvas.clientWidth || 960, height: legacyCanvas.clientHeight || 540 };
     return { width: Math.max(1,Math.round(rect.width || 960)), height: Math.max(1,Math.round(rect.height || 540)),
-      pixelRatio: clamp(finite(globalThis.devicePixelRatio,1),1,2) };
+      pixelRatio: clamp(finite(globalThis.devicePixelRatio,1) * renderScale,0.65,2) };
   }
   async function initialize() {
     if (disposed) throw new Error('PGEI PS command renderer is disposed.');
@@ -839,12 +953,12 @@ export function createPStudioPSCommandRenderer(options = {}) {
     modelPromises.set(key,trackedPromise);
     return trackedPromise;
   }
-  function scheduleGraphFrame(frame, signature) {
+  function scheduleGraphFrame(frame, signature, pvcsFrameState = null) {
     if (!graphExecutor || !graphSuite || !graphMaterialization) return false;
     if (pendingGraphFrame) {
       frame.deltaSeconds = Math.max(0, finite(frame.deltaSeconds, 0) + finite(pendingGraphFrame.frame?.deltaSeconds, 0));
     }
-    pendingGraphFrame = { frame, signature };
+    pendingGraphFrame = { frame, signature, pvcs: pvcsFrameState?.profiler || null, pvcsEnabled: pvcsFrameState?.enabled === true, pvcsContext: pvcsFrameState?.context || null, pvcsGeneration: pvcsFrameState?.generation ?? null };
     if (!graphRenderInFlight) void pumpGraphFrames();
     return true;
   }
@@ -856,10 +970,16 @@ export function createPStudioPSCommandRenderer(options = {}) {
         const pending = pendingGraphFrame;
         pendingGraphFrame = null;
         graphExecutor.setFrame(pending.frame);
+        const submitStartedAt = pvcsNow();
         await graphExecutor.execute(graphSuite, {
           materialized: graphMaterialization,
           outputSurface: runtime.getCurrentSurfaceView()
         });
+        lastCpuRenderSubmitMs = Math.max(0, pvcsNow() - submitStartedAt);
+        if (pending.pvcsEnabled && pending.pvcs?.isMonitoringEnabled?.() === true &&
+            pending.pvcsGeneration === pending.pvcs.getMonitoringGeneration?.()) {
+          pending.pvcs.recordStage?.('webgpu-render-submit', lastCpuRenderSubmitMs, { context: pending.pvcsContext });
+        }
         if (!active) showPGEI();
       }
     } catch (error) {
@@ -875,7 +995,12 @@ export function createPStudioPSCommandRenderer(options = {}) {
   function render(commands, frame = {}) {
     if (disposed) throw new Error('PGEI PS command renderer is disposed.');
     if (!initialized || runtime?.getState?.().state !== 'ready') return false;
-    const commandMap = commandListMap(commands);
+    const frameStartedAt = pvcsNow();
+    const currentFrameStart = frameStartedAt;
+    if (previousFrameStartAt !== null) lastFrameIntervalMs = Math.max(0, currentFrameStart - previousFrameStartAt);
+    previousFrameStartAt = currentFrameStart;
+    const pvcsFrameState = beginPVCSFrame();
+    const commandMap = measurePVCSStage(pvcsFrameState, 'pgei-scene-conversion', () => commandListMap(commands));
     const signature = commandMapSignature(commandMap);
     if (fallbackLocked && signature === fallbackSignature) return false;
     if (fallbackLocked && signature !== fallbackSignature) fallbackLocked = false;
@@ -896,7 +1021,9 @@ export function createPStudioPSCommandRenderer(options = {}) {
         showLegacy(error, signature, lastCompatibility);
         return false;
       }
-      const { scene, modelRequests, cameraCommand, environment, animation } = collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets});
+      const { scene, modelRequests, cameraCommand, environment, animation } = measurePVCSStage(pvcsFrameState, 'pgei-scene-conversion', () => collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets}));
+      lastSceneId = String(scene.id || 'pstudio.ps-command-scene');
+      lastEstimatedGpuBytes = estimateSceneUploadBytes(scene);
       for (const name of modelRequests) loadModel(name).then(()=>{
         if (active && lastCommands) render(lastCommands,{timeSeconds:frame.timeSeconds,deltaSeconds:frame.deltaSeconds});
       }).catch(error=>showLegacy(error));
@@ -937,17 +1064,23 @@ export function createPStudioPSCommandRenderer(options = {}) {
         atmosphere: options.getAtmosphereState?.() || {}
       };
       lastRenderSignature = signature;
-      if (!graphUnavailable && scheduleGraphFrame(graphFrame, signature)) {
+      if (!graphUnavailable && scheduleGraphFrame(graphFrame, signature, pvcsFrameState)) {
         frameSequence += 1;
+        finishPVCSFrame(pvcsFrameState, frameStartedAt);
         return true;
       }
+      const submitStartedAt = pvcsNow();
       const result = runtime.render({scene,view,frameId:++frameSequence,
         timeSeconds:graphFrame.timeSeconds,deltaSeconds:graphFrame.deltaSeconds,
         animation: animationFrame,
         environment:{preset:environment.preset||'day',timeOfDay:environment.timeOfDay}});
+      lastCpuRenderSubmitMs = Math.max(0, pvcsNow() - submitStartedAt);
+      if (pvcsFrameState.enabled) pvcsFrameState.profiler.recordStage?.('webgpu-render-submit', lastCpuRenderSubmitMs, { context: pvcsFrameState.context });
       if (result) showPGEI();
+      finishPVCSFrame(pvcsFrameState, frameStartedAt);
       return result;
     } catch (error) {
+      finishPVCSFrame(pvcsFrameState, frameStartedAt);
       showLegacy(error, signature, lastCompatibility);
       return false;
     }
@@ -1007,7 +1140,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
       isProtectedEnvironmentActive: options.isProtectedEnvironmentActive
     }),
     invalidateAsset,retryModelAsset,getModelStatus,
-    getMetrics:()=>runtime?.getMetrics?.()||null,
+    getMetrics:()=>Object.freeze({ ...(runtime?.getMetrics?.() || {}), ...getPerformanceStats() }),
+    getPerformanceStats, capturePVCSFrame, applyPVCSFrameBudgetOverride, rollbackPVCSFrameBudgetOverride,
     isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,
       modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
       fallbackLocked, graphAvailable:!!graphExecutor&&!graphUnavailable,
