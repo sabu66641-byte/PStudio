@@ -47,9 +47,32 @@
           },
           onStateChange: state => {
             const status = $('game-status');
-            if (status && state?.state === 'ready') status.dataset.renderer = 'PGEI';
+            if (status) status.dataset.pgeiRuntime = String(state?.state || 'unknown');
+          },
+          onActivation: detail => {
+            const status = $('game-status');
+            if (status) status.dataset.renderer = 'PGEI';
+            try {
+              window.dispatchEvent(new CustomEvent('pstudio-pgei-renderer-changed', { detail: { backend: 'PGEI', active: true, frameId: detail?.frameId || 0 } }));
+            } catch (_) {}
           },
           onFallback: detail => {
+            const status = $('game-status');
+            if (status) status.dataset.renderer = 'PStudio3D';
+            const compatibility = detail?.compatibility || null;
+            try {
+              window.PStudioRenderingRuntime = Object.freeze({
+                ...(window.PStudioRenderingRuntime || {}),
+                pgeiCompatibility: compatibility,
+                pgeiFallbackReason: String(detail?.reason || 'PGEI fallback')
+              });
+              window.dispatchEvent(new CustomEvent('pstudio-pgei-compatibility', {
+                detail: { compatibility, reason: String(detail?.reason || 'PGEI fallback') }
+              }));
+              window.dispatchEvent(new CustomEvent('pstudio-pgei-renderer-changed', {
+                detail: { backend: 'PStudio3D', active: false, compatibility }
+              }));
+            } catch (_) {}
             console.warn('[PStudio] PGEI returned the frame to the preserved renderer:', detail.reason);
             ensureLegacyPStudio3D().then(ready => {
               if (!ready || runtime?.running || renderMode !== '3d') return;
