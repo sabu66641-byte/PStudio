@@ -140,6 +140,8 @@ async function capturePGEIAlternative() {
     });
     await page.addInitScript(() => {
       window.__pgeiDeviceDestroyCalls = [];
+      // Isolate the direct PGEI scene path from the Render Graph path for this diagnostic run.
+      window.PStudioFeatureFlags = { ...(window.PStudioFeatureFlags || {}), pgeiRenderGraph: false };
       window.__pgeiDeviceLosses = [];
       window.__pgeiGpuErrors = [];
       const adapterPrototype = globalThis.GPUAdapter?.prototype;
