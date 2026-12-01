@@ -128,6 +128,8 @@ test('Scene/Asset/Geometry/Material Core data reaches the PGEI WebGPU PBR render
       sceneId: 'pgei.integration.world',
       geometryId: 'geometry.integration.triangle',
       materialIds: ['material.integration.stone'],
+      castShadow: false,
+      receiveShadow: false,
       transform: { position: [1, 0, 0] }
     });
 
