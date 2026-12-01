@@ -683,7 +683,9 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let previousFrameStartAt = null;
   let lastEstimatedGpuBytes = null;
   let pvcsOverrideSequence = 0;
+  let lastPvcsGpuSampleSequence = 0;
   const pvcsOverrides = new Map();
+  const pvcsGpuFrameContexts = new Map();
   const lastCpuStageMetrics = new Map();
   let lastError = null;
   let lastCompatibility = null;
@@ -708,6 +710,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
     active = false;
     fallbackLocked = true;
     pendingGraphFrame = null;
+    pvcsGpuFrameContexts.clear();
     if (signature) fallbackSignature = signature;
     canvas.style.display = 'none';
     legacyCanvas.style.display = 'block';
@@ -725,8 +728,48 @@ export function createPStudioPSCommandRenderer(options = {}) {
   function resolvePVCS() {
     try { return options.getPVCS?.() || options.pvcs || globalThis.PStudioPVCS || null; } catch (_) { return null; }
   }
+  function activeGpuMetrics() {
+    return graphExecutor?.getMetrics?.() || runtime?.getMetrics?.() || {};
+  }
+  function rememberPVCSGpuFrame(frameState) {
+    if (frameState?.enabled !== true || frameState.profiler?.isMonitoringEnabled?.() !== true) return null;
+    const nextFrameSequence = Number(activeGpuMetrics().gpuRenderFrameSequence);
+    if (!Number.isSafeInteger(nextFrameSequence) || nextFrameSequence < 0) return null;
+    const sourceFrameSequence = nextFrameSequence + 1;
+    pvcsGpuFrameContexts.set(sourceFrameSequence, {
+      profiler: frameState.profiler,
+      context: frameState.context,
+      generation: frameState.generation
+    });
+    while (pvcsGpuFrameContexts.size > 64) {
+      const oldest = pvcsGpuFrameContexts.keys().next().value;
+      pvcsGpuFrameContexts.delete(oldest);
+    }
+    return sourceFrameSequence;
+  }
+  function forgetPVCSGpuFrame(sourceFrameSequence) {
+    if (sourceFrameSequence == null) return false;
+    return pvcsGpuFrameContexts.delete(sourceFrameSequence);
+  }
+  function collectPVCSGpuFrameMetrics() {
+    const gpu = activeGpuMetrics();
+    const sampleSequence = Number(gpu.gpuRenderSampleSequence) || 0;
+    if (gpu.gpuTimingFresh !== true || !Number.isSafeInteger(sampleSequence) || sampleSequence <= lastPvcsGpuSampleSequence) return false;
+    lastPvcsGpuSampleSequence = sampleSequence;
+    const sourceFrameSequence = Number(gpu.gpuRenderSourceFrameSequence) || 0;
+    const captured = pvcsGpuFrameContexts.get(sourceFrameSequence) || null;
+    for (const sequence of pvcsGpuFrameContexts.keys()) {
+      if (sequence <= sourceFrameSequence) pvcsGpuFrameContexts.delete(sequence);
+    }
+    if (!captured || captured.profiler?.isMonitoringEnabled?.() !== true ||
+        captured.generation !== captured.profiler.getMonitoringGeneration?.()) return false;
+    return captured.profiler.recordGpuFrameMetrics?.(
+      gpu.gpuRenderMs, captured.context, captured.generation
+    ) === true;
+  }
   function beginPVCSFrame() {
     if (!active || disposed) return { profiler: null, enabled: false, context: null, generation: null };
+    collectPVCSGpuFrameMetrics();
     const profiler = resolvePVCS();
     if (profiler?.isMonitoringEnabled?.() !== true) return { profiler, enabled: false, context: null, generation: null };
     const context = profiler.beginFrame?.() || profiler.captureContext?.() || null;
@@ -747,6 +790,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   }
   function finishPVCSFrame(frameState, startedAt) {
     if (frameState?.enabled !== true) return;
+    collectPVCSGpuFrameMetrics();
     lastCpuFrameMs = Math.max(0, pvcsNow() - startedAt);
     frameState.profiler.recordFrameMetrics?.(lastCpuFrameMs);
   }
@@ -762,7 +806,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   }
   function getPerformanceStats() {
     const viewport = dimensions();
-    const gpu = runtime?.getMetrics?.() || {};
+    const gpu = activeGpuMetrics();
     const gpuRenderMs = gpu.gpuRenderMs == null || !Number.isFinite(Number(gpu.gpuRenderMs)) ? null : Number(gpu.gpuRenderMs);
     return Object.freeze({
       backend: 'webgpu', scene: lastSceneId,
@@ -777,7 +821,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
       cpuStageMetrics: Object.freeze(Object.fromEntries(lastCpuStageMetrics)),
       gpuStageMetrics: Object.freeze({}), renderFrameSequence: frameSequence,
       gpuRenderSampleSequence: Number(gpu.gpuRenderSampleSequence) || 0,
-      gpuRenderSourceFrameSequence: Number(gpu.gpuRenderSourceFrameSequence) || 0
+      gpuRenderSourceFrameSequence: Number(gpu.gpuRenderSourceFrameSequence) || 0,
+      gpuRenderFrameSequence: Number(gpu.gpuRenderFrameSequence) || 0
     });
   }
   async function capturePVCSFrame(captureOptions = {}) {
@@ -975,16 +1020,29 @@ export function createPStudioPSCommandRenderer(options = {}) {
         const pending = pendingGraphFrame;
         pendingGraphFrame = null;
         graphExecutor.setFrame(pending.frame);
+        const pendingPVCSState = {
+          profiler: pending.pvcs,
+          enabled: pending.pvcsEnabled,
+          context: pending.pvcsContext,
+          generation: pending.pvcsGeneration
+        };
+        const gpuSourceFrameSequence = rememberPVCSGpuFrame(pendingPVCSState);
         const submitStartedAt = pvcsNow();
-        await graphExecutor.execute(graphSuite, {
+        try {
+          await graphExecutor.execute(graphSuite, {
           materialized: graphMaterialization,
-          outputSurface: runtime.getCurrentSurfaceView()
-        });
+            outputSurface: runtime.getCurrentSurfaceView()
+          });
+        } catch (error) {
+          forgetPVCSGpuFrame(gpuSourceFrameSequence);
+          throw error;
+        }
         lastCpuRenderSubmitMs = Math.max(0, pvcsNow() - submitStartedAt);
         if (pending.pvcsEnabled && pending.pvcs?.isMonitoringEnabled?.() === true &&
             pending.pvcsGeneration === pending.pvcs.getMonitoringGeneration?.()) {
           pending.pvcs.recordStage?.('webgpu-render-submit', lastCpuRenderSubmitMs, { context: pending.pvcsContext });
         }
+        collectPVCSGpuFrameMetrics();
         if (!active) showPGEI();
       }
     } catch (error) {
@@ -1075,10 +1133,12 @@ export function createPStudioPSCommandRenderer(options = {}) {
         return true;
       }
       const submitStartedAt = pvcsNow();
+      const gpuSourceFrameSequence = rememberPVCSGpuFrame(pvcsFrameState);
       const result = runtime.render({scene,view,frameId:++frameSequence,
         timeSeconds:graphFrame.timeSeconds,deltaSeconds:graphFrame.deltaSeconds,
         animation: animationFrame,
         environment:{preset:environment.preset||'day',timeOfDay:environment.timeOfDay}});
+      if (!result) forgetPVCSGpuFrame(gpuSourceFrameSequence);
       lastCpuRenderSubmitMs = Math.max(0, pvcsNow() - submitStartedAt);
       if (pvcsFrameState.enabled) pvcsFrameState.profiler.recordStage?.('webgpu-render-submit', lastCpuRenderSubmitMs, { context: pvcsFrameState.context });
       if (result) showPGEI();
