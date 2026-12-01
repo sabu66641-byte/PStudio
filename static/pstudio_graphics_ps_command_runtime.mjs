@@ -781,7 +781,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
     });
   }
   async function capturePVCSFrame(captureOptions = {}) {
-    if (!active || disposed) throw new Error('PGEI must be the active renderer before capturing a PVCS frame.');
+    if (!active || disposed) throw new Error('PGEI must be the active renderer before capturing a PVCS frame. active=' + active + ' disposed=' + disposed + ' fallbackLocked=' + fallbackLocked + ' lastError=' + String(lastError?.message || '') + ' runtime=' + JSON.stringify(runtime?.getState?.() || null));
     if (typeof globalThis.createImageBitmap !== 'function') throw new Error('This browser cannot snapshot the active WebGPU canvas for PVCS visual comparison.');
     const maxWidth = clamp(Math.floor(finite(captureOptions.maxWidth, 640)), 32, 1024);
     const maxHeight = clamp(Math.floor(finite(captureOptions.maxHeight, 360)), 18, 1024);
