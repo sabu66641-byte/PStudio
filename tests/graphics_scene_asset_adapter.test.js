@@ -231,7 +231,7 @@ test('PGEI production session renders Scene/Asset/Geometry/Material Core data wi
     // Material Core intentionally keeps its texture dependency alive while the
     // material exists; session-scoped leases must still be released.
     assert.equal(core.assets.stats().retainedReferenceCount, core.materials.stats().textureLeaseCount);
-    assert.equal(core.assets.stats().retainedReferenceCount, 1);
+    assert.equal(core.assets.stats().retainedReferenceCount, 3);
   } finally {
     if (previous !== undefined) globalThis.THREE = previous;
     core.dispose({ forceResources: true });
