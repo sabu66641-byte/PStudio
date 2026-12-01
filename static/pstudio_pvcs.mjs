@@ -231,7 +231,7 @@ export function createPStudioPVCS(options = {}) {
       graph: graph.snapshot(),
       limitations: [
         'GPU frame time is recorded once when its asynchronous WebGL2 aggregate timer resolves, using the context captured when the query started.',
-        'WebGL2 GPU-stage samples time the active composer or direct-render path, not individual composer sub-passes. WebGPU GPU timing is unavailable; CPU submission is never substituted for GPU time.',
+        'WebGL2 GPU-stage samples time the active composer or direct-render path, not individual composer sub-passes. PGEI records WebGPU frame time only when the optional timestamp-query feature is available; it does not yet expose per-pass GPU-stage samples. CPU submission is never substituted for GPU time.',
         'CPU frame callback, CPU render submission, GPU frame, GPU stage and asynchronous elapsed values are independent measurement domains.',
         'GPU memory values remain PStudio resource estimates rather than driver-reported VRAM.'
       ]
