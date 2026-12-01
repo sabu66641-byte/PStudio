@@ -1006,6 +1006,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       isProtectedEnvironmentActive: options.isProtectedEnvironmentActive
     }),
     invalidateAsset,retryModelAsset,getModelStatus,
+    getMetrics:()=>runtime?.getMetrics?.()||null,
     isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,
       modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
       fallbackLocked, graphAvailable:!!graphExecutor&&!graphUnavailable,
