@@ -313,8 +313,9 @@ async function capturePGEIAlternative() {
       const pvcs = window.PStudioPVCS;
       if (!pvcs) throw new Error('PVCS did not initialize for the PGEI renderer.');
       pvcs.setMonitoringEnabled(true);
-      pgei.render(commands, { timeSeconds: 0.2583333, deltaSeconds: 1 / 60 });
+      const pvcsRenderAccepted = pgei.render(commands, { timeSeconds: 0.2583333, deltaSeconds: 1 / 60 });
       await waitFrames(4);
+      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null));
       const pvcsCapture = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
       const pgeiConversionMetrics = pvcs.snapshot().graph.nodes.find(node => node.id === 'pgei-scene-conversion')?.metrics || null;
       const pvcsStats = pgei.getPerformanceStats?.() || null;
