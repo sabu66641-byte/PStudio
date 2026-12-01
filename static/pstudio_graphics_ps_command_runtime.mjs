@@ -756,7 +756,9 @@ export function createPStudioPSCommandRenderer(options = {}) {
       if (!lastCompatibility.compatible) {
         const messages = [...new Set(lastCompatibility.blockers.map(item => item.message))];
         const error = new Error(messages.join(' '));
-        error.code = 'PSTUDIO_PGEI_PRODUCTION_COMPATIBILITY_REQUIRED';
+        error.code = lastCompatibility.blockers.some(item => item.code === 'environment-parity')
+          ? 'PSTUDIO_PGEI_ENVIRONMENT_PARITY_REQUIRED'
+          : 'PSTUDIO_PGEI_PRODUCTION_COMPATIBILITY_REQUIRED';
         error.compatibility = lastCompatibility;
         showLegacy(error, signature, lastCompatibility);
         return false;
