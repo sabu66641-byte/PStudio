@@ -140,6 +140,46 @@ async function capturePGEIAlternative() {
     });
     await page.addInitScript(() => {
       window.__pgeiDeviceDestroyCalls = [];
+      window.__pgeiDeviceLosses = [];
+      window.__pgeiGpuErrors = [];
+      const adapterPrototype = globalThis.GPUAdapter?.prototype;
+      if (adapterPrototype && typeof adapterPrototype.requestDevice === "function") {
+        const originalRequestDevice = adapterPrototype.requestDevice;
+        try {
+          Object.defineProperty(adapterPrototype, "requestDevice", {
+            configurable: true, writable: true,
+            value: function (...args) {
+              return originalRequestDevice.apply(this, args).then(device => {
+                try {
+                  device.addEventListener?.("uncapturederror", event => {
+                    window.__pgeiGpuErrors.push({
+                      at: performance.now(),
+                      message: String(event.error?.message || event.error || "unknown GPU validation error"),
+                      stack: event.error?.stack || null
+                    });
+                  });
+                  Promise.resolve(device.lost).then(info => {
+                    window.__pgeiDeviceLosses.push({
+                      at: performance.now(), reason: String(info?.reason || "unknown"),
+                      message: String(info?.message || "WebGPU device lost"),
+                      label: device.label || null, features: [...(device.features || [])].map(String)
+                    });
+                  }).catch(error => window.__pgeiDeviceLosses.push({
+                    at: performance.now(), promiseError: String(error?.message || error)
+                  }));
+                } catch (error) {
+                  window.__pgeiGpuErrors.push({ instrumentationError: String(error?.message || error) });
+                }
+                return device;
+              });
+            }
+          });
+        } catch (error) {
+          window.__pgeiGpuErrors.push({ instrumentationError: "GPUAdapter.requestDevice: " + String(error?.message || error) });
+        }
+      } else {
+        window.__pgeiGpuErrors.push({ instrumentation: "GPUAdapter.prototype.requestDevice is unavailable" });
+      }
       const prototype = globalThis.GPUDevice?.prototype;
       if (!prototype || typeof prototype.destroy !== "function") {
         window.__pgeiDeviceDestroyCalls.push({ instrumentation: "GPUDevice.prototype.destroy is unavailable" });
@@ -241,7 +281,7 @@ async function capturePGEIAlternative() {
       }
       currentStage = "wait-for-presentation";
       await withTimeout(new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "] state=" + JSON.stringify(pgei.getState?.() || null) + " metrics=" + JSON.stringify(pgei.getMetrics?.() || null) + " deviceDestroyCalls=" + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + " legacy=" + JSON.stringify({status:window.PStudio3D?.getRenderingBackendStatus?.()||null,diagnostics:window.PStudio3D?.getWebGPUMigrationDiagnostics?.()||null}))), 30000);
+        const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "] state=" + JSON.stringify(pgei.getState?.() || null) + " metrics=" + JSON.stringify(pgei.getMetrics?.() || null) + " deviceDestroyCalls=" + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + " deviceLosses=" + JSON.stringify(window.__pgeiDeviceLosses || []) + " gpuErrors=" + JSON.stringify(window.__pgeiGpuErrors || []) + " legacy=" + JSON.stringify({status:window.PStudio3D?.getRenderingBackendStatus?.()||null,diagnostics:window.PStudio3D?.getWebGPUMigrationDiagnostics?.()||null}))), 30000);
         const poll = () => {
           if (pgei.isActive() && pgei.canvas.style.display !== "none") {
             clearTimeout(timeout);
