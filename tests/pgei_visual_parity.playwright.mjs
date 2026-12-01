@@ -152,7 +152,10 @@ try {
       throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []) + " [stage=" + currentStage + "]");
     }
     const accepted = pgei.render(commands, { timeSeconds: 0.25, deltaSeconds: 1 / 60 });
-    if (!accepted) throw new Error("PGEI did not accept the parity scene.");
+    if (!accepted) {
+      throw new Error("PGEI did not accept the parity scene. [stage=" + currentStage + "] state=" +
+        JSON.stringify(pgei.getState?.() || null) + " compatibility=" + JSON.stringify(pgei.inspect(commands) || null));
+    }
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "]")), 30000);
       const poll = () => {
