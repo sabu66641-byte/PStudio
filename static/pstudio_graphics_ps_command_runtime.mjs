@@ -378,13 +378,6 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
             model: name, feature: String(unsupportedFeature.feature || 'unknown')
           });
         }
-        for (const geometry of loaded.asset?.geometries || []) {
-          if (geometry.morphTargets?.length) {
-            add('morph-target-runtime', 'The PGEI PS runtime does not yet execute GLB morph-target deformation.', {
-              model: name, geometry: geometry.id
-            });
-          }
-        }
       } else if (type && !['camera','material','toon_material'].includes(type) && !SUPPORTED_PRIMITIVES.has(type)) {
         add('unsupported-command', 'PGEI does not recognize this PS draw command: ' + type + '.', {
           ownerId: String(ownerId), index, commandType: type
