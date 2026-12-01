@@ -195,6 +195,11 @@ The PGEI-owned data path is now integrated with the direct WebGPU production ses
 - `Graphics Core.loadGLB()` / `loadGLTF()` use the more complete standalone PGEI GLTF loader from PR #138 and can import the result into independent cores when a `sceneId` is supplied. The simplified parallel GLTF parser from PR #139 is deliberately not used, avoiding a loader-capability regression.
 - The Three.js-like legacy scene importer remains a one-way migration adapter; it does not make Three.js part of PGEI runtime ownership.
 
+The live PS-command bridge also has bounded follow-up slices: one GLB animation clip can be selected by name/id with loop/speed/time forwarded into the PGEI animation evaluator; morph-then-skin deformation is accepted through that evaluator; and the Render Graph now forwards one scene-fitted directional shadow map into PGEI PBR draws. Depth-pass deformation and stale depth-buffer cache pruning are covered by regression tests. Animation blend/layers/IK/locomotion, CSM/contact-shadow parity and all surrounding production-scene gates remain outstanding.
+
+The Phase 12 headline remains **55% at repository/API scope**. These additions do not constitute a full live IDE/Inspector integration or a production visual vertical slice, so the percentage is intentionally unchanged.
+
+Closure is governed by the frozen acceptance gates in `PGEI_PHASE12_SCENE_ASSET_INTEGRATION.md`: live editor ownership, protected GENESIS parity, feature-complete Render Graph use, required GLB/codec coverage, paired image/temporal evidence, resource/device-loss behavior, and reversible promotion. Once a gate is accepted, later defects are tracked as regressions against that gate; only an explicit scope change may redefine it.
 This is 55% at repository/API scope, not a claim that the default PStudio editor has switched renderers or that all existing scenes are visually identical. The application still loads the legacy PStudio3D/Three.js production renderer by default. GENESIS/environment, sky, water, volumetrics, GI, shadow variants, particles, post-processing, editor controls and legacy render-command paths need their own migration and validation slices. The PGEI direct session is opt-in and does not change quality presets or silently disable premium effects.
 
 Compatibility rules for the integrated path:
