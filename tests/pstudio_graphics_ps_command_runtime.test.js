@@ -96,6 +96,28 @@ test('PGEI production preflight accepts only implemented command paths', () => {
   assert.equal(compatible.commandTypes.sphere, 1);
 });
 
+test('PGEI Studio preview is explicit and never overrides the protected GENESIS environment', () => {
+  const studio = new Map([['__scene__', [{ type: 'environment', preset: 'studio' }]]]);
+  const explicitPreview = inspectPStudioPGEICompatibility(studio, { allowStudioEnvironment: true });
+  assert.equal(explicitPreview.compatible, true);
+  assert.equal(explicitPreview.route, 'pgei');
+  assert.equal(explicitPreview.warnings[0].code, 'studio-environment-preview');
+
+  const protectedGenesis = inspectPStudioPGEICompatibility(studio, {
+    allowStudioEnvironment: true,
+    isProtectedEnvironmentActive: true
+  });
+  assert.equal(protectedGenesis.compatible, false);
+  assert.equal(protectedGenesis.route, 'preserved-legacy');
+  assert.ok(protectedGenesis.blockers.some(item => item.code === 'environment-parity'));
+
+  const normalDay = inspectPStudioPGEICompatibility(new Map([
+    ['__scene__', [{ type: 'environment', preset: 'day', timeOfDay: 12 }]]
+  ]), { allowStudioEnvironment: true });
+  assert.equal(normalDay.compatible, false);
+  assert.ok(normalDay.blockers.some(item => item.code === 'environment-parity'));
+});
+
 test('PGEI production preflight preserves legacy rendering for environment and unported effects', () => {
   const compatibility = inspectPStudioPGEICompatibility(new Map([
     ['__scene__', [{ type: 'environment', preset: 'day', timeOfDay: 12 }]],
