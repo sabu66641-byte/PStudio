@@ -41,7 +41,7 @@ function buildUrl(renderer) {
 }
 
 async function captureLegacyReference() {
-  const browser = await chromium.launch({ headless: true, args: browserArgs });
+  const browser = await chromium.launch({ headless: true, channel: 'chromium', args: browserArgs });
   try {
     const page = await browser.newPage({
       viewport: { width: 1280, height: 900 },
@@ -123,7 +123,7 @@ async function captureLegacyReference() {
 }
 
 async function capturePGEIAlternative() {
-  const browser = await chromium.launch({ headless: true, args: browserArgs });
+  const browser = await chromium.launch({ headless: true, channel: 'chromium', args: browserArgs });
   try {
     const page = await browser.newPage({
       viewport: { width: 1280, height: 900 },
