@@ -462,11 +462,22 @@ async function capturePGEIAlternative() {
       return {
         webgpu: { available: !!navigator.gpu, baseline: window.__pgeiWebgpuBaseline || null },
         activeMetrics,
+        minimalProbeMeanLuminance: minimalProbeCapture.meanLuminance,
+        canvas: {
+          width: pgei.canvas.width, height: pgei.canvas.height,
+          display: getComputedStyle(pgei.canvas).display,
+          visibility: getComputedStyle(pgei.canvas).visibility
+        },
+        gpuQueueSubmits: window.__pgeiQueueSubmits || [],
+        gpuErrors: window.__pgeiGpuErrors || [],
+        deviceLosses: window.__pgeiDeviceLosses || [],
+        rendererState: pgei.getState?.() || null,
         pvcs: {
           captureSize: [pvcsCapture.frame.width, pvcsCapture.frame.height],
           sceneConversionSamples: pgeiConversionMetrics?.sampleCount || 0,
           backend: pvcsStats?.backend || null,
           gpuTiming: pvcsStats?.gpuTimingFresh === true,
+          gpuTimingAvailable: pvcsStats?.gpuTimingAvailable === true,
           gpuRenderMs: pvcsStats?.gpuRenderMs ?? null,
           gpuTimingSource: pvcsStats?.gpuTimingSource || null,
           overrideApplied: override?.applied === true,
@@ -500,7 +511,16 @@ const visual = compareFrames(legacy.frame, alternative.captures.pgei);
 const result = {
   threeRevision: legacy.revision,
   legacy: { meanLuminance: legacy.frame.meanLuminance },
-  pgei: { meanLuminance: alternative.captures.pgei.meanLuminance, metrics: alternative.activeMetrics },
+  pgei: {
+    meanLuminance: alternative.captures.pgei.meanLuminance,
+    minimalProbeMeanLuminance: alternative.minimalProbeMeanLuminance,
+    canvas: alternative.canvas,
+    gpuQueueSubmits: alternative.gpuQueueSubmits,
+    gpuErrors: alternative.gpuErrors,
+    deviceLosses: alternative.deviceLosses,
+    metrics: alternative.activeMetrics,
+    rendererState: alternative.rendererState
+  },
   visual,
   temporal: alternative.temporal,
   rollback: alternative.rollback,
@@ -514,14 +534,37 @@ assert.ok(result.webgpu.available, "WebGPU must be available in the PGEI browser
 assert.equal(result.webgpu.baseline?.available, true, "WebGPU baseline must run on the PStudio localhost origin.");
 assert.equal(result.webgpu.baseline?.queueCompleted, true, "A plain WebGPU clear pass must complete before diagnosing PGEI.");
 assert.ok(result.legacy.meanLuminance > 0.015, "Three.js reference must not be blank: luminance=" + result.legacy.meanLuminance + " backend=" + JSON.stringify(legacy.backend) + " canvas=" + JSON.stringify(legacy.canvas) + " rendererStats=" + JSON.stringify(legacy.rendererStats) + " errors=" + JSON.stringify(legacy.pageErrors));
-assert.ok(result.pgei.meanLuminance > 0.015, "PGEI image must not be blank.");
+assert.ok(result.pgei.meanLuminance > 0.015,
+  "PGEI image must not be blank: " + JSON.stringify({
+    meanLuminance: result.pgei.meanLuminance,
+    minimalProbeMeanLuminance: result.pgei.minimalProbeMeanLuminance,
+    canvas: result.pgei.canvas,
+    gpuQueueSubmits: result.pgei.gpuQueueSubmits,
+    gpuErrors: result.pgei.gpuErrors,
+    deviceLosses: result.pgei.deviceLosses,
+    metrics: result.pgei.metrics,
+    rendererState: result.pgei.rendererState,
+    pageErrors: alternative.pageErrors
+  }));
 assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js visual parity exceeded the tolerated difference: " + JSON.stringify(result.visual));
 assert.ok(result.temporal.meanAbsoluteDifference < 20, "Static-scene temporal stability regressed: " + JSON.stringify(result.temporal));
 assert.ok(result.pvcs.captureSize[0] > 0 && result.pvcs.captureSize[1] > 0, "PGEI PVCS must capture a non-empty frame.");
 assert.ok(result.pvcs.sceneConversionSamples > 0, "PVCS must record PGEI scene-conversion measurements.");
 assert.equal(result.pvcs.backend, "webgpu");
-assert.equal(result.pvcs.gpuTiming, false, "PVCS must not fabricate WebGPU GPU time when no real timer is available.");
-assert.equal(result.pvcs.gpuTimingSource, "unavailable", "PVCS must identify the actual missing WebGPU timer rather than a reserved feature name.");
+assert.ok(
+  result.pvcs.gpuTimingSource === "timestamp-query" || result.pvcs.gpuTimingSource === "unavailable",
+  "PVCS must report only a real timestamp-query source or unavailable timing."
+);
+if (result.pvcs.gpuTiming) {
+  assert.equal(result.pvcs.gpuTimingAvailable, true);
+  assert.ok(Number.isFinite(result.pvcs.gpuRenderMs) && result.pvcs.gpuRenderMs >= 0,
+    "A fresh PGEI GPU timing sample must contain a finite measured duration.");
+  assert.equal(result.pvcs.gpuTimingSource, "timestamp-query");
+} else if (!result.pvcs.gpuTimingAvailable) {
+  assert.equal(result.pvcs.gpuRenderMs, null,
+    "PGEI must not substitute CPU submission time when timestamp-query is unavailable.");
+  assert.equal(result.pvcs.gpuTimingSource, "unavailable");
+}
 assert.equal(result.pvcs.overrideApplied, true, "PGEI PVCS must apply the reversible render-scale budget.");
 assert.ok(result.pvcs.scaledWidth < result.pvcs.originalWidth, "PGEI PVCS render scale must affect the drawing buffer.");
 assert.equal(result.pvcs.rollbackApplied, true);
