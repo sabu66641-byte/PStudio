@@ -1,10 +1,11 @@
-import { createVisualCompensationGraph } from './pstudio_visual_compensation_graph.mjs?v=20261128-pvcs-graph-v1';
-import { compareRgbaFrames, compareTemporalSequences } from './pstudio_visual_difference.mjs?v=20261128-pvcs-diff-v1';
-import { createPStudioPVCSGovernor } from './pstudio_pvcs_governor.mjs?v=20261128-pvcs-governor-v1';
-import { createPStudioPVCSCalibrationHarness } from './pstudio_pvcs_calibration.mjs?v=20261128-pvcs-calibration-v1';
+import { createVisualCompensationGraph } from './pstudio_visual_compensation_graph.mjs?v=20261201-pgei-pvcs-graph-v1';
+import { compareRgbaFrames, compareTemporalSequences } from './pstudio_visual_difference.mjs?v=20261201-pgei-pvcs-diff-v1';
+import { createPStudioPVCSGovernor } from './pstudio_pvcs_governor.mjs?v=20261201-pgei-pvcs-governor-v1';
+import { createPStudioPVCSCalibrationHarness } from './pstudio_pvcs_calibration.mjs?v=20261201-pgei-pvcs-calibration-v1';
 
 const STAGES = [
   ['frame-loop', 'Frame loop', 'root', 'shared', 'One drawFrame callback; full CPU time and renderer submission are separate metrics.'],
+  ['pgei-scene-conversion', 'PGEI command conversion and scene asset build', 'cpu-stage', 'webgpu', 'Converts PS draw commands into PStudio-owned scene, geometry and material assets.'],
   ['camera-state-update', 'Camera and environment presentation update', 'cpu-stage', 'shared', 'Camera, celestial placement and editor presentation updates.'],
   ['environment-state-update', 'Environment state update', 'cpu-stage', 'shared', 'GENESIS state propagation; sky visuals are not modified by PVCS.'],
   ['clustered-lighting', 'Clustered lighting update', 'cpu-stage', 'shared', 'CPU-side light/cluster preparation.'],
@@ -51,6 +52,8 @@ function makeGraph() {
     ['frame-loop', 'post-processing'],
     ['frame-loop', 'scene-render'],
     ['frame-loop', 'webgpu-render-submit'],
+    ['frame-loop', 'pgei-scene-conversion'],
+    ['pgei-scene-conversion', 'webgpu-render-submit'],
     ['frame-loop', 'dynamic-gi-capture'],
     ['water-depth-prepass', 'mirror-reflection'],
     ['mirror-reflection', 'post-processing'],
