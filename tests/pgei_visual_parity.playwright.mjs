@@ -136,7 +136,7 @@ async function capturePGEIAlternative() {
   const browser = await chromium.launch({ headless: true, channel: 'chromium', args: browserArgs });
   try {
     const probePage = await browser.newPage({ viewport: { width: 320, height: 180 }, deviceScaleFactor: 1 });
-    await probePage.goto('about:blank');
+    await probePage.goto(buildUrl('webgl2'), { waitUntil: 'domcontentloaded', timeout: 60000 });
     const webgpuBaseline = await probePage.evaluate(async () => {
       if (!navigator.gpu) return { available: false };
       const adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
@@ -454,6 +454,8 @@ const result = {
 
 assert.equal(result.threeRevision, "187");
 assert.ok(result.webgpu.available, "WebGPU must be available in the PGEI browser session.");
+assert.equal(result.webgpu.baseline?.available, true, "WebGPU baseline must run on the PStudio localhost origin.");
+assert.equal(result.webgpu.baseline?.queueCompleted, true, "A plain WebGPU clear pass must complete before diagnosing PGEI.");
 assert.ok(result.legacy.meanLuminance > 0.015, "Three.js reference must not be blank: luminance=" + result.legacy.meanLuminance + " backend=" + JSON.stringify(legacy.backend) + " canvas=" + JSON.stringify(legacy.canvas) + " rendererStats=" + JSON.stringify(legacy.rendererStats) + " errors=" + JSON.stringify(legacy.pageErrors));
 assert.ok(result.pgei.meanLuminance > 0.015, "PGEI image must not be blank.");
 assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js visual parity exceeded the tolerated difference: " + JSON.stringify(result.visual));
