@@ -131,3 +131,22 @@ test('Geometry Core rejects vertex formats that contradict the typed-array stora
   assert.equal(valid.attributes.color.vertexFormat, 'unorm16x4');
   core.dispose();
 });
+
+test('Asset Core registers a pending load before invoking a re-entrant synchronous loader', async () => {
+  const core = createPStudioGraphicsAssetCore();
+  let disposeBlocked = false;
+
+  const pending = core.load(
+    { id: 'asset.reentrant', type: 'buffer', estimatedBytes: 4 },
+    () => {
+      assert.throws(() => core.dispose({ force: true }), /in-flight asset loads/);
+      disposeBlocked = true;
+      return { token: 'ready' };
+    }
+  );
+
+  assert.equal(disposeBlocked, false, 'the loader must start after the pending record is installed');
+  assert.deepEqual(await pending, { token: 'ready' });
+  assert.equal(disposeBlocked, true);
+  assert.equal(core.dispose(), true);
+});
