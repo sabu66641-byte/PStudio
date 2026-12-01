@@ -115,6 +115,20 @@ test('PGEI production preflight accepts only implemented command paths', () => {
   assert.equal(compatible.commandTypes.sphere, 1);
 });
 
+test('PGEI preflight accepts directional, point and spot lights supported by the scene converter', () => {
+  const result = inspectPStudioPGEICompatibility(new Map([
+    ['__scene__', [
+      { type: 'light', kind: 'directional', x: -3, y: -8, z: -4, targetX: 0, targetY: 0, targetZ: 0, intensity: 1.2 },
+      { type: 'light', kind: 'point', x: 2, y: 3, z: 4, intensity: 4, distance: 12 },
+      { type: 'light', kind: 'spot', x: 0, y: 5, z: 2, targetX: 0, targetY: 0, targetZ: 0, intensity: 2 }
+    ]],
+    ['world', [{ type: 'box', width: 2, height: 1, depth: 3 }]]
+  ]));
+  assert.equal(result.compatible, true);
+  assert.equal(result.lightCount, 3);
+  assert.equal(result.blockers.length, 0);
+});
+
 test('PGEI Studio preview is explicit and never overrides the protected GENESIS environment', () => {
   const studio = new Map([['__scene__', [{ type: 'environment', preset: 'studio' }]]]);
   const explicitPreview = inspectPStudioPGEICompatibility(studio, { allowStudioEnvironment: true });
