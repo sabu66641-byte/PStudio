@@ -734,8 +734,12 @@ export function createPStudioPSCommandRenderer(options = {}) {
   function measurePVCSStage(frameState, stageId, callback) {
     if (frameState?.enabled !== true) return callback();
     const startedAt = pvcsNow();
-    try { return frameState.profiler.measure?.(stageId, callback, frameState.context) ?? callback(); }
-    finally {
+    try {
+      if (typeof frameState.profiler.measure === 'function') {
+        return frameState.profiler.measure(stageId, callback, frameState.context);
+      }
+      return callback();
+    } finally {
       const elapsed = Math.max(0, pvcsNow() - startedAt);
       lastCpuStageMetrics.set(stageId, Object.freeze({ cpuStageMs: elapsed, sourceFrameSequence: frameSequence + 1, context: frameState.context }));
     }
