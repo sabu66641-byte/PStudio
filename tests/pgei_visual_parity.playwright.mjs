@@ -52,7 +52,7 @@ async function captureLegacyReference() {
     page.on("console", message => {
       if (message.type() === "error") pageErrors.push(message.text());
     });
-    await page.goto(buildUrl(null), { waitUntil: "domcontentloaded", timeout: 60000 });
+    await page.goto(buildUrl("webgl2"), { waitUntil: "domcontentloaded", timeout: 60000 });
     const result = await page.evaluate(async () => {
       const waitFrames = async (count = 3) => {
         for (let index = 0; index < count; index += 1) {
@@ -90,6 +90,10 @@ async function captureLegacyReference() {
       window.dispatchEvent(new Event("pstudio-three-ready"));
       if (typeof window.PStudio3D?.render !== "function") throw new Error("The Three.js PStudio3D API is unavailable.");
       window.switchWorkspaceView?.("game");
+      const referenceBackend = window.PStudio3D.getRenderingBackendStatus?.() || null;
+      if (referenceBackend?.active !== "webgl2") {
+        throw new Error("The Three.js reference must stay on the explicit WebGL2 path; received " + String(referenceBackend?.active || "unknown") + ".");
+      }
       const legacyCanvas = document.getElementById("game-3d-canvas");
       if (!legacyCanvas) throw new Error("The legacy renderer canvas is missing.");
       legacyCanvas.style.display = "block";
