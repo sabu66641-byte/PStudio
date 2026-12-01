@@ -263,9 +263,13 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.x/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.y/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /textureFlags5\.z/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /vec3<f32>\(materialUv\(select\(input\.uv, input\.uv2, material\.textureTransforms\[29\]/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /vec3<f32>\(materialUv\(select\(input\.uv, input\.uv2, material\.textureTransforms\[31\]/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /vec3<f32>\(materialUv\(select\(input\.uv, input\.uv2, material\.textureTransforms\[33\]/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /materialUv\\\(select\\\(input\\\.uv, input\\\.uv2, material\\\.textureTransforms\\\[29\\\]\\.z > 0\\.5\\\), 28u\\\), 4\\\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /materialUv\\\(select\\\(input\\\.uv, input\\\.uv2, material\\\.textureTransforms\\\[31\\\]\\.z > 0\\.5\\\), 30u\\\), 5\\\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /materialUv\\\(select\\\(input\\\.uv, input\\\.uv2, material\\\.textureTransforms\\\[33\\\]\\.z > 0\\.5\\\), 32u\\\), 6\\\)/);
+  const shadowFunction = PSTUDIO_WEBGPU_SCENE_WGSL.slice(PSTUDIO_WEBGPU_SCENE_WGSL.indexOf('fn shadowVisibility('), PSTUDIO_WEBGPU_SCENE_WGSL.indexOf('fn evaluateSHProbeIrradiance('));
+  assert.match(shadowFunction, /textureSampleCompare\\(shadowTexture, shadowSampler, safeUv, safeDepth\\)/);
+  assert.match(shadowFunction, /return select\\(1\\.0, sampled, enabled && inBounds\\)/);
+  assert.doesNotMatch(shadowFunction, /if\\s*\\(/, 'shadow comparison sampling must remain outside non-uniform control flow');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\(-v, n/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /volumeAttenuation/);
 });
