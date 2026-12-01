@@ -260,7 +260,7 @@ export async function loadPStudioGLB(input, options = {}) {
     "KHR_lights_punctual", "KHR_texture_transform", "KHR_materials_unlit",
     "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_transmission",
     "KHR_materials_volume", "KHR_materials_clearcoat", "KHR_materials_sheen",
-    "KHR_materials_specular",
+    "KHR_materials_specular", "EXT_mesh_gpu_instancing",
     ...(hasMeshoptDecoder ? ["EXT_meshopt_compression"] : []),
     ...(hasDracoDecoder ? ["KHR_draco_mesh_compression"] : []),
     ...(hasBasisDecoder ? ["KHR_texture_basisu"] : [])
@@ -519,6 +519,7 @@ export async function loadPStudioGLB(input, options = {}) {
   for(let index=0;index<nodes.length;index++)for(const child of nodes[index].children||[]){if(parents.has(child))throw new Error("glTF node has more than one parent.");parents.set(child,index);}
   const sceneIndex=Number(document.scene||0),rootNodes=document.scenes?.[sceneIndex]?.nodes||nodes.map((_,i)=>i).filter(i=>!parents.has(i));
   const identity=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+  const instanceNodesBySource = new Map();
   const walk=(nodeIndex,parentWorld,stack)=>{
     if(!Number.isSafeInteger(nodeIndex)||nodeIndex<0||nodeIndex>=nodes.length)throw new RangeError("glTF node reference is invalid.");
     if(stack.has(nodeIndex))throw new Error("glTF node hierarchy contains a cycle.");
@@ -534,16 +535,69 @@ export async function loadPStudioGLB(input, options = {}) {
       const matching=meshPrimitives.filter(item=>item.meshIndex===node.mesh);
       const skinId=node.skin==null?null:"glb.skin."+node.skin;
       if(node.skin!=null&&(!document.skins||!document.skins[node.skin]))throw new RangeError("glTF node references a missing skin: "+node.skin);
+      const meshWeights=node.weights||document.meshes[node.mesh]?.weights||[];
+      const instancing=node.extensions?.EXT_mesh_gpu_instancing||null;
+      let instances=[{nodeId,world,weights:meshWeights}];
+      if(instancing){
+        if(skinId){
+          unsupported.push({feature:"EXT_mesh_gpu_instancing-skinned-mesh",nodeIndex});
+        }else{
+          const attributes=instancing.attributes||{};
+          const supportedSemantics=new Set(["TRANSLATION","ROTATION","SCALE"]);
+          for(const semantic of Object.keys(attributes)){
+            if(!supportedSemantics.has(semantic))unsupported.push({feature:"EXT_mesh_gpu_instancing-attribute",nodeIndex,semantic});
+          }
+          const decoded={};
+          let instanceCount=null;
+          for(const [semantic,components] of [["TRANSLATION",3],["ROTATION",4],["SCALE",3]]){
+            if(attributes[semantic]==null)continue;
+            const accessor=reader.accessor(attributes[semantic]);
+            if(accessor.components!==components)throw new RangeError("EXT_mesh_gpu_instancing "+semantic+" accessor has an invalid component count.");
+            if(instanceCount==null)instanceCount=accessor.count;
+            else if(instanceCount!==accessor.count)throw new RangeError("EXT_mesh_gpu_instancing attributes must have identical accessor counts.");
+            decoded[semantic]=accessor.data;
+          }
+          if(instanceCount==null||instanceCount<1||instanceCount>100000)throw new RangeError("EXT_mesh_gpu_instancing instance count must be between 1 and 100000.");
+          if(instancing.attributes&&Object.keys(instancing.attributes).some(key=>!supportedSemantics.has(key))){
+            instances=[];
+          }else{
+            instances=[];
+            const childNodeIds=[];
+            for(let instanceIndex=0;instanceIndex<instanceCount;instanceIndex++){
+              const translation=decoded.TRANSLATION?Array.from(decoded.TRANSLATION.slice(instanceIndex*3,instanceIndex*3+3)):[0,0,0];
+              const rotation=decoded.ROTATION?Array.from(decoded.ROTATION.slice(instanceIndex*4,instanceIndex*4+4)):[0,0,0,1];
+              const scale=decoded.SCALE?Array.from(decoded.SCALE.slice(instanceIndex*3,instanceIndex*3+3)):[1,1,1];
+              if(![...translation,...rotation,...scale].every(Number.isFinite))throw new TypeError("EXT_mesh_gpu_instancing transform contains a non-finite value.");
+              const quaternionLength=Math.hypot(...rotation);
+              if(quaternionLength<1e-8)throw new RangeError("EXT_mesh_gpu_instancing rotation quaternion cannot be zero.");
+              const normalizedRotation=rotation.map(value=>value/quaternionLength);
+              const local=matrixTRS({translation,rotation:normalizedRotation,scale});
+              const instanceWorld=multiply4(world,local);
+              const instanceNodeId=nodeId+".instance."+instanceIndex;
+              sceneNodes.push({
+                id:instanceNodeId,name:(node.name||nodeId)+" instance "+instanceIndex,parentId:nodeId,
+                translation,rotation:normalizedRotation,scale,matrix:local,worldMatrix:instanceWorld,
+                matrixAuthored:false,weights:meshWeights
+              });
+              childNodeIds.push(instanceNodeId);
+              instances.push({nodeId:instanceNodeId,world:instanceWorld,weights:meshWeights});
+            }
+            instanceNodesBySource.set(nodeIndex,childNodeIds);
+          }
+        }
+      }
       matching.forEach((item,primitiveIndex)=>{
         const geometry=geometries.get(item.geometryId);
         if(skinId&&(!geometry.jointIndices||!geometry.jointWeights))throw new Error("glTF node uses a skin but its mesh primitive has no JOINTS_0/WEIGHTS_0 attributes.");
         if(!skinId&&(geometry.jointIndices||geometry.jointWeights))throw new Error("glTF mesh has skin attributes but its node does not reference a skin.");
-        const meshWeights=node.weights||document.meshes[node.mesh]?.weights||[];
         if(meshWeights.length&&meshWeights.length!==geometry.morphTargets.length)throw new RangeError("glTF node morph weight count does not match its mesh targets.");
-        entities.push({
-          id:nodeId+".primitive."+item.primitiveIndex,nodeId,geometryId:item.geometryId,materialId:item.materialId,
-          matrixWorld:world,visible:true,skinId,morphWeights:meshWeights
-        });
+        for(const instance of instances){
+          entities.push({
+            id:instance.nodeId+".primitive."+item.primitiveIndex,nodeId:instance.nodeId,
+            geometryId:item.geometryId,materialId:item.materialId,
+            matrixWorld:instance.world,visible:true,skinId,morphWeights:instance.weights
+          });
+        }
       });
     }
     const next=new Set(stack);next.add(nodeIndex);
@@ -604,10 +658,16 @@ export async function loadPStudioGLB(input, options = {}) {
           outTangents.push(...outputAccessor.data.slice(base+components*2,base+components*3));
         }else values.push(...outputAccessor.data.slice(base,base+components));
       }
-      tracks.push({
+      const track={
         targetId:"glb.node."+target.node,path,components,times,values,interpolation,
         ...(interpolation==="CUBICSPLINE"?{inTangents,outTangents}:{})
-      });
+      };
+      tracks.push(track);
+      if(path==="weights"){
+        for(const instanceNodeId of instanceNodesBySource.get(target.node)||[]){
+          tracks.push({...track,targetId:instanceNodeId});
+        }
+      }
     }
     if(tracks.length)animationClips.push(createPStudioAnimationClip({
       id:"glb.animation."+animationIndex,tracks,metadata:{source:"gltf-2.0",name:animation.name||""}
