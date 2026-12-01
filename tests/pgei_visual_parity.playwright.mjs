@@ -87,18 +87,20 @@ try {
       };
     };
 
-    if (typeof window.PStudioLoadLegacyThree !== "function") {
-      throw new Error("The preserved Three.js loader is unavailable.");
+    currentStage = "legacy-three-module";
+    const THREE = await withTimeout(import("three"), "Three.js r187 module loading", 60000);
+    if (String(THREE.REVISION) !== "187") {
+      throw new Error("The browser parity reference requires Three.js r187; received r" + String(THREE.REVISION || "unknown") + ".");
     }
-    currentStage = "legacy-three-loader";
-    await withTimeout(window.PStudioLoadLegacyThree(), "legacy Three.js dependency loading", 90000);
+    window.THREE = THREE;
+    window.dispatchEvent(new Event("pstudio-three-ready"));
     currentStage = "legacy-three-ready";
     const legacyReady = await Promise.race([
       Promise.resolve(window.PStudio3DReady),
-      new Promise(resolve => setTimeout(() => resolve(false), 60000))
+      new Promise(resolve => setTimeout(() => resolve(false), 10000))
     ]);
     if (!legacyReady || typeof window.PStudio3D?.render !== "function") {
-      throw new Error("The preserved Three.js renderer did not become ready.");
+      throw new Error("The preserved Three.js renderer did not become ready. [stage=" + currentStage + "]");
     }
     currentStage = "pgei-initialize";
     const pgeiReady = await Promise.race([
