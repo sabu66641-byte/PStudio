@@ -378,7 +378,7 @@ async function capturePGEIAlternative() {
       pvcs.setMonitoringEnabled(true);
       const pvcsRenderAccepted = pgei.render(commands, { timeSeconds: 0.2583333, deltaSeconds: 1 / 60 });
       await waitFrames(4);
-      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null) + ' deviceDestroyCalls=' + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []) + ' unconfigureCalls=' + JSON.stringify(window.__pgeiContextUnconfigureCalls || []) + ' timeline=' + JSON.stringify(window.__pgeiTimeline || []));
+      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null) + ' deviceDestroyCalls=' + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []) + ' unconfigureCalls=' + JSON.stringify(window.__pgeiContextUnconfigureCalls || []) + ' timeline=' + JSON.stringify(window.__pgeiTimeline || []) + ' baseline=' + JSON.stringify(window.__pgeiWebgpuBaseline || null));
       const pvcsCapture = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
       const pgeiConversionMetrics = pvcs.snapshot().graph.nodes.find(node => node.id === 'pgei-scene-conversion')?.metrics || null;
       const pvcsStats = pgei.getPerformanceStats?.() || null;
@@ -411,6 +411,7 @@ async function capturePGEIAlternative() {
           backend: pvcsStats?.backend || null,
           gpuTiming: pvcsStats?.gpuTimingFresh === true,
           gpuRenderMs: pvcsStats?.gpuRenderMs ?? null,
+          gpuTimingSource: pvcsStats?.gpuTimingSource || null,
           overrideApplied: override?.applied === true,
           scaledWidth, originalWidth, restoredWidth, rollbackApplied
         },
@@ -461,6 +462,7 @@ assert.ok(result.pvcs.captureSize[0] > 0 && result.pvcs.captureSize[1] > 0, "PGE
 assert.ok(result.pvcs.sceneConversionSamples > 0, "PVCS must record PGEI scene-conversion measurements.");
 assert.equal(result.pvcs.backend, "webgpu");
 assert.equal(result.pvcs.gpuTiming, false, "PVCS must not fabricate WebGPU GPU time when no real timer is available.");
+assert.equal(result.pvcs.gpuTimingSource, "unavailable", "PVCS must identify the actual missing WebGPU timer rather than a reserved feature name.");
 assert.equal(result.pvcs.overrideApplied, true, "PGEI PVCS must apply the reversible render-scale budget.");
 assert.ok(result.pvcs.scaledWidth < result.pvcs.originalWidth, "PGEI PVCS render scale must affect the drawing buffer.");
 assert.equal(result.pvcs.rollbackApplied, true);
