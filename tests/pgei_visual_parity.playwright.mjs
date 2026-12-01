@@ -30,6 +30,11 @@ try {
   await page.goto(url.toString(), { waitUntil: "domcontentloaded", timeout: 60000 });
 
   const result = await page.evaluate(async () => {
+    let currentStage = "bootstrap";
+    const withTimeout = (promise, label, milliseconds = 60000) => Promise.race([
+      Promise.resolve(promise),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out during " + label + " after " + milliseconds + "ms.")), milliseconds))
+    ]);
     const waitFrames = async (count = 3) => {
       for (let index = 0; index < count; index += 1) {
         await new Promise(resolve => requestAnimationFrame(() => resolve()));
@@ -85,7 +90,9 @@ try {
     if (typeof window.PStudioLoadLegacyThree !== "function") {
       throw new Error("The preserved Three.js loader is unavailable.");
     }
-    await window.PStudioLoadLegacyThree();
+    currentStage = "legacy-three-loader";
+    await withTimeout(window.PStudioLoadLegacyThree(), "legacy Three.js dependency loading", 90000);
+    currentStage = "legacy-three-ready";
     const legacyReady = await Promise.race([
       Promise.resolve(window.PStudio3DReady),
       new Promise(resolve => setTimeout(() => resolve(false), 60000))
@@ -93,10 +100,12 @@ try {
     if (!legacyReady || typeof window.PStudio3D?.render !== "function") {
       throw new Error("The preserved Three.js renderer did not become ready.");
     }
+    currentStage = "pgei-initialize";
     const pgeiReady = await Promise.race([
       Promise.resolve(window.PStudioPGEIReady),
       new Promise(resolve => setTimeout(() => resolve(false), 60000))
     ]);
+    currentStage = "renderer-setup";
     if (!pgeiReady || typeof window.PStudioPGEI?.render !== "function") {
       throw new Error("The PGEI WebGPU renderer did not become ready.");
     }
@@ -138,12 +147,12 @@ try {
 
     const compatible = pgei.inspect(commands);
     if (!compatible?.compatible) {
-      throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []));
+      throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []) + " [stage=" + currentStage + "]");
     }
     const accepted = pgei.render(commands, { timeSeconds: 0.25, deltaSeconds: 1 / 60 });
     if (!accepted) throw new Error("PGEI did not accept the parity scene.");
     await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds.")), 30000);
+      const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "]")), 30000);
       const poll = () => {
         if (pgei.isActive() && pgei.canvas.style.display !== "none") {
           clearTimeout(timeout);
