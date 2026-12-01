@@ -42,9 +42,15 @@ function normalizeAttribute(name, input) {
   const itemSize = finiteInteger(source.itemSize ?? (name === "position" ? 3 : 1), "Geometry attribute itemSize", 1, 4);
   if (data.length === 0 || data.length % itemSize !== 0) throw new RangeError("Geometry attribute " + name + " length must be a non-zero multiple of itemSize.");
   const normalized = source.normalized === true;
-  const inferred = source.vertexFormat == null ? inferVertexFormat(data, itemSize, normalized) : String(source.vertexFormat);
-  if (source.vertexFormat != null && !GPU_VERTEX_FORMATS.has(inferred)) {
-    throw new TypeError("Geometry attribute " + name + " has an unsupported WebGPU vertex format.");
+  const inferred = inferVertexFormat(data, itemSize, normalized);
+  if (source.vertexFormat != null) {
+    const requested = String(source.vertexFormat);
+    if (!GPU_VERTEX_FORMATS.has(requested)) {
+      throw new TypeError("Geometry attribute " + name + " has an unsupported WebGPU vertex format.");
+    }
+    if (requested !== inferred) {
+      throw new TypeError("Geometry attribute " + name + " vertex format does not match its typed-array storage and itemSize.");
+    }
   }
   const vertexFormat = inferred != null && GPU_VERTEX_FORMATS.has(inferred) ? inferred : null;
   return Object.freeze({ data, itemSize, count: data.length / itemSize, normalized, vertexFormat, gpuCompatible: vertexFormat != null });
