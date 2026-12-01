@@ -486,3 +486,46 @@ test('static GLB skin is fully deformed in bind pose without requiring an animat
  assert.equal(resolved.animations.length,asset.animations.length);
  assert.equal(resolved.metadata.bindPoseResolved,true);
 });
+
+function makeInstancedGlb() {
+  const bin=new ArrayBuffer(60),view=new DataView(bin);
+  [0,0,0, 1,0,0, 0,1,0, 3,0,0, -3,0,0].forEach((value,index)=>view.setFloat32(index*4,value,true));
+  const json={
+    asset:{version:'2.0'},
+    extensionsUsed:['EXT_mesh_gpu_instancing'],
+    extensionsRequired:['EXT_mesh_gpu_instancing'],
+    buffers:[{byteLength:60}],
+    bufferViews:[
+      {buffer:0,byteOffset:0,byteLength:36},
+      {buffer:0,byteOffset:36,byteLength:24}
+    ],
+    accessors:[
+      {bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,0]},
+      {bufferView:1,componentType:5126,count:2,type:'VEC3'}
+    ],
+    meshes:[{primitives:[{attributes:{POSITION:0}}]}],
+    nodes:[{mesh:0,extensions:{EXT_mesh_gpu_instancing:{attributes:{TRANSLATION:1}}}}],
+    scenes:[{nodes:[0]}],scene:0
+  };
+  const encoded=new TextEncoder().encode(JSON.stringify(json)),padded=(encoded.length+3)&~3;
+  const total=12+8+padded+8+60,glb=new ArrayBuffer(total),out=new DataView(glb);
+  out.setUint32(0,0x46546c67,true);out.setUint32(4,2,true);out.setUint32(8,total,true);
+  out.setUint32(12,padded,true);out.setUint32(16,0x4e4f534a,true);
+  new Uint8Array(glb,20,encoded.length).set(encoded);
+  out.setUint32(20+padded,60,true);out.setUint32(24+padded,0x004e4942,true);
+  new Uint8Array(glb,28+padded,60).set(new Uint8Array(bin));
+  return glb;
+}
+
+test('EXT_mesh_gpu_instancing expands translations into owned instance nodes',async()=>{
+  const loaded=await loadPStudioGLTF(makeInstancedGlb(),{id:'model.instanced'});
+  assert.equal(loaded.report.supported,true);
+  assert.equal(loaded.asset.entities.length,2);
+  assert.equal(loaded.asset.nodes.length,3);
+  const instances=loaded.asset.entities.map(entity=>({
+    id:entity.id,nodeId:entity.nodeId,x:entity.matrixWorld[12]
+  }));
+  assert.deepEqual(instances.map(item=>item.x),[3,-3]);
+  assert.ok(instances.every(item=>item.nodeId.startsWith('glb.node.0.instance.')));
+  assert.ok(loaded.asset.nodes.filter(node=>node.id.includes('.instance.')).every(node=>node.parentId==='glb.node.0'));
+});
