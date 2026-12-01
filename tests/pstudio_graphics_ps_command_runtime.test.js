@@ -739,3 +739,93 @@ test('PGEI GLB morph targets survive command conversion and bind-pose deformatio
   assert.ok(deformedGeometry, 'the entity must reference its evaluated morph geometry');
   assert.ok(deformedGeometry.positions[2] > converted.geometries[0].positions[2]);
 });
+
+
+test('PGEI forwards fresh WebGPU timestamp samples to PVCS with the originating frame context', async () => {
+  const gpuSamples = [];
+  const frames = [];
+  let metrics = {
+    gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false,
+    gpuRenderSampleSequence: 0, gpuRenderSourceFrameSequence: 0,
+    gpuRenderFrameSequence: 0, gpuTimingSource: 'timestamp-query'
+  };
+  const context = Object.freeze({
+    backend: 'webgpu', scene: 'pvcs-timestamp-scene', quality: 'high',
+    renderWidth: 640, renderHeight: 360, renderPixelRatio: 1, effects: Object.freeze({})
+  });
+  const profiler = {
+    isMonitoringEnabled: () => true,
+    beginFrame: () => context,
+    getMonitoringGeneration: () => 7,
+    recordStage() { return true; },
+    recordFrameMetrics() { return true; },
+    recordGpuFrameMetrics(value, capturedContext, generation) {
+      gpuSamples.push({ value, context: capturedContext, generation });
+      return true;
+    }
+  };
+  const canvas = {
+    style: {}, width: 640, height: 360,
+    setAttribute() {},
+    getBoundingClientRect() { return { width: 640, height: 360 }; },
+    remove() {}
+  };
+  const legacyCanvas = {
+    style: {}, clientWidth: 640, clientHeight: 360,
+    cloneNode() { return canvas; },
+    insertAdjacentElement() {}
+  };
+  const adapter = {
+    supports: () => true,
+    async initialize() {
+      return {
+        deviceLost: new Promise(() => {}),
+        render(frame) {
+          frames.push(frame);
+          const sequence = Number(frame.frameId);
+          metrics = {
+            gpuRenderMs: 4.25, gpuTimingFresh: true, gpuTimingAvailable: true,
+            gpuRenderSampleSequence: sequence, gpuRenderSourceFrameSequence: sequence,
+            gpuRenderFrameSequence: sequence, gpuTimingSource: 'timestamp-query'
+          };
+          return true;
+        },
+        resize() { return true; },
+        getCapabilities() { return { backend: 'webgpu' }; },
+        getDevice() { return null; },
+        getCurrentSurfaceView() { return null; },
+        getMetrics() { return metrics; },
+        dispose() { return true; }
+      };
+    }
+  };
+  const { createPStudioPSCommandRenderer } = await import('../static/pstudio_graphics_ps_command_runtime.mjs');
+  const renderer = createPStudioPSCommandRenderer({
+    legacyCanvas,
+    createAdapter: () => adapter,
+    getPVCS: () => profiler,
+    enableRenderGraph: false,
+    enableTimestampQuery: true
+  });
+  try {
+    assert.equal(await renderer.initialize(), true);
+    const commands = new Map([
+      ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8 }]],
+      ['pvcs-owner', [{ type: 'box', size: 1, color: '#8dbde8' }]]
+    ]);
+    assert.equal(renderer.render(commands, { timeSeconds: 0.1, deltaSeconds: 1 / 60 }), true);
+    assert.equal(renderer.render(commands, { timeSeconds: 0.1167, deltaSeconds: 1 / 60 }), true);
+    assert.equal(frames.length, 2);
+    assert.equal(gpuSamples.length, 1);
+    assert.equal(gpuSamples[0].value, 4.25);
+    assert.equal(gpuSamples[0].context, context);
+    assert.equal(gpuSamples[0].generation, 7);
+    const stats = renderer.getPerformanceStats();
+    assert.equal(stats.gpuTimingFresh, true);
+    assert.equal(stats.gpuRenderMs, 4.25);
+    assert.equal(stats.gpuRenderSampleSequence, 2);
+    assert.equal(stats.gpuRenderFrameSequence, 2);
+  } finally {
+    renderer.dispose();
+  }
+});
