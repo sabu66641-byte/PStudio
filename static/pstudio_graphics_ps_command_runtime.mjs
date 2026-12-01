@@ -560,7 +560,11 @@ export function createPStudioPSCommandRenderer(options = {}) {
     if (disposed) return;
     canvas.style.display = 'block';
     legacyCanvas.style.display = 'none';
+    const wasActive = active;
     active = true;
+    if (!wasActive) {
+      try { options.onActivation?.(Object.freeze({ frameId: frameSequence, backend: 'webgpu' })); } catch (_) {}
+    }
   }
   function showLegacy(reason, signature = '', compatibility = reason?.compatibility || null) {
     active = false;
