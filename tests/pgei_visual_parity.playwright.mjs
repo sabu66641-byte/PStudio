@@ -90,6 +90,7 @@ async function captureLegacyReference() {
       window.dispatchEvent(new Event("pstudio-three-ready"));
       if (typeof window.PStudio3D?.render !== "function") throw new Error("The Three.js PStudio3D API is unavailable.");
       window.switchWorkspaceView?.("game");
+      window.setPStudioViewMode?.("3d");
       const referenceBackend = window.PStudio3D.getRenderingBackendStatus?.() || null;
       if (referenceBackend?.active !== "webgl2") {
         throw new Error("The Three.js reference must stay on the explicit WebGL2 path; received " + String(referenceBackend?.active || "unknown") + ".");
@@ -116,9 +117,14 @@ async function captureLegacyReference() {
           { type: "plane", x: 0, y: -0.92, z: 0, width: 10, depth: 10 }
         ]]
       ]);
-      window.PStudio3D.render(commands);
-      await waitFrames(8);
-      return { frame: await capture(legacyCanvas), revision: THREE.REVISION };
+      const renderResult = window.PStudio3D.render(commands);
+      await waitFrames(12);
+      return {
+        frame: await capture(legacyCanvas), revision: THREE.REVISION,
+        backend: referenceBackend, renderResult,
+        canvas: { width: legacyCanvas.width, height: legacyCanvas.height, display: getComputedStyle(legacyCanvas).display, visibility: getComputedStyle(legacyCanvas).visibility },
+        rendererStats: window.PStudio3D.getPerformanceStats?.() || null
+      };
     });
     return { ...result, pageErrors };
   } finally {
@@ -297,7 +303,27 @@ async function capturePGEIAlternative() {
       await waitFrames(5);
       const pgeiCapture = await capture(pgei.canvas);
       const activeMetrics = pgei.getMetrics?.() || null;
-
+      currentStage = 'pvcs-integration';
+      if (!window.PStudioPVCS) {
+        await Promise.race([
+          new Promise(resolve => window.addEventListener('pstudio-pvcs-ready', resolve, { once: true })),
+          new Promise(resolve => setTimeout(resolve, 10000))
+        ]);
+      }
+      const pvcs = window.PStudioPVCS;
+      if (!pvcs) throw new Error('PVCS did not initialize for the PGEI renderer.');
+      pvcs.setMonitoringEnabled(true);
+      pgei.render(commands, { timeSeconds: 0.2583333, deltaSeconds: 1 / 60 });
+      await waitFrames(4);
+      const pvcsCapture = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
+      const pgeiConversionMetrics = pvcs.snapshot().graph.nodes.find(node => node.id === 'pgei-scene-conversion')?.metrics || null;
+      const pvcsStats = pgei.getPerformanceStats?.() || null;
+      const originalWidth = pgei.canvas.width;
+      const override = pgei.applyPVCSFrameBudgetOverride({ scale: 0.8 });
+      const scaledWidth = pgei.canvas.width;
+      const rollbackApplied = override?.applied === true && pgei.rollbackPVCSFrameBudgetOverride(override.rollbackToken) === true;
+      const restoredWidth = pgei.canvas.width;
+      pvcs.setMonitoringEnabled(false);
       pgei.render(commands, { timeSeconds: 0.2666667, deltaSeconds: 1 / 60 });
       await waitFrames(5);
       const pgeiNextCapture = await capture(pgei.canvas);
@@ -315,6 +341,15 @@ async function capturePGEIAlternative() {
       return {
         webgpu: { available: !!navigator.gpu },
         activeMetrics,
+        pvcs: {
+          captureSize: [pvcsCapture.frame.width, pvcsCapture.frame.height],
+          sceneConversionSamples: pgeiConversionMetrics?.sampleCount || 0,
+          backend: pvcsStats?.backend || null,
+          gpuTiming: pvcsStats?.gpuTimingFresh === true,
+          gpuRenderMs: pvcsStats?.gpuRenderMs ?? null,
+          overrideApplied: override?.applied === true,
+          scaledWidth, originalWidth, restoredWidth, rollbackApplied
+        },
         temporal: {
           frameCount: 2,
           meanAbsoluteDifference: (() => {
@@ -354,9 +389,18 @@ const result = {
 
 assert.equal(result.threeRevision, "187");
 assert.ok(result.webgpu.available, "WebGPU must be available in the PGEI browser session.");
-assert.ok(result.legacy.meanLuminance > 0.015, "Three.js reference must not be blank.");
+assert.ok(result.legacy.meanLuminance > 0.015, "Three.js reference must not be blank: luminance=" + result.legacy.meanLuminance + " backend=" + JSON.stringify(legacy.backend) + " canvas=" + JSON.stringify(legacy.canvas) + " rendererStats=" + JSON.stringify(legacy.rendererStats) + " errors=" + JSON.stringify(legacy.pageErrors));
 assert.ok(result.pgei.meanLuminance > 0.015, "PGEI image must not be blank.");
-assert.ok(result.visual.meanAbsoluteDifference > 1, "PGEI must produce a measurable image difference from the Three.js reference.");
+assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js visual parity exceeded the tolerated difference: " + JSON.stringify(result.visual));
+assert.ok(result.temporal.meanAbsoluteDifference < 20, "Static-scene temporal stability regressed: " + JSON.stringify(result.temporal));
+assert.ok(result.pvcs.captureSize[0] > 0 && result.pvcs.captureSize[1] > 0, "PGEI PVCS must capture a non-empty frame.");
+assert.ok(result.pvcs.sceneConversionSamples > 0, "PVCS must record PGEI scene-conversion measurements.");
+assert.equal(result.pvcs.backend, "webgpu");
+assert.equal(result.pvcs.gpuTiming, false, "PVCS must not fabricate WebGPU GPU time when no real timer is available.");
+assert.equal(result.pvcs.overrideApplied, true, "PGEI PVCS must apply the reversible render-scale budget.");
+assert.ok(result.pvcs.scaledWidth < result.pvcs.originalWidth, "PGEI PVCS render scale must affect the drawing buffer.");
+assert.equal(result.pvcs.rollbackApplied, true);
+assert.equal(result.pvcs.restoredWidth, result.pvcs.originalWidth);
 assert.equal(result.rollback.incompatibleFrameRejected, true);
 assert.equal(result.rollback.restoredLegacyCanvas, true);
 
