@@ -315,7 +315,7 @@ async function capturePGEIAlternative() {
       pvcs.setMonitoringEnabled(true);
       const pvcsRenderAccepted = pgei.render(commands, { timeSeconds: 0.2583333, deltaSeconds: 1 / 60 });
       await waitFrames(4);
-      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null));
+      if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null) + ' deviceDestroyCalls=' + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' pageErrors=' + JSON.stringify(pageErrors));
       const pvcsCapture = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
       const pgeiConversionMetrics = pvcs.snapshot().graph.nodes.find(node => node.id === 'pgei-scene-conversion')?.metrics || null;
       const pvcsStats = pgei.getPerformanceStats?.() || null;
