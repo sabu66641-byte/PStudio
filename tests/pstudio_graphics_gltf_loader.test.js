@@ -487,7 +487,7 @@ test('static GLB skin is fully deformed in bind pose without requiring an animat
  assert.equal(resolved.metadata.bindPoseResolved,true);
 });
 
-function makeInstancedGlb() {
+function makeInstancedGlb(includeMesh = true) {
   const bin=new ArrayBuffer(60),view=new DataView(bin);
   [0,0,0, 1,0,0, 0,1,0, 3,0,0, -3,0,0].forEach((value,index)=>view.setFloat32(index*4,value,true));
   const json={
@@ -504,7 +504,7 @@ function makeInstancedGlb() {
       {bufferView:1,componentType:5126,count:2,type:'VEC3'}
     ],
     meshes:[{primitives:[{attributes:{POSITION:0}}]}],
-    nodes:[{mesh:0,extensions:{EXT_mesh_gpu_instancing:{attributes:{TRANSLATION:1}}}}],
+    nodes:[{...(includeMesh?{mesh:0}:{}),extensions:{EXT_mesh_gpu_instancing:{attributes:{TRANSLATION:1}}}}],
     scenes:[{nodes:[0]}],scene:0
   };
   const encoded=new TextEncoder().encode(JSON.stringify(json)),padded=(encoded.length+3)&~3;
@@ -528,4 +528,14 @@ test('EXT_mesh_gpu_instancing expands translations into owned instance nodes',as
   assert.deepEqual(instances.map(item=>item.x),[3,-3]);
   assert.ok(instances.every(item=>item.nodeId.startsWith('glb.node.0.instance.')));
   assert.ok(loaded.asset.nodes.filter(node=>node.id.includes('.instance.')).every(node=>node.parentId==='glb.node.0'));
+});
+
+test('EXT_mesh_gpu_instancing without a mesh is rejected from production promotion',async()=>{
+  const loaded=await loadPStudioGLTF(makeInstancedGlb(false),{id:'model.invalid-instancing',strict:false});
+  assert.equal(loaded.report.supported,false);
+  assert.ok(loaded.report.unsupported.some(item=>item.feature==='EXT_mesh_gpu_instancing-without-mesh'));
+  await assert.rejects(
+    loadPStudioGLTF(makeInstancedGlb(false),{id:'model.invalid-instancing.strict'}),
+    error=>error.code==='PSTUDIO_GLB_UNSUPPORTED_FEATURES'
+  );
 });
