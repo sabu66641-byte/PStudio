@@ -392,10 +392,17 @@ async function capturePGEIAlternative() {
       const minimalProbeAccepted = pgei.render(probeCommands, { timeSeconds: 0.1, deltaSeconds: 1 / 60 });
       window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-after', accepted: minimalProbeAccepted, state: pgei.getState?.() || null });
       if (!minimalProbeAccepted) throw new Error('PGEI did not submit the minimal WebGPU probe scene. state=' + JSON.stringify(pgei.getState?.() || null));
+      const minimalProbeImmediateCapture = await capture(pgei.canvas);
+      const minimalProbeImmediateCanvas = {
+        display: getComputedStyle(pgei.canvas).display,
+        visibility: getComputedStyle(pgei.canvas).visibility,
+        rect: (() => { const rect = pgei.canvas.getBoundingClientRect(); return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }; })(),
+        connected: pgei.canvas.isConnected
+      };
       await waitFrames(8);
       if (!pgei.isActive()) throw new Error('PGEI lost its device on the minimal one-cube scene. state=' + JSON.stringify(pgei.getState?.() || null) + ' baseline=' + JSON.stringify(window.__pgeiWebgpuBaseline || null) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []));
       const minimalProbeCapture = await capture(pgei.canvas);
-      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-presented', meanLuminance: minimalProbeCapture.meanLuminance });
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-presented', immediateLuminance: minimalProbeImmediateCapture.meanLuminance, meanLuminance: minimalProbeCapture.meanLuminance });
       const compatible = pgei.inspect(commands);
       if (!compatible?.compatible) {
         throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []) + " [stage=" + currentStage + "]");
@@ -463,6 +470,8 @@ async function capturePGEIAlternative() {
         webgpu: { available: !!navigator.gpu, baseline: window.__pgeiWebgpuBaseline || null },
         activeMetrics,
         minimalProbeMeanLuminance: minimalProbeCapture.meanLuminance,
+        minimalProbeImmediateMeanLuminance: minimalProbeImmediateCapture.meanLuminance,
+        minimalProbeImmediateCanvas,
         canvas: {
           width: pgei.canvas.width, height: pgei.canvas.height,
           display: getComputedStyle(pgei.canvas).display,
@@ -540,6 +549,8 @@ assert.ok(result.pgei.meanLuminance > 0.015,
   "PGEI image must not be blank: " + JSON.stringify({
     meanLuminance: result.pgei.meanLuminance,
     minimalProbeMeanLuminance: result.pgei.minimalProbeMeanLuminance,
+    minimalProbeImmediateMeanLuminance: result.pgei.minimalProbeImmediateMeanLuminance,
+    minimalProbeImmediateCanvas: result.pgei.minimalProbeImmediateCanvas,
     canvas: result.pgei.canvas,
     gpuQueueSubmits: result.pgei.gpuQueueSubmits,
     gpuErrors: result.pgei.gpuErrors,
