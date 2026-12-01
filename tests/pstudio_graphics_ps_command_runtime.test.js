@@ -5,6 +5,7 @@ const { buildPStudioGraphicsSceneFromCommands, computePStudioPGEIShadowViewProje
 const { loadPStudioGLTF } = require('../static/pstudio_graphics_gltf_loader.mjs');
 const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_scene_asset.mjs');
 const { createPStudioWebGPURenderGraphExecutor } = require('../static/pstudio_graphics_webgpu_render_graph_executor.mjs');
+const { evaluatePStudioSceneBindPose } = require('../static/pstudio_graphics_animation_core.mjs');
 
 test('PS command stream is converted into an independent PGEI scene asset', () => {
   const commands = new Map([
@@ -674,4 +675,51 @@ test('PGEI opaque pass composites the atmosphere image before submitting PBR dra
   assert.deepEqual(copies[0].size, { width: 8, height: 4, depthOrArrayLayers: 1 });
   assert.equal(submissions.length, 1);
   executor.dispose();
+});
+
+function makeMorphTargetGlb() {
+  const base = [0,0,0, 1,0,0, 0,1,0];
+  const delta = [0,0,1, 0,0,1, 0,0,1];
+  const bin = new ArrayBuffer(72), binView = new DataView(bin);
+  [...base, ...delta].forEach((value,index)=>binView.setFloat32(index*4,value,true));
+  const json = {
+    asset:{version:'2.0'},
+    buffers:[{byteLength:72}],
+    bufferViews:[
+      {buffer:0,byteOffset:0,byteLength:36},
+      {buffer:0,byteOffset:36,byteLength:36}
+    ],
+    accessors:[
+      {bufferView:0,componentType:5126,count:3,type:'VEC3',min:[0,0,0],max:[1,1,0]},
+      {bufferView:1,componentType:5126,count:3,type:'VEC3'}
+    ],
+    meshes:[{primitives:[{attributes:{POSITION:0},targets:[{POSITION:1}]}],weights:[1]}],
+    nodes:[{mesh:0,weights:[1]}],
+    scenes:[{nodes:[0]}],scene:0
+  };
+  const encoded=new TextEncoder().encode(JSON.stringify(json)),padded=(encoded.length+3)&~3;
+  const total=12+8+padded+8+72,glb=new ArrayBuffer(total),view=new DataView(glb);
+  view.setUint32(0,0x46546c67,true);view.setUint32(4,2,true);view.setUint32(8,total,true);
+  view.setUint32(12,padded,true);view.setUint32(16,0x4e4f534a,true);
+  new Uint8Array(glb,20,encoded.length).set(encoded);
+  view.setUint32(20+padded,72,true);view.setUint32(24+padded,0x004e4942,true);
+  new Uint8Array(glb,28+padded,72).set(new Uint8Array(bin));
+  return glb;
+}
+
+test('PGEI GLB morph targets survive command conversion and bind-pose deformation', async () => {
+  const loaded = await loadPStudioGLTF(makeMorphTargetGlb(), { id:'model.face' });
+  assert.equal(loaded.asset.geometries[0].morphTargets.length,1);
+  assert.deepEqual(loaded.asset.entities[0].morphWeights,[1]);
+  const commands = new Map([['face-owner',[{type:'model',name:'face',x:0,y:0,z:0,scale:1}]]]);
+  const models = new Map([['face',loaded]]);
+  const compatibility = inspectPStudioPGEICompatibility(commands,{models});
+  assert.equal(compatibility.compatible,true);
+  const converted = buildPStudioGraphicsSceneFromCommands(commands,{models,revision:9}).scene;
+  assert.equal(converted.geometries.length,1);
+  assert.equal(converted.geometries[0].morphTargets.length,1);
+  assert.deepEqual(converted.entities[0].morphWeights,[1]);
+  const deformed = evaluatePStudioSceneBindPose(converted,{gpuSkinning:false});
+  assert.equal(deformed.metadata.bindPoseResolved,true);
+  assert.ok(deformed.geometries[0].positions[2] > converted.geometries[0].positions[2]);
 });
