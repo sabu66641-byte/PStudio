@@ -6,8 +6,10 @@ const baseUrl = process.env.PSTUDIO_TEST_URL || "http://127.0.0.1:5000/";
 const outputDir = process.env.PGEI_CAPTURE_DIR || "artifacts/pgei-visual-parity";
 const browserArgs = [
   "--enable-unsafe-webgpu",
-  "--enable-features=Vulkan",
+  "--enable-unsafe-swiftshader",
+  "--use-vulkan=swiftshader",
   "--use-angle=swiftshader",
+  "--enable-features=Vulkan",
   "--enable-dawn-features=allow_unsafe_apis"
 ];
 
