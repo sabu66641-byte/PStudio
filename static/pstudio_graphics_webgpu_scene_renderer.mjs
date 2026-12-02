@@ -410,6 +410,22 @@ function normalized3(value, fallback) {
   const v = vector3(value, fallback), length = Math.hypot(v[0], v[1], v[2]);
   return length > 1e-8 ? v.map(component => component / length) : fallback.slice();
 }
+function normalizeColorAttachmentClearValue(value, fallback = [0.015, 0.025, 0.04, 1]) {
+  const source = Array.isArray(value) || ArrayBuffer.isView(value)
+    ? Array.from(value)
+    : value && typeof value === 'object' ? [value.r, value.g, value.b, value.a]
+      : fallback;
+  const component = (index, defaultValue) => {
+    const number = Number(source[index]);
+    return Number.isFinite(number) ? number : defaultValue;
+  };
+  return {
+    r: component(0, fallback[0]),
+    g: component(1, fallback[1]),
+    b: component(2, fallback[2]),
+    a: component(3, fallback[3])
+  };
+}
 function normalMatrix(matrix) {
   const a = matrix[0], b = matrix[4], c = matrix[8];
   const d = matrix[1], e = matrix[5], f = matrix[9];
@@ -1493,7 +1509,10 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
     label: 'PStudio Independent Scene PBR Pass',
     colorAttachments: [{
       view: surfaceView,
-      clearValue: target.clearColor || scene.clearColor || { r: 0.015, g: 0.025, b: 0.04, a: 1 },
+      clearValue: normalizeColorAttachmentClearValue(
+        target.clearColor || scene.clearColor,
+        [0.015, 0.025, 0.04, 1]
+      ),
       loadOp: target.loadOp || 'clear', storeOp: target.storeOp || 'store'
     }],
     depthStencilAttachment: {
