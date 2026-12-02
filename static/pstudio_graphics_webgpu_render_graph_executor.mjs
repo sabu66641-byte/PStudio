@@ -761,7 +761,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         readbackRequest: null,
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
-          depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
+          depthView: frame.features?.depth === false ? undefined : viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
           shadowView: frame.features?.shadows === false ? undefined : shadowDepth ? viewOf(shadowDepth) : undefined,
           shadowViewProjection: frame.shadowViewProjection,
           iblView: viewOf(ibl), iblMaxMipLevel: Math.max(0, Number(ibl?.mipLevelCount || ibl?.descriptor?.mipLevelCount || 1) - 1),
@@ -791,7 +791,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         view: { ...(frame.view || {}), viewProjectionMatrix: frame.reflectionViewProjection, cameraPosition: frame.reflectionCameraPosition || frame.view?.cameraPosition },
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
-          depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
+          depthView: frame.features?.depth === false ? undefined : viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
           shadowView: frame.features?.shadows === false ? undefined : shadowDepth ? viewOf(shadowDepth) : undefined,
           shadowViewProjection: frame.shadowViewProjection,
           iblView: viewOf(ibl), iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
