@@ -14,6 +14,22 @@ test('PGEI atmospheric scattering stays within a tone-map-safe radiance range', 
   assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /18000\.0/);
 });
 
+test('PGEI atmosphere uses the shared preset ground and horizon below the skyline', async () => {
+  const { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } =
+    await import('../static/pstudio_graphics_atmosphere.mjs');
+  const state = normalizePStudioAtmosphereState({
+    ground: '#313B3D',
+    horizon: '#CDE5EF'
+  });
+  assert.ok(state.groundColor[0] < 0.04 && state.groundColor[1] < 0.05,
+    'the day preset ground must be converted from sRGB to a dark linear environment value');
+  assert.ok(state.horizonColor[0] > state.groundColor[0],
+    'the horizon band must remain distinct from the ground hemisphere');
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /groundHorizon = mix\(groundColor, horizonColor, smoothstep\(-0\.09, -0\.005, ray\.y\)\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(groundHorizon, upperSky, skyBlend\)/);
+  assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(clearSky, cloudLighting/);
+});
+
 test('PS command stream is converted into an independent PGEI scene asset', () => {
   const commands = new Map([
     ['__scene__', [
