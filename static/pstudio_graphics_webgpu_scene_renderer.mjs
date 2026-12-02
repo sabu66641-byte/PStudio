@@ -1611,13 +1611,6 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
       { width, height, depthOrArrayLayers: 1 }
     );
   }
-  if (readback) {
-    encoder.copyTextureToBuffer(
-      { texture: surfaceTexture },
-      { buffer: readback.buffer, offset: 0, bytesPerRow: readback.bytesPerRow, rowsPerImage: readback.height },
-      { width: readback.width, height: readback.height, depthOrArrayLayers: 1 }
-    );
-  }
   if (gpuTimestampStarted) finishGpuTimestampFrame(state, encoder);
   device.queue.submit([encoder.finish()]);
   if (gpuTimestampStarted) readGpuTimestampFrame(state, frameSequence);
