@@ -43,9 +43,12 @@ function compareTemporalFrames(previous,current){
   pixelCount:pixels
  });
 }
-/** Connects PVCS A/B calibration to live PStudio3D capture. Alternative overlays always roll back. */
+/** Connects PVCS A/B calibration to the active PGEI or legacy renderer. Alternative overlays always roll back. */
 export function createPStudioPVCSBrowserRunner(options={}){
- const getEngine=typeof options.getEngine==='function'?options.getEngine:()=>globalThis.PStudio3D;
+ const getEngine=typeof options.getEngine==='function'?options.getEngine:()=>{
+  const pgei=globalThis.PStudioPGEI;
+  return pgei?.isActive?.()===true?pgei:globalThis.PStudio3D;
+ };
  const getPVCS=typeof options.getPVCS==='function'?options.getPVCS:()=>globalThis.PStudioPVCS;
  const measureAsync=typeof options.measureAsync==='function'?options.measureAsync:null;
  const stageId=typeof options.stageId==='string'?options.stageId.trim():'';
@@ -64,7 +67,7 @@ export function createPStudioPVCSBrowserRunner(options={}){
   if(domain==='asynchronous'&&!measureAsync)throw new TypeError('asynchronous calibration requires an explicit measureAsync callback.');
   if(input.signal?.aborted){const error=new Error('PVCS browser calibration was cancelled.');error.name='AbortError';throw error;}
   const engine=getEngine();
-  if(!engine||typeof engine.capturePVCSFrame!=='function'||typeof engine.getPerformanceStats!=='function')throw new Error('The active PStudio3D runtime does not expose PVCS frame capture and performance telemetry.');
+  if(!engine||typeof engine.capturePVCSFrame!=='function'||typeof engine.getPerformanceStats!=='function')throw new Error('The active PStudio renderer does not expose PVCS frame capture and performance telemetry.');
   running=true;let rollbackToken=null,overrideApplied=false;
   const pvcs=getPVCS();
   const shouldEnableStageMonitoring=domain==='cpu-stage'||domain==='gpu-stage';
