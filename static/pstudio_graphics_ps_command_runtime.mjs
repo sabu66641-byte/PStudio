@@ -674,6 +674,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let fallbackSignature = '';
   let revision = 0;
   let frameSequence = 0;
+  let presentedFrameSequence = 0;
   let lastCommands = null;
   let lastSceneId = 'pstudio.ps-command-scene';
   let renderScale = 1;
@@ -1035,9 +1036,10 @@ export function createPStudioPSCommandRenderer(options = {}) {
         const submitStartedAt = pvcsNow();
         try {
           await graphExecutor.execute(graphSuite, {
-          materialized: graphMaterialization,
+            materialized: graphMaterialization,
             outputSurface: runtime.getCurrentSurfaceView()
           });
+          presentedFrameSequence = Math.max(presentedFrameSequence, Number(pending.frame?.frameSequence) || 0);
         } catch (error) {
           forgetPVCSGpuFrame(gpuSourceFrameSequence);
           throw error;
@@ -1129,7 +1131,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
         deltaSeconds: Math.max(0,finite(frame.deltaSeconds,1/60)),
         cameraHeight: finite(view.cameraPosition?.[1], 0),
         features: PGEI_GRAPH_FEATURES,
-        atmosphere: options.getAtmosphereState?.() || {}
+        atmosphere: options.getAtmosphereState?.() || {},
+        frameSequence: frameSequence + 1
       };
       lastRenderSignature = signature;
       if (!graphUnavailable && scheduleGraphFrame(graphFrame, signature, pvcsFrameState)) {
@@ -1139,14 +1142,18 @@ export function createPStudioPSCommandRenderer(options = {}) {
       }
       const submitStartedAt = pvcsNow();
       const gpuSourceFrameSequence = rememberPVCSGpuFrame(pvcsFrameState);
-      const result = runtime.render({scene,view,frameId:++frameSequence,
+      const submittedFrameSequence = ++frameSequence;
+      const result = runtime.render({scene,view,frameId:submittedFrameSequence,
         timeSeconds:graphFrame.timeSeconds,deltaSeconds:graphFrame.deltaSeconds,
         animation: animationFrame,
         environment:{preset:environment.preset||'day',timeOfDay:environment.timeOfDay}});
       if (!result) forgetPVCSGpuFrame(gpuSourceFrameSequence);
       lastCpuRenderSubmitMs = Math.max(0, pvcsNow() - submitStartedAt);
       if (pvcsFrameState.enabled) pvcsFrameState.profiler.recordStage?.('webgpu-render-submit', lastCpuRenderSubmitMs, { context: pvcsFrameState.context });
-      if (result) showPGEI();
+      if (result) {
+        presentedFrameSequence = Math.max(presentedFrameSequence, submittedFrameSequence);
+        showPGEI();
+      }
       finishPVCSFrame(pvcsFrameState, frameStartedAt);
       return result;
     } catch (error) {
@@ -1212,7 +1219,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
     invalidateAsset,retryModelAsset,getModelStatus,
     getMetrics:()=>Object.freeze({ ...(runtime?.getMetrics?.() || {}), ...getPerformanceStats() }),
     getPerformanceStats, capturePVCSFrame, applyPVCSFrameBudgetOverride, rollbackPVCSFrameBudgetOverride,
-    isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,
+    isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,presentedFrameSequence,
       modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
       fallbackLocked, graphAvailable:!!graphExecutor&&!graphUnavailable,
       compatibility:lastCompatibility,
