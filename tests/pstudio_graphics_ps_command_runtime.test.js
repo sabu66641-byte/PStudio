@@ -386,6 +386,52 @@ test('existing PGEI Render Graph executor updates the active PS scene frame with
 });
 
 
+test('PGEI Render Graph clamps IBL roughness uniforms before recording fullscreen passes', async () => {
+  const writes = [];
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'graph.clamp.scene', geometries: [], materials: [], textures: [], entities: []
+  });
+  const fakeDevice = {
+    createTexture() { return { createView() { return {}; }, destroy() {} }; },
+    createSampler() { return {}; },
+    createBindGroupLayout(descriptor) { return { descriptor }; },
+    createPipelineLayout(descriptor) { return { descriptor }; },
+    createShaderModule(descriptor) { return { descriptor }; },
+    createRenderPipeline(descriptor) { return { descriptor }; },
+    createBuffer(descriptor) { return { descriptor, destroy() {} }; },
+    createBindGroup(descriptor) { return { descriptor }; },
+    createCommandEncoder() {
+      return {
+        beginRenderPass() { return { setPipeline() {}, setBindGroup() {}, draw() {}, end() {} }; },
+        finish() { return {}; }
+      };
+    },
+    queue: {
+      writeBuffer(_buffer, _offset, data) { writes.push(Array.from(data)); },
+      submit() {}
+    }
+  };
+  const executor = createPStudioWebGPURenderGraphExecutor({
+    device: fakeDevice,
+    sceneAsset: scene,
+    frame: { scene, iblRoughness: -10 }
+  });
+  try {
+    await executor.handlers['ibl-prefilter']({
+      resourceIds: { skyRadiance: 'sky', iblSpecular: 'output' },
+      resources: {
+        sky: { view: { sky: true } },
+        output: { view: { output: true }, width: 16, height: 16, format: 'rgba16float', mipLevelCount: 1 }
+      }
+    });
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0][22], 0.045, 'roughness must be clamped to the supported GGX minimum');
+  } finally {
+    executor.dispose();
+  }
+});
+
+
 test('PGEI shadow/depth passes prune animated geometry and transform buffers after scene replacement', async () => {
   const makePass = () => ({
     setPipeline(){}, setBindGroup(){}, setVertexBuffer(){}, setIndexBuffer(){},
