@@ -753,6 +753,9 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       }
       return renderPStudioGraphicsSceneFrame({
         ...frame, scene,
+        // PVCS captures the final tone-mapped presentation surface. The opaque HDR
+        // target is an intermediate texture and must never consume the surface readback.
+        readbackRequest: null,
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
@@ -780,6 +783,8 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       const brdfLut = context.resources[ids.iblBrdfLut];
       return renderPStudioGraphicsSceneFrame({
         ...frame,
+        // Planar reflection is also an offscreen intermediate; read back only tone-map-present.
+        readbackRequest: null,
         view: { ...(frame.view || {}), viewProjectionMatrix: frame.reflectionViewProjection, cameraPosition: frame.reflectionCameraPosition || frame.view?.cameraPosition },
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
