@@ -34,6 +34,7 @@ test('PGEI atmospheric scattering stays within a tone-map-safe radiance range', 
 
 test('PGEI sky pass keeps celestial sun and scattering controls separate from PBR lighting', async () => {
   const writes = [];
+  const samplerDescriptors = [];
   const scene = createPStudioGraphicsSceneAsset({
     id: 'graph.sky-profile', geometries: [], materials: [], textures: [], entities: [],
     lighting: {
@@ -45,7 +46,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
   });
   const fakeDevice = {
     createTexture() { return { createView() { return {}; }, destroy() {} }; },
-    createSampler() { return {}; },
+    createSampler(descriptor) { samplerDescriptors.push(descriptor); return descriptor; },
     createBindGroupLayout(descriptor) { return { descriptor }; },
     createPipelineLayout(descriptor) { return { descriptor }; },
     createShaderModule(descriptor) { return { descriptor }; },
@@ -93,6 +94,9 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
     executor.dispose();
   }
   assert.equal(writes.length, 2);
+  assert.ok(samplerDescriptors.some(descriptor =>
+    descriptor.addressModeU === 'repeat' && descriptor.addressModeV === 'clamp-to-edge'),
+  'environment-map passes must wrap longitude and clamp latitude');
   const params = writes[0];
   assert.equal(params.length, 40, 'the sky shader receives ten aligned vec4 parameter blocks');
   const backgroundParams = writes[1];

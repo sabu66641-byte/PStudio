@@ -454,6 +454,10 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   const fullscreenCache = new Map();
   const depthCache = { geometry: new Map(), transforms: new Map(), pipelines: new Map() };
   const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
+  const environmentSampler = device.createSampler({
+    magFilter: "linear", minFilter: "linear",
+    addressModeU: "repeat", addressModeV: "clamp-to-edge"
+  });
 
   const backend = Object.freeze({
     async createResource(descriptor) {
@@ -592,7 +596,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         device.queue.writeBuffer(parameterBuffer, 0, params);
         const entries = [
           { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 160 } },
-          { binding: 1, resource: sampler }
+          { binding: 1, resource: stage === "ibl-diffuse" || stage === "ibl-prefilter" || stage === "sky-background" ? environmentSampler : sampler }
         ];
         inputViews.forEach((view, index) => entries.push({ binding: index + 2, resource: view }));
         const bindGroup = device.createBindGroup({ layout: pipeline.layout, entries });
