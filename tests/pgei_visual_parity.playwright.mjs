@@ -583,6 +583,7 @@ const result = {
     rendererState: alternative.rendererState
   },
   visual,
+  pvcs: alternative.pvcs,
   temporal: alternative.temporal,
   rollback: alternative.rollback,
   webgpu: alternative.webgpu,
