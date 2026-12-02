@@ -614,7 +614,7 @@ function collectCommandData(commandMap, options = {}) {
             skinId: entity.skinId ? skinMap.get(entity.skinId) : null,
             nodeId: entity.nodeId ? nodeMap.get(entity.nodeId) : null,
             matrixWorld: multiply4(transform, entity.matrixWorld),
-            castShadow: true, receiveShadow: true });
+            castShadow: options.shadows !== false, receiveShadow: options.shadows !== false });
         }
         continue;
       }
@@ -633,7 +633,7 @@ function collectCommandData(commandMap, options = {}) {
       const scaleValue = Math.max(0.0001,finite(command.scale,1));
       entities.push({ id: 'ps.entity.' + ownerId + '.' + list.indexOf(command), geometryId,
         materialIds: [materialId], matrixWorld: composeMatrix(position, rotation, [scaleValue,scaleValue,scaleValue]),
-        visible: true, castShadow: command.type !== 'grid', receiveShadow: command.type !== 'grid', layers: 0 });
+        visible: true, castShadow: options.shadows !== false && command.type !== 'grid', receiveShadow: options.shadows !== false && command.type !== 'grid', layers: 0 });
     }
   }
   const scene = createPStudioGraphicsSceneAsset({
@@ -1302,7 +1302,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
         showLegacy(error, signature, lastCompatibility);
         return false;
       }
-      const { scene, modelRequests, cameraCommand, environment, animation } = measurePVCSStage(pvcsFrameState, 'pgei-scene-conversion', () => collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets}));
+      const { scene, modelRequests, cameraCommand, environment, animation } = measurePVCSStage(pvcsFrameState, 'pgei-scene-conversion', () => collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets,shadows:getGraphFeatures().shadows}));
       lastSceneId = String(scene.id || 'pstudio.ps-command-scene');
       lastEstimatedGpuBytes = estimateSceneUploadBytes(scene);
       for (const name of modelRequests) loadModel(name).then(()=>{
