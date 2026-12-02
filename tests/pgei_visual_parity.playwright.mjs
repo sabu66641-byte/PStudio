@@ -15,7 +15,8 @@ const browserArgs = [
 
 function compareFrames(left, right) {
   if (left.width !== right.width || left.height !== right.height) {
-    throw new Error("Renderer captures do not share the same dimensions.");
+    throw new Error("Renderer captures do not share the same dimensions: Three.js " +
+      left.width + "x" + left.height + " vs PGEI " + right.width + "x" + right.height + ".");
   }
   let absolute = 0;
   let changed = 0;
@@ -100,9 +101,12 @@ async function captureLegacyReference() {
       const legacyCanvas = document.getElementById("game-3d-canvas");
       if (!legacyCanvas) throw new Error("The legacy renderer canvas is missing.");
       legacyCanvas.style.display = "block";
-      // Keep the renderer-owned drawing buffer and viewport in sync. The
-      // capture helper already downsamples to 320x180; mutating canvas.width/
-      // height here bypasses Three.js setSize() and invalidates its viewport.
+      // Fix the CSS aspect ratio, then let the renderer's resize listener own
+      // the drawing-buffer dimensions and WebGL viewport.
+      legacyCanvas.style.width = "960px";
+      legacyCanvas.style.height = "540px";
+      window.dispatchEvent(new Event("resize"));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const commands = new Map([
         ["__scene__", [
           { type: "camera", x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
@@ -415,6 +419,10 @@ async function capturePGEIAlternative() {
       window.switchWorkspaceView?.("game");
       const legacyCanvas = document.getElementById("game-3d-canvas");
       if (!legacyCanvas || !pgei.canvas) throw new Error("Both PGEI and rollback canvases are required.");
+      legacyCanvas.style.width = "960px";
+      legacyCanvas.style.height = "540px";
+      pgei.canvas.style.width = "960px";
+      pgei.canvas.style.height = "540px";
       legacyCanvas.style.display = "none";
       pgei.canvas.style.display = "none";
       const commands = new Map([
