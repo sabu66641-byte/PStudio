@@ -23,8 +23,8 @@ test('PS command stream is converted into an independent PGEI scene asset', () =
       { type: 'light', kind: 'directional', x: -3, y: -8, z: -4, targetX: 0, targetY: 0, targetZ: 0, intensity: 1.2 }
     ]],
     ['box-owner', [
-      { type: 'material', shader: 'standard', roughness: 0.42, metalness: 0.26, color: '#c08040' },
-      { type: 'box', x: 1, y: 2, z: 3, width: 2, height: 3, depth: 4 }
+      { type: 'material', shader: 'standard', roughness: 0.42, metalness: 0.26 },
+      { type: 'box', x: 1, y: 2, z: 3, width: 2, height: 3, depth: 4, color: '#c08040' }
     ]],
     ['sphere-owner', [{ type: 'sphere', x: -2, y: 1, z: 0, radius: 0.75, color: '#80a0ff' }]]
   ]);
@@ -49,6 +49,20 @@ test('PS command stream is converted into an independent PGEI scene asset', () =
   const sphere = result.scene.entities.find(entity => entity.id.startsWith('ps.entity.sphere-owner'));
   const sphereMaterial = result.scene.materials.find(material => material.id === sphere.materialIds[0]);
   assert.ok(sphereMaterial.baseColor[2] > sphereMaterial.baseColor[0]);
+});
+
+test('PGEI preserves legacy PS material semantics: color belongs to primitive commands', () => {
+  const scene = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['owner', [
+      { type: 'material', color: '#ff0000', roughness: 0.4, metalness: 0.2 },
+      { type: 'cube', size: 1 }
+    ]]
+  ])).scene;
+  const material = scene.materials.find(item => item.id.includes('owner'));
+  assert.ok(material.baseColor[0] > 0.5 && material.baseColor[1] > 0.5 && material.baseColor[2] > 0.5,
+    'legacy material.color is ignored; the default primitive color remains in effect');
+  assert.equal(material.roughness, 0.4);
+  assert.equal(material.metallic, 0.2);
 });
 
 test('PGEI disables primitive and imported-asset shadow flags when the graph shadow feature is off', () => {
