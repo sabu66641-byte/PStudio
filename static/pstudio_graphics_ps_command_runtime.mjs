@@ -877,7 +877,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       if (!accepted) throw new Error('PGEI rejected the GPU readback frame.');
       const captureSequence = frameSequence;
       if (await waitForFrame(captureSequence) !== true) {
-        throw new Error('PGEI GPU readback frame did not complete. state=' + JSON.stringify(getPerformanceStats()));
+        throw new Error('PGEI GPU readback frame did not complete. stats=' + JSON.stringify(getPerformanceStats()) + ' renderer=' + JSON.stringify(getState()));
       }
       await readbackBuffer.mapAsync(mapMode, 0, readbackSize);
       const mapped = new Uint8Array(readbackBuffer.getMappedRange(0, readbackSize).slice(0));
