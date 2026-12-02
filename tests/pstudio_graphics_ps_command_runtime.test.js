@@ -1,11 +1,28 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.join(__dirname, '..');
 const { buildPStudioGraphicsSceneFromCommands, computePStudioPGEIShadowViewProjection, decodePStudioImageRgba8, inspectPStudioPGEICompatibility } = require('../static/pstudio_graphics_ps_command_runtime.mjs');
 const { loadPStudioGLTF } = require('../static/pstudio_graphics_gltf_loader.mjs');
 const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_scene_asset.mjs');
 const { createPStudioWebGPURenderGraphExecutor } = require('../static/pstudio_graphics_webgpu_render_graph_executor.mjs');
 const { evaluatePStudioSceneBindPose } = require('../static/pstudio_graphics_animation_core.mjs');
+
+test('PGEI sky, IBL convolution and PBR lookup share the same vertical lat-long orientation', () => {
+  const executor = fs.readFileSync(path.join(root, 'static/pstudio_graphics_webgpu_render_graph_executor.mjs'), 'utf8');
+  const renderer = fs.readFileSync(path.join(root, 'static/pstudio_graphics_webgpu_scene_renderer.mjs'), 'utf8');
+  const atmosphere = fs.readFileSync(path.join(root, 'static/pstudio_graphics_atmosphere.mjs'), 'utf8');
+
+  assert.match(atmosphere, /\(0\.5 - input\.uv\.y\) \* 2\.0/);
+  assert.equal((executor.match(/let latitude = \(0\.5 - input\.uv\.y\) \* 3\.14159265359;/g) || []).length, 2,
+    'diffuse IBL and GGX prefilter output +Y normals at the top row');
+  assert.equal((executor.match(/0\.5 - asin\(clamp\((?:direction|lightDirection)\.y, -1\.0, 1\.0\)\) \/ 3\.14159265359/g) || []).length, 2,
+    'diffuse IBL and GGX prefilter sample the sky top row for +Y directions');
+  assert.match(renderer, /0\.5 - asin\(clamp\(d\.y, -1\.0, 1\.0\)\) \/ 3\.14159265359/,
+    'PBR material lookups must use the same sky orientation');
+});
 
 test('PGEI atmospheric scattering stays within a tone-map-safe radiance range', async () => {
   const { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL } = await import('../static/pstudio_graphics_atmosphere.mjs');
