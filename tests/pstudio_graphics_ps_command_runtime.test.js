@@ -15,10 +15,10 @@ test('PGEI sky, IBL convolution and PBR lookup share the same vertical lat-long 
   const renderer = fs.readFileSync(path.join(root, 'static/pstudio_graphics_webgpu_scene_renderer.mjs'), 'utf8');
   const atmosphere = fs.readFileSync(path.join(root, 'static/pstudio_graphics_atmosphere.mjs'), 'utf8');
 
-  assert.match(executor, /let direction = normalize\(vec3<f32>\(\(input\.uv\.x - 0\.5\) \* 2\.0, \(0\.5 - input\.uv\.y\) \* 2\.0, 1\.0\)\)/,
-    'sky generation places the +Y hemisphere at the top of the texture');
-  assert.equal((executor.match(/let latitude = \(0\.5 - input\.uv\.y\) \* 3\.14159265359;/g) || []).length, 2,
-    'diffuse IBL and GGX prefilter output +Y normals at the top row');
+  assert.match(executor, /let longitude = \(input\.uv\.x - 0\.5\) \* 6\.28318530718;[\s\S]*?let latitude = \(0\.5 - input\.uv\.y\) \* 3\.14159265359;/,
+    'sky generation writes a lat-long equirectangular environment map with +Y at the top');
+  assert.equal((executor.match(/let latitude = \(0\.5 - input\.uv\.y\) \* 3\.14159265359;/g) || []).length, 3,
+    'sky generation, diffuse IBL and GGX prefilter share the same +Y-at-top orientation');
   assert.equal((executor.match(/0\.5 - asin\(clamp\((?:direction|lightDirection)\.y, -1\.0, 1\.0\)\) \/ 3\.14159265359/g) || []).length, 2,
     'diffuse IBL and GGX prefilter sample the sky top row for +Y directions');
   assert.match(renderer, /0\.5 - asin\(clamp\(d\.y, -1\.0, 1\.0\)\) \/ 3\.14159265359/,
@@ -97,7 +97,10 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
   assert.equal(params.length, 40, 'the sky shader receives ten aligned vec4 parameter blocks');
   const backgroundParams = writes[1];
   assert.equal(backgroundParams.length, 40);
-  assert.deepEqual(backgroundParams.slice(0,4),[1.6,1.8,0,0]);
+  assert.ok(Math.abs(backgroundParams[0] - 1.6) < 1e-6);
+  assert.ok(Math.abs(backgroundParams[1] - 1.8) < 1e-6);
+  assert.equal(backgroundParams[2],0);
+  assert.equal(backgroundParams[3],0);
   assert.deepEqual(backgroundParams.slice(4,8),[1,0,0,0]);
   assert.deepEqual(backgroundParams.slice(8,12),[0,1,0,0]);
   assert.deepEqual(backgroundParams.slice(12,16),[0,0,1,0],
@@ -952,18 +955,20 @@ test('PGEI opaque pass composites the atmosphere image before submitting PBR dra
     width: 8, height: 4, format: 'rgba16float'
   });
   const resources = {
-    sky: resource('sky'), opaque: resource('opaque'), depth: resource('depth'),
+    sky: resource('sky'), skyBackground: resource('skyBackground'),
+    opaque: resource('opaque'), depth: resource('depth'),
     ibl: resource('ibl'), brdf: resource('brdf'), diffuse: resource('diffuse')
   };
   await assert.rejects(executor.handlers['opaque-forward']({
     resourceIds: {
-      skyRadiance: 'sky', opaqueHdr: 'opaque', sceneDepth: 'depth',
+      skyRadiance: 'sky', skyBackground: 'skyBackground',
+      opaqueHdr: 'opaque', sceneDepth: 'depth',
       iblSpecular: 'ibl', iblBrdfLut: 'brdf', iblDiffuse: 'diffuse'
     },
     resources
   }));
   assert.equal(copies.length, 1);
-  assert.equal(copies[0].source.texture.name, 'sky');
+  assert.equal(copies[0].source.texture.name, 'skyBackground');
   assert.equal(copies[0].destination.texture.name, 'opaque');
   assert.deepEqual(copies[0].size, { width: 8, height: 4, depthOrArrayLayers: 1 });
   assert.equal(submissions.length, 1);
