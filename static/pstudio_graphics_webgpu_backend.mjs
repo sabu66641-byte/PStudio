@@ -81,7 +81,14 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
     if (canvas && !context) throw new PStudioGraphicsError('The supplied canvas could not create a WebGPU context.', { code: 'PSTUDIO_WEBGPU_CONTEXT_UNAVAILABLE' });
     if (context && !configured) {
       format = format || gpu?.getPreferredCanvasFormat?.() || options.preferredFormat || 'bgra8unorm';
-      context.configure({ device, format, usage: resolveTextureUsage(['render-attachment']), alphaMode: options.alphaMode || 'opaque', colorSpace: options.colorSpace || 'srgb' });
+      context.configure({
+        device, format,
+        // COPY_SRC is required for calibrated PVCS GPU readback. It is additive;
+        // render attachment usage remains enabled for normal presentation.
+        usage: resolveTextureUsage(['render-attachment', 'copy-src']),
+        alphaMode: options.alphaMode || 'opaque',
+        colorSpace: options.colorSpace || 'srgb'
+      });
       configured = true;
     }
     lost = false;
