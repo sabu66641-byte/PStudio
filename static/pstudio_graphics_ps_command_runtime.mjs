@@ -1219,7 +1219,16 @@ export function createPStudioPSCommandRenderer(options = {}) {
         }
         const pending = pendingGraphFrame;
         pendingGraphFrame = null;
-        graphExecutor.setFrame(pending.frame);
+        // Acquire one canvas surface texture for this frame and use it for both
+        // the render-graph output view and PVCS readback. Calling
+        // GPUCanvasContext.getCurrentTexture() again during tone-map-present may
+        // return a different surface image on implementations with per-acquire
+        // presentation textures, producing a blank/stale PVCS capture.
+        const outputSurfaceTexture = runtime.getCurrentSurfaceTexture?.();
+        if (!outputSurfaceTexture || typeof outputSurfaceTexture.createView !== 'function') {
+          throw new Error('PGEI Render Graph could not acquire a coherent canvas surface texture for rendering and PVCS readback.');
+        }
+        graphExecutor.setFrame({ ...pending.frame, outputSurfaceTexture });
         const pendingPVCSState = {
           profiler: pending.pvcs,
           enabled: pending.pvcsEnabled,
@@ -1231,7 +1240,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
         try {
           await graphExecutor.execute(graphSuite, {
             materialized: graphMaterialization,
-            outputSurface: runtime.getCurrentSurfaceView()
+            outputSurface: outputSurfaceTexture.createView()
           });
           submittedFrameSequence = Math.max(submittedFrameSequence, Number(pending.frame?.frameSequence) || 0);
         } catch (error) {
