@@ -148,7 +148,7 @@ function fullscreenFragment(stage, inputCount) {
     case "ibl-diffuse":
       body = `
         let longitude = (input.uv.x - 0.5) * 6.28318530718;
-        let latitude = (input.uv.y - 0.5) * 3.14159265359;
+        let latitude = (0.5 - input.uv.y) * 3.14159265359;
         let normal = normalize(vec3<f32>(cos(latitude) * cos(longitude), sin(latitude), cos(latitude) * sin(longitude)));
         let up = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(normal.y) > 0.98);
         let tangent = normalize(cross(up, normal));
@@ -176,7 +176,7 @@ function fullscreenFragment(stage, inputCount) {
     case "ibl-prefilter":
       body = `
         let longitude = (input.uv.x - 0.5) * 6.28318530718;
-        let latitude = (input.uv.y - 0.5) * 3.14159265359;
+        let latitude = (0.5 - input.uv.y) * 3.14159265359;
         let normal = normalize(vec3<f32>(cos(latitude) * cos(longitude), sin(latitude), cos(latitude) * sin(longitude)));
         let viewDirection = normal;
         let up = select(vec3<f32>(0.0, 1.0, 0.0), vec3<f32>(1.0, 0.0, 0.0), abs(normal.y) > 0.98);
