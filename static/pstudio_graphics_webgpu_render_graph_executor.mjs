@@ -768,7 +768,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
           iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
           brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
           width: color.width, height: color.height,
-          loadOp: skyBackgroundReady ? "load" : "clear", depthLoadOp: "load", linearOutput: true
+          loadOp: skyBackgroundReady ? "load" : "clear", depthLoadOp: frame.features?.depth === false ? "clear" : "load", linearOutput: true
         }
       }, {
         ...api, device, canvas: { width: color.width, height: color.height },
