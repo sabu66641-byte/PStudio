@@ -129,6 +129,7 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   const { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } =
     await import('../static/pstudio_graphics_atmosphere.mjs');
   const state = normalizePStudioAtmosphereState({
+    name: 'day',
     ground: '#313B3D',
     horizon: '#CDE5EF',
     skySunX: 0.35, skySunY: 0.89, skySunZ: 0.28, sunIntensity: 1.24,
@@ -136,8 +137,9 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
     skyMieCoefficient: 0.0042, skyMieDirectionalG: 0.82, sunAngularRadius: 0.28,
     atmosphereSunColor: '#FFF7E5', moonColor: '#C7DCFF'
   });
-  assert.ok(state.groundColor[0] < 0.04 && state.groundColor[1] < 0.05,
-    'the day preset ground must be converted from sRGB to a dark linear environment value');
+  assert.ok(state.groundColor[0] > 0.04 && state.groundColor[0] < 0.06
+    && state.groundColor[1] > 0.09 && state.groundColor[1] < 0.12,
+    'the day preset retains the production panorama lower-hemisphere color in linear RGB');
   assert.ok(state.horizonColor[0] > state.groundColor[0],
     'the horizon band must remain distinct from the ground hemisphere');
   assert.ok(state.sunDirection[1] > 0, 'the atmosphere uses the upward celestial sun direction');
