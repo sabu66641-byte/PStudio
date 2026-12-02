@@ -373,6 +373,27 @@ async function capturePGEIAlternative() {
         throw new Error("The PGEI WebGPU renderer did not become ready. [stage=" + currentStage + "]");
       }
       const pgei = window.PStudioPGEI;
+      const capturePGEI = async () => {
+        const captured = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
+        const { width, height, data: pixels } = captured.frame;
+        const image = new ImageData(new Uint8ClampedArray(pixels), width, height);
+        const output = document.createElement('canvas');
+        output.width = width;
+        output.height = height;
+        const context = output.getContext('2d', { willReadFrequently: true });
+        if (!context) throw new Error('PGEI GPU readback presentation context is unavailable.');
+        context.putImageData(image, 0, 0);
+        let luminance = 0;
+        for (let offset = 0; offset < pixels.length; offset += 4) {
+          luminance += 0.2126 * pixels[offset] + 0.7152 * pixels[offset + 1] + 0.0722 * pixels[offset + 2];
+        }
+        return {
+          width, height, data: Array.from(pixels),
+          meanLuminance: luminance / (width * height) / 255,
+          dataUrl: output.toDataURL('image/png'),
+          readback: captured.metrics
+        };
+      };
       window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-ready', state: pgei.getState?.() || null });
       currentStage = "renderer-setup";
       window.switchWorkspaceView?.("game");
@@ -409,7 +430,7 @@ async function capturePGEIAlternative() {
       if (!minimalProbeAccepted) throw new Error('PGEI did not submit the minimal WebGPU probe scene. state=' + JSON.stringify(pgei.getState?.() || null));
       const minimalProbeSequence = Number(pgei.getState?.().frameSequence) || 0;
       await waitForCompletedFrame(pgei, minimalProbeSequence, "minimal probe frame presentation");
-      const minimalProbeImmediateCapture = await capture(pgei.canvas);
+      const minimalProbeImmediateCapture = await capturePGEI();
       const minimalProbeImmediateCanvas = {
         display: getComputedStyle(pgei.canvas).display,
         visibility: getComputedStyle(pgei.canvas).visibility,
@@ -435,7 +456,7 @@ async function capturePGEIAlternative() {
       }
       const parityFrameSequence = Number(pgei.getState?.().frameSequence) || 0;
       await waitForCompletedFrame(pgei, parityFrameSequence, "PGEI parity-scene frame presentation");
-      const pgeiCapture = await capture(pgei.canvas);
+      const pgeiCapture = await capturePGEI();
       currentStage = "wait-for-presentation";
       await withTimeout(new Promise((resolve, reject) => {
         const timeout = setTimeout(() => reject(new Error("PGEI did not present a frame within 30 seconds. [stage=" + currentStage + "] state=" + JSON.stringify(pgei.getState?.() || null) + " metrics=" + JSON.stringify(pgei.getMetrics?.() || null) + " deviceDestroyCalls=" + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + " deviceLosses=" + JSON.stringify(window.__pgeiDeviceLosses || []) + " gpuErrors=" + JSON.stringify(window.__pgeiGpuErrors || []) + " legacy=" + JSON.stringify({status:window.PStudio3D?.getRenderingBackendStatus?.()||null,diagnostics:window.PStudio3D?.getWebGPUMigrationDiagnostics?.()||null}))), 30000);
@@ -480,7 +501,7 @@ async function capturePGEIAlternative() {
       if (!temporalFrameAccepted) throw new Error("PGEI rejected the temporal stability frame.");
       const temporalFrameSequence = Number(pgei.getState?.().frameSequence) || 0;
       await waitForCompletedFrame(pgei, temporalFrameSequence, "PGEI temporal stability frame presentation");
-      const pgeiNextCapture = await capture(pgei.canvas);
+      const pgeiNextCapture = await capturePGEI();
       await waitFrames(5);
 
       currentStage = "rollback";
