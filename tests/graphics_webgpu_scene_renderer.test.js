@@ -402,6 +402,8 @@ test('independent WebGPU PBR frame uniforms include additional directional, poin
   assert.ok(stats.writeSizes.includes(736),'frame uniform buffer must pack eight lights and the separate hemisphere-ground color');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.lights\[index\]/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.ambientGroundColor/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/hemisphereAmbient \* frame\.ambientColor\.w \* \(1\.0 - metallic\) \/ 3\.14159265/,
+    'Hemisphere irradiance must pass through the same Lambertian 1/pi normalization as diffuse IBL and SH irradiance');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.sunDirection\.w/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/smoothstep\(light\.cone\.y, light\.cone\.x/);
   assert.throws(()=>createPStudioGraphicsSceneAsset({

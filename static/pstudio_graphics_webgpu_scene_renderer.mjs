@@ -304,7 +304,7 @@ const WGSL = [
 '  let spatialIrradiance = evaluateSHProbeIrradiance(input.worldPosition, n);',
 '  let hemisphereBlend = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);',
 '  let hemisphereAmbient = mix(frame.ambientGroundColor.rgb, frame.ambientColor.rgb, hemisphereBlend);',
-'  var ambient = (albedo * hemisphereAmbient * frame.ambientColor.w * (1.0 - metallic) +',
+'  var ambient = (albedo * hemisphereAmbient * frame.ambientColor.w * (1.0 - metallic) / 3.14159265 +',
 '    albedo * diffuseIbl * frame.sunDirection.w * (1.0 - metallic) / 3.14159265 +',
 '    albedo * spatialIrradiance * (1.0 - metallic) / 3.14159265 +',
 '    specularIbl * frame.sunDirection.w * (iblFresnel * brdfLookup.x + brdfLookup.y)) * ambientOcclusion;',
