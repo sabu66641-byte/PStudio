@@ -15,7 +15,8 @@ test('PGEI sky, IBL convolution and PBR lookup share the same vertical lat-long 
   const renderer = fs.readFileSync(path.join(root, 'static/pstudio_graphics_webgpu_scene_renderer.mjs'), 'utf8');
   const atmosphere = fs.readFileSync(path.join(root, 'static/pstudio_graphics_atmosphere.mjs'), 'utf8');
 
-  assert.match(atmosphere, /\(0\.5 - input\.uv\.y\) \* 2\.0/);
+  assert.match(executor, /let direction = normalize\(vec3<f32>\(\(input\.uv\.x - 0\.5\) \* 2\.0, \(0\.5 - input\.uv\.y\) \* 2\.0, 1\.0\)\)/,
+    'sky generation places the +Y hemisphere at the top of the texture');
   assert.equal((executor.match(/let latitude = \(0\.5 - input\.uv\.y\) \* 3\.14159265359;/g) || []).length, 2,
     'diffuse IBL and GGX prefilter output +Y normals at the top row');
   assert.equal((executor.match(/0\.5 - asin\(clamp\((?:direction|lightDirection)\.y, -1\.0, 1\.0\)\) \/ 3\.14159265359/g) || []).length, 2,
