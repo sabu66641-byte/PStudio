@@ -89,7 +89,8 @@ fn pstudioAtmosphereMoonDisk(direction: vec3<f32>, moonDirection: vec3<f32>, int
 fn pstudioAtmosphereSky(
     direction: vec3<f32>, sunDirection: vec3<f32>, moonDirection: vec3<f32>,
     sunColor: vec3<f32>, moonColor: vec3<f32>, rayleighColor: vec3<f32>,
-    mieColor: vec3<f32>, cameraHeight: f32, turbidity: f32, sunIntensity: f32,
+    mieColor: vec3<f32>, groundColor: vec3<f32>, horizonColor: vec3<f32>,
+    cameraHeight: f32, turbidity: f32, sunIntensity: f32,
     moonIntensity: f32, timeSeconds: f32, cloudCoverage: f32,
     cloudDensity: f32, wind: vec2<f32>
 ) -> vec3<f32> {
@@ -106,7 +107,14 @@ fn pstudioAtmosphereSky(
     let cloud = pstudioAtmosphereCloudDensity(cloudPosition, wind, timeSeconds, cloudCoverage, cloudDensity);
     let clearSky = scattering + sunColor * (sun * 18.0) + moonColor * (moon * 1.4);
     let cloudLighting = mix(vec3<f32>(0.18, 0.22, 0.28), sunColor * 0.75 + vec3<f32>(0.12), max(ray.y, 0.0));
-    return mix(clearSky, cloudLighting, clamp(cloud * smoothstep(0.02, 0.2, ray.y), 0.0, 0.92)) + vec3<f32>(horizon * 0.015);
+    let upperSky = mix(clearSky, cloudLighting, clamp(cloud * smoothstep(0.02, 0.2, ray.y), 0.0, 0.92))
+        + vec3<f32>(horizon * 0.015);
+    // Below the horizon is the environment's ground hemisphere, not an
+    // unoccluded atmospheric ray. Reuse the shared preset's ground/horizon
+    // colors so this lower hemisphere cannot become a bright false IBL source.
+    let groundHorizon = mix(groundColor, horizonColor, smoothstep(-0.09, -0.005, ray.y));
+    let skyBlend = smoothstep(-0.012, 0.028, ray.y);
+    return mix(groundHorizon, upperSky, skyBlend);
 }
 fn pstudioAtmosphereAerialPerspective(
     sceneColor: vec3<f32>, worldPosition: vec3<f32>, cameraPosition: vec3<f32>,
@@ -127,6 +135,24 @@ const direction2 = value => {
   const x = finite(source[0], 1), y = finite(source[1], 0), length = Math.hypot(x, y);
   return length > 1e-8 ? [x / length, y / length] : [1, 0];
 };
+function colorToLinear(value, fallback) {
+  let components = null;
+  if (typeof value === 'string') {
+    const match = value.trim().match(/^#?([0-9a-f]{6})$/i);
+    if (match) {
+      components = [0, 2, 4].map(offset => parseInt(match[1].slice(offset, offset + 2), 16) / 255);
+    }
+  } else if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+    components = Array.from(value).slice(0, 3).map(Number);
+  } else if (value && typeof value === 'object') {
+    components = [Number(value.r), Number(value.g), Number(value.b)];
+  }
+  if (!components || components.length !== 3 || !components.every(Number.isFinite)) return fallback.slice();
+  return components.map(channel => {
+    const srgb = Math.max(0, Math.min(1, channel));
+    return srgb <= 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+  });
+}
 
 export function normalizePStudioAtmosphereState(input = {}) {
   const sun = [finite(input.skySunX, 0), finite(input.skySunY, 1), finite(input.skySunZ, 0)];
@@ -135,6 +161,8 @@ export function normalizePStudioAtmosphereState(input = {}) {
   const moonLength = Math.hypot(...moon) || 1;
   return Object.freeze({
     revision: Math.max(0, Math.floor(finite(input.revision))),
+    groundColor: Object.freeze(colorToLinear(input.groundColor ?? input.ground ?? input.skyGround, [0.03, 0.04, 0.04])),
+    horizonColor: Object.freeze(colorToLinear(input.horizonColor ?? input.horizon ?? input.skyHorizon, [0.62, 0.76, 0.82])),
     timeOfDay: ((finite(input.timeOfDay) % 24) + 24) % 24,
     animationTime: Math.max(0, finite(input.animationTime)),
     sunDirection: Object.freeze(sun.map(value => value / sunLength)),
