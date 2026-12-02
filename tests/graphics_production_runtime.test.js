@@ -93,6 +93,24 @@ test('PGEI runtime accepts scene and camera updates independently of rendering',
   runtime.dispose();
 });
 
+test('PGEI runtime forwards GPU readback requests to its independent scene adapter', async () => {
+  const stats = { frames: [] };
+  const runtime = createPStudioGraphicsProductionRuntime({
+    canvas: {},
+    scene: scene('runtime.readback'),
+    view: view(),
+    createAdapter: () => fakeAdapter(stats)
+  });
+  await runtime.initialize();
+  const request = {
+    buffer: { label: 'readback' },
+    width: 640, height: 360, bytesPerRow: 2560
+  };
+  assert.equal(runtime.render({ readbackRequest: request }), true);
+  assert.equal(stats.frames[0].readbackRequest, request);
+  runtime.dispose();
+});
+
 test('PGEI runtime rejects Three.js-shaped scene and missing projection matrices', async () => {
   const runtime = createPStudioGraphicsProductionRuntime({ canvas: {}, createAdapter: () => fakeAdapter({ frames: [] }) });
   assert.throws(() => runtime.setScene({ isScene: true }), /PStudio-owned/);
