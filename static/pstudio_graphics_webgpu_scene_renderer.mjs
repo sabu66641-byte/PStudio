@@ -620,7 +620,7 @@ function ensurePipeline(state, api, target = {}) {
       ]
     }]
   };
-  const primitive = { topology: 'triangle-list', frontFace: 'ccw', cullMode: 'none' };
+  const primitive = { topology: 'triangle-list', frontFace: 'cw', cullMode: 'none' };
   const depthStencil = { format: depthFormat, depthWriteEnabled: true, depthCompare: 'less' };
   state.pipeline = device.createRenderPipeline({
     label: 'PStudio Independent Scene PBR Opaque',
