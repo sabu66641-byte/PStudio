@@ -619,7 +619,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
           ] }
         ]
       },
-      primitive: { topology: "triangle-list", cullMode: "back" },
+      primitive: { topology: "triangle-list", frontFace: "cw", cullMode: "back" },
       depthStencil: { format: depthFormat, depthWriteEnabled: true, depthCompare: "less" }
     });
     const frameBuffer = device.createBuffer({ size: 64, usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST") });
