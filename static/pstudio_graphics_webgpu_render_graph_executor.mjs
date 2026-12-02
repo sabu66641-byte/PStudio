@@ -100,8 +100,8 @@ function fullscreenFragment(stage, inputCount) {
         let color = pstudioAtmosphereSky(
           direction, params.data[0].xyz, params.data[1].xyz,
           params.data[2].xyz, params.data[3].xyz, params.data[6].xyz,
-          params.data[7].xyz, params.data[8].xyz,
-          vec3<f32>(0.92, 0.82, 0.70), params.data[4].x, params.data[2].w,
+          vec3<f32>(0.92, 0.82, 0.70), params.data[7].xyz, params.data[8].xyz,
+          params.data[4].x, params.data[2].w,
           params.data[0].w, params.data[1].w, params.data[4].y,
           params.data[3].w, params.data[4].z, params.data[5].xy
         );
