@@ -1494,7 +1494,12 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   const { geometries, materials, textures } = validatePStudioWebGPUSceneAsset(scene, frame.renderTarget);
   const device = api?.device;
   const target = frame.renderTarget || {};
-  const surfaceView = target.colorView || api?.getCurrentSurfaceView?.();
+  // Keep the exact canvas surface texture used by this render pass. Reading a
+  // later getCurrentTexture() after presentation may return a different frame.
+  const surfaceTexture = target.colorView ? null : api?.getCurrentSurfaceTexture?.() || null;
+  const surfaceView = target.colorView || (surfaceTexture
+    ? surfaceTexture.createView()
+    : api?.getCurrentSurfaceView?.());
   if (!device?.createCommandEncoder || !surfaceView) throw new Error('PStudio WebGPU scene rendering requires a configured WebGPU surface or explicit Render Graph colorView.');
   ensurePipeline(state, api, target);
   if (!target.depthView) ensureDepthTarget(state, api, target);
@@ -1588,6 +1593,24 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
     } else pass.draw(batch.count, gpuInstances.instanceCount, batch.start, 0);
   }
   pass.end();
+  const readback = frame.readbackRequest || null;
+  if (readback) {
+    if (!surfaceTexture || typeof encoder.copyTextureToBuffer !== 'function') {
+      throw new Error('PGEI GPU readback requires the active canvas surface texture and copyTextureToBuffer support.');
+    }
+    const width = Math.floor(Number(readback.width));
+    const height = Math.floor(Number(readback.height));
+    const bytesPerRow = Math.floor(Number(readback.bytesPerRow));
+    if (!readback.buffer || width !== Number(api.canvas?.width) || height !== Number(api.canvas?.height) ||
+        bytesPerRow < width * 4 || bytesPerRow % 256 !== 0) {
+      throw new TypeError('PGEI GPU readback request has an invalid buffer, extent, or 256-byte row pitch.');
+    }
+    encoder.copyTextureToBuffer(
+      { texture: surfaceTexture },
+      { buffer: readback.buffer, offset: 0, bytesPerRow, rowsPerImage: height },
+      { width, height, depthOrArrayLayers: 1 }
+    );
+  }
   if (gpuTimestampStarted) finishGpuTimestampFrame(state, encoder);
   device.queue.submit([encoder.finish()]);
   if (gpuTimestampStarted) readGpuTimestampFrame(state, frameSequence);
