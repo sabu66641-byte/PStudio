@@ -461,7 +461,31 @@ async function capturePGEIAlternative() {
       const minimalProbeCapture = minimalProbeImmediateCapture;
       await waitFrames(8);
       if (!pgei.isActive()) throw new Error('PGEI lost its device on the minimal one-cube scene. state=' + JSON.stringify(pgei.getState?.() || null) + ' baseline=' + JSON.stringify(window.__pgeiWebgpuBaseline || null) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []));
-      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-presented', immediateLuminance: minimalProbeImmediateCapture.meanLuminance });
+      // Compare the one-cube probe against the same PGEI atmosphere/camera with
+      // no geometry. A clouded sky alone must never satisfy the geometry gate.
+      const emptyProbeCommands = new Map([
+        ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8, targetX: 0, targetY: 0, targetZ: 0 }]]
+      ]);
+      const emptyProbeAccepted = pgei.render(emptyProbeCommands, { timeSeconds: 0.1, deltaSeconds: 0 });
+      if (!emptyProbeAccepted) throw new Error('PGEI rejected the empty-scene visual control.');
+      const emptyProbeSequence = Number(pgei.getState?.().frameSequence) || 0;
+      await waitForCompletedFrame(pgei, emptyProbeSequence, 'empty-scene visual control');
+      const emptyProbeCapture = await capturePGEI();
+      const minimalProbeVisual = (() => {
+        let absolute = 0, changed = 0;
+        const pixels = minimalProbeCapture.width * minimalProbeCapture.height;
+        for (let offset = 0; offset < minimalProbeCapture.data.length; offset += 4) {
+          let maximum = 0;
+          for (let channel = 0; channel < 3; channel += 1) {
+            const delta = Math.abs(minimalProbeCapture.data[offset + channel] - emptyProbeCapture.data[offset + channel]);
+            absolute += delta;
+            maximum = Math.max(maximum, delta);
+          }
+          if (maximum >= 4) changed += 1;
+        }
+        return { meanAbsoluteDifference: absolute / (pixels * 3), changedPixelRatio: changed / pixels };
+      })();
+      window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-presented', immediateLuminance: minimalProbeImmediateCapture.meanLuminance, geometryDifference: minimalProbeVisual });
       const compatible = pgei.inspect(commands);
       if (!compatible?.compatible) {
         throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []) + " [stage=" + currentStage + "]");
@@ -545,6 +569,8 @@ async function capturePGEIAlternative() {
         minimalProbeLuminanceStdDev: minimalProbeCapture.luminanceStdDev,
         minimalProbeUniqueColorCount: minimalProbeCapture.uniqueColorCount,
         minimalProbeCapture,
+        emptyProbeCapture,
+        minimalProbeVisual,
         minimalProbeImmediateMeanLuminance: minimalProbeImmediateCapture.meanLuminance,
         minimalProbeImmediateCanvas,
         canvas: {
@@ -605,6 +631,7 @@ const result = {
     minimalProbeMeanLuminance: alternative.minimalProbeMeanLuminance,
     minimalProbeLuminanceStdDev: alternative.minimalProbeLuminanceStdDev,
     minimalProbeUniqueColorCount: alternative.minimalProbeUniqueColorCount,
+    minimalProbeVisual: alternative.minimalProbeVisual,
     minimalProbeImmediateMeanLuminance: alternative.minimalProbeImmediateMeanLuminance,
     minimalProbeImmediateCanvas: alternative.minimalProbeImmediateCanvas,
     canvas: alternative.canvas,
@@ -629,6 +656,7 @@ await mkdir(outputDir, { recursive: true });
 for (const [name, frame] of Object.entries({
   legacy: legacy.frame,
   pgeiProbe: alternative.minimalProbeCapture,
+  pgeiEmptyProbe: alternative.emptyProbeCapture,
   pgei: alternative.captures.pgei,
   pgeiNext: alternative.captures.pgeiNext
 })) {
@@ -649,6 +677,9 @@ assert.ok(result.pgei.minimalProbeLuminanceStdDev > 0.015 &&
     uniqueColorCount: result.pgei.minimalProbeUniqueColorCount,
     rendererState: result.pgei.rendererState
   }));
+assert.ok(result.pgei.minimalProbeVisual.meanAbsoluteDifference > 0.002 &&
+  result.pgei.minimalProbeVisual.changedPixelRatio > 0.005,
+  "PGEI one-cube scene must differ visibly from the same empty-scene atmosphere control: " + JSON.stringify(result.pgei.minimalProbeVisual));
 assert.ok(result.pgei.meanLuminance > 0.015,
   "PGEI image must not be blank: " + JSON.stringify({
 
