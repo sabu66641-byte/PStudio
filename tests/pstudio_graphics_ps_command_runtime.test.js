@@ -25,6 +25,9 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
     'the day preset ground must be converted from sRGB to a dark linear environment value');
   assert.ok(state.horizonColor[0] > state.groundColor[0],
     'the horizon band must remain distinct from the ground hemisphere');
+  const vectorState = normalizePStudioAtmosphereState({ groundColor: [0.03, 0.04, 0.05] });
+  assert.deepEqual(vectorState.groundColor, [0.03, 0.04, 0.05],
+    'already-linear environment vectors must not be decoded from sRGB a second time');
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /groundHorizon = mix\(groundColor, horizonColor, smoothstep\(-0\.09, -0\.005, ray\.y\)\)/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(groundHorizon, upperSky, skyBlend\)/);
   assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(clearSky, cloudLighting/);
