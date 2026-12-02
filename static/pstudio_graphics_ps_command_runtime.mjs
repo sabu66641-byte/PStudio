@@ -832,6 +832,14 @@ export function createPStudioPSCommandRenderer(options = {}) {
       gpuRenderSampleContext: lastPvcsGpuSampleContext
     });
   }
+  function getRendererState() {
+    return Object.freeze({
+      initialized, active, disposed, revision, frameSequence, submittedFrameSequence, completedFrameSequence,
+      modelCount: modelAssets.size, modelsLoading: modelPromises.size, lastError: lastError?.message || null,
+      fallbackLocked, graphAvailable: !!graphExecutor && !graphUnavailable,
+      compatibility: lastCompatibility, graphRenderInFlight, runtime: runtime?.getState?.() || null
+    });
+  }
   async function waitForFrame(sequence = frameSequence) {
     const expected = Math.floor(Number(sequence));
     if (!Number.isSafeInteger(expected) || expected < 1 || expected > frameSequence) return false;
@@ -877,7 +885,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       if (!accepted) throw new Error('PGEI rejected the GPU readback frame.');
       const captureSequence = frameSequence;
       if (await waitForFrame(captureSequence) !== true) {
-        throw new Error('PGEI GPU readback frame did not complete. stats=' + JSON.stringify(getPerformanceStats()) + ' renderer=' + JSON.stringify(getState()));
+        throw new Error('PGEI GPU readback frame did not complete. stats=' + JSON.stringify(getPerformanceStats()) + ' renderer=' + JSON.stringify(getRendererState()));
       }
       await readbackBuffer.mapAsync(mapMode, 0, readbackSize);
       const mapped = new Uint8Array(readbackBuffer.getMappedRange(0, readbackSize).slice(0));
@@ -1314,9 +1322,5 @@ export function createPStudioPSCommandRenderer(options = {}) {
     invalidateAsset,retryModelAsset,getModelStatus,
     getMetrics:()=>Object.freeze({ ...(runtime?.getMetrics?.() || {}), ...getPerformanceStats() }),
     getPerformanceStats, waitForFrame, capturePVCSFrame, applyPVCSFrameBudgetOverride, rollbackPVCSFrameBudgetOverride,
-    isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,submittedFrameSequence,completedFrameSequence,
-      modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
-      fallbackLocked, graphAvailable:!!graphExecutor&&!graphUnavailable,
-      compatibility:lastCompatibility,
-      graphRenderInFlight, runtime:runtime?.getState?.()||null}),dispose});
+    isActive:()=>active, getState:getRendererState,dispose});
 }
