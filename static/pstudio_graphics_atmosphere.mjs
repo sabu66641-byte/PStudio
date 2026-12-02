@@ -3,6 +3,7 @@
  * The shared GENESIS environment state remains the authoritative frame input.
  */
 export const PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL = String.raw`
+const PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 45.0;
 const PSTUDIO_ATMOSPHERE_PI: f32 = 3.141592653589793;
 
 fn pstudioRayleighPhase(cosTheta: f32) -> f32 {
@@ -68,7 +69,10 @@ fn pstudioAtmosphereIntegrate(
         let ozoneAbsorption = exp(-clamp(ozoneAmount, 0.0, 4.0) * rayleighDensity * stepLength * 0.00003);
         let extinction = exp(-(rayleighDensity * 0.000012 + mieDensity * 0.000035) * stepLength);
         let localScatter = rayleighColor * rayleighDensity * rayleighPhase + mieColor * mieDensity * miePhase;
-        accumulated += transmittance * localScatter * (1.0 - extinction) * 18000.0;
+        // The extinction coefficients and 16-step path integral already carry
+        // world-space attenuation. The previous 18000 multiplier drove sky
+        // radiance into the hundreds, saturating the HDR scene and IBL to white.
+        accumulated += transmittance * localScatter * (1.0 - extinction) * PSTUDIO_ATMOSPHERE_RADIANCE_SCALE;
         transmittance *= vec3<f32>(extinction * ozoneAbsorption);
     }
     return max(accumulated, vec3<f32>(0.0));
