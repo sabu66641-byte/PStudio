@@ -124,7 +124,8 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   const vectorState = normalizePStudioAtmosphereState({ groundColor: [0.03, 0.04, 0.05] });
   assert.deepEqual(vectorState.groundColor, [0.03, 0.04, 0.05],
     'already-linear environment vectors must not be decoded from sRGB a second time');
-  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /groundHorizon = mix\(groundColor, horizonColor, smoothstep\(-0\.09, -0\.005, ray\.y\)\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /groundHorizon = mix\(groundColor, horizonColor, smoothstep\(-1\.0, -0\.005, ray\.y\)\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /broad, view-angle[\s\S]*horizon haze below the skyline/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(groundHorizon, upperSky, skyBlend\)/);
   assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(clearSky, cloudLighting/);
 });

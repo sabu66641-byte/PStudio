@@ -114,7 +114,10 @@ fn pstudioAtmosphereSky(
     // Below the horizon is the environment's ground hemisphere, not an
     // unoccluded atmospheric ray. Reuse the shared preset's ground/horizon
     // colors so this lower hemisphere cannot become a bright false IBL source.
-    let groundHorizon = mix(groundColor, horizonColor, smoothstep(-0.09, -0.005, ray.y));
+    // The sky pass has no world-space ground plane. Preserve a broad, view-angle
+    // horizon haze below the skyline so the background does not collapse to a
+    // near-black ground swatch outside finite editor geometry.
+    let groundHorizon = mix(groundColor, horizonColor, smoothstep(-1.0, -0.005, ray.y));
     let skyBlend = smoothstep(-0.012, 0.028, ray.y);
     return mix(groundHorizon, upperSky, skyBlend);
 }
