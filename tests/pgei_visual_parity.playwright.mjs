@@ -100,8 +100,9 @@ async function captureLegacyReference() {
       const legacyCanvas = document.getElementById("game-3d-canvas");
       if (!legacyCanvas) throw new Error("The legacy renderer canvas is missing.");
       legacyCanvas.style.display = "block";
-      legacyCanvas.width = 960;
-      legacyCanvas.height = 540;
+      // Keep the renderer-owned drawing buffer and viewport in sync. The
+      // capture helper already downsamples to 320x180; mutating canvas.width/
+      // height here bypasses Three.js setSize() and invalidates its viewport.
       const commands = new Map([
         ["__scene__", [
           { type: "camera", x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
@@ -423,14 +424,16 @@ async function capturePGEIAlternative() {
           { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 }
         ]],
         ["pgei-parity-materials", [
-          { type: "material", color: "#8dbde8", metalness: 0.08, roughness: 0.2 },
-          { type: "sphere", x: -1.55, y: 0, z: 0, radius: 0.78 },
-          { type: "material", color: "#c7834f", metalness: 0.78, roughness: 0.27 },
-          { type: "cube", x: 0, y: 0, z: 0, size: 1.35, rotationX: 0.18, rotationY: 0.42 },
-          { type: "material", color: "#d9e0e9", metalness: 0.66, roughness: 0.12 },
-          { type: "cylinder", x: 1.65, y: -0.05, z: 0, height: 1.6, radius: 0.58 },
-          { type: "material", color: "#536271", metalness: 0.02, roughness: 0.92 },
-          { type: "plane", x: 0, y: -0.92, z: 0, width: 10, depth: 10 }
+          // Match the legacy reference exactly: material config controls PBR
+          // state, and each primitive command owns its authored display color.
+          { type: "material", metalness: 0.08, roughness: 0.2 },
+          { type: "sphere", x: -1.55, y: 0, z: 0, radius: 0.78, color: "#8dbde8" },
+          { type: "material", metalness: 0.78, roughness: 0.27 },
+          { type: "cube", x: 0, y: 0, z: 0, size: 1.35, rotationX: 0.18, rotationY: 0.42, color: "#c7834f" },
+          { type: "material", metalness: 0.66, roughness: 0.12 },
+          { type: "cylinder", x: 1.65, y: -0.05, z: 0, height: 1.6, radius: 0.58, color: "#d9e0e9" },
+          { type: "material", metalness: 0.02, roughness: 0.92 },
+          { type: "plane", x: 0, y: -0.92, z: 0, width: 10, depth: 10, color: "#536271" }
         ]]
       ]);
       const probeCommands = new Map([
