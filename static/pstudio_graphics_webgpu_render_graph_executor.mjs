@@ -559,7 +559,10 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       }
       if (stage === "tone-map-present" && frame.readbackRequest) {
         const readback = frame.readbackRequest;
-        const surfaceTexture = api.getCurrentSurfaceTexture?.();
+        // Prefer the exact GPUTexture whose createView() was supplied as this
+        // frame's outputSurface. Re-acquiring the canvas texture here can read a
+        // different presentation image from the one rendered by this graph.
+        const surfaceTexture = frame.outputSurfaceTexture || api.getCurrentSurfaceTexture?.();
         if (!surfaceTexture || typeof encoder.copyTextureToBuffer !== "function") {
           throw new Error("PGEI Render Graph readback requires the active WebGPU surface texture.");
         }
