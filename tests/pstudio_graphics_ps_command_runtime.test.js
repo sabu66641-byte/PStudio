@@ -7,6 +7,13 @@ const { createPStudioGraphicsSceneAsset } = require('../static/pstudio_graphics_
 const { createPStudioWebGPURenderGraphExecutor } = require('../static/pstudio_graphics_webgpu_render_graph_executor.mjs');
 const { evaluatePStudioSceneBindPose } = require('../static/pstudio_graphics_animation_core.mjs');
 
+test('PGEI atmospheric scattering stays within a tone-map-safe radiance range', async () => {
+  const { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL } = await import('../static/pstudio_graphics_atmosphere.mjs');
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 45\.0/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /localScatter \* \(1\.0 - extinction\) \* PSTUDIO_ATMOSPHERE_RADIANCE_SCALE/);
+  assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /18000\.0/);
+});
+
 test('PS command stream is converted into an independent PGEI scene asset', () => {
   const commands = new Map([
     ['__scene__', [
