@@ -283,6 +283,48 @@ test('PGEI rejects animation clips which are missing and multiple active clip co
   assert.ok(unsupportedBlend.blockers.some(item => item.code === 'unsupported-command'));
 });
 
+test('PGEI measures the visible legacy viewport while its cloned canvas is hidden', async () => {
+  const { createPStudioPSCommandRenderer } = await import('../static/pstudio_graphics_ps_command_runtime.mjs');
+  const resizes = [];
+  const pgeiCanvas = {
+    style: { display: 'none' },
+    setAttribute() {},
+    getBoundingClientRect() { return { width: 0, height: 0 }; },
+    remove() {}
+  };
+  const legacyCanvas = {
+    style: { display: 'block' },
+    clientWidth: 960,
+    clientHeight: 540,
+    getBoundingClientRect() { return { width: 754, height: 424 }; },
+    cloneNode() { return pgeiCanvas; },
+    insertAdjacentElement() {}
+  };
+  const adapter = {
+    supports: () => true,
+    async initialize() {
+      return {
+        render() { return true; },
+        resize(width, height, pixelRatio) { resizes.push([width, height, pixelRatio]); return true; },
+        getCapabilities() { return { backend: 'webgpu' }; },
+        dispose() { return true; }
+      };
+    }
+  };
+  const renderer = createPStudioPSCommandRenderer({
+    legacyCanvas,
+    createAdapter: () => adapter,
+    enableRenderGraph: false
+  });
+  try {
+    assert.equal(await renderer.initialize(), true);
+    assert.deepEqual(resizes[0], [754, 424, 1],
+      'the PGEI render targets must use the actual visible viewport, not a hidden-canvas fallback size');
+  } finally {
+    renderer.dispose();
+  }
+});
+
 test('PGEI PS renderer forwards active GLB animation timing to the independent runtime', async () => {
   const frames = [];
   const canvas = {

@@ -981,7 +981,16 @@ export function createPStudioPSCommandRenderer(options = {}) {
     return resize();
   }
   function dimensions() {
-    const rect = canvas.getBoundingClientRect?.() || { width: legacyCanvas.clientWidth || 960, height: legacyCanvas.clientHeight || 540 };
+    const canvasRect = canvas.getBoundingClientRect?.();
+    const legacyRect = legacyCanvas.getBoundingClientRect?.();
+    const visibleRect = rect => rect && Number.isFinite(Number(rect.width)) && Number.isFinite(Number(rect.height)) &&
+      Number(rect.width) > 0 && Number(rect.height) > 0;
+    // The PGEI canvas is display:none during initialization. Measure its visible
+    // legacy counterpart instead of silently falling back to an arbitrary 960px.
+    const rect = visibleRect(canvasRect) ? canvasRect : visibleRect(legacyRect) ? legacyRect : {
+      width: legacyCanvas.clientWidth || canvas.clientWidth || 960,
+      height: legacyCanvas.clientHeight || canvas.clientHeight || 540
+    };
     return { width: Math.max(1,Math.round(rect.width || 960)), height: Math.max(1,Math.round(rect.height || 540)),
       pixelRatio: clamp(finite(globalThis.devicePixelRatio,1) * renderScale,0.65,2) };
   }
