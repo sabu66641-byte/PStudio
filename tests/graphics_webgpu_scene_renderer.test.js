@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
+  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], renderPipelineDescriptors: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
   const device = {
     queue: {
       writeBuffer(buffer, offset, data, dataOffset, size) {
@@ -31,8 +31,9 @@ function fakeDevice() {
     createShaderModule() { return {}; },
     createBindGroupLayout(descriptor) { return { descriptor }; },
     createPipelineLayout(descriptor) { return { descriptor }; },
-    createRenderPipeline() {
-      return { getBindGroupLayout(index) { return { index }; } };
+    createRenderPipeline(descriptor) {
+      stats.renderPipelineDescriptors.push(descriptor);
+      return { descriptor, getBindGroupLayout(index) { return { index }; } };
     },
     createBuffer(descriptor) {
       stats.buffers++;
@@ -115,6 +116,9 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.deepEqual(stats.clearValues[0], { r: 0.2, g: 0.3, b: 0.4, a: 1 },
     'scene clear colors must be converted to the GPUColor dictionary expected by WebGPU');
   assert.equal(stats.indexedDraws, 1);
+  assert.ok(stats.renderPipelineDescriptors.some(pipeline =>
+    pipeline.label === 'PStudio Independent Scene PBR Opaque' && pipeline.depthStencil?.depthCompare === 'less-equal'),
+    'the opaque color pass must accept equal depth values written by the depth prepass');
   assert.equal(stats.buffers, 7);
   assert.equal(stats.textures, 16, 'depth, IBL, shadow, ten base material slots and one extension array are cached');
   assert.ok(stats.writeSizes.every(size => size % 4 === 0), 'WebGPU queue writes must be four-byte aligned');
