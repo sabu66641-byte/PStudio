@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
+  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
   const device = {
     queue: {
       writeBuffer(buffer, offset, data, dataOffset, size) {
@@ -62,6 +62,15 @@ function fakeDevice() {
             draw(vertexCount, instanceCount = 1, firstVertex = 0) { stats.drawCalls++; stats.instanceCounts.push(instanceCount); stats.drawRanges.push({ first:firstVertex,count:vertexCount,indexed:false }); }, drawIndexed(indexCount, instanceCount = 1, firstIndex = 0) { stats.indexedDraws++; stats.drawCalls++; stats.instanceCounts.push(instanceCount); stats.drawRanges.push({ first:firstIndex,count:indexCount,indexed:true }); }, end() {}
           };
         },
+        copyTextureToBuffer(source, destination, size) {
+          stats.surfaceCopies.push({
+            source: source?.texture || null,
+            buffer: destination?.buffer || null,
+            bytesPerRow: destination?.bytesPerRow || 0,
+            width: size?.width || 0,
+            height: size?.height || 0
+          });
+        },
         finish() { return {}; }
       };
     },
@@ -111,6 +120,43 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.equal(stats.buffers, 7, 'geometry, frame, material, instance and identity-skin GPU buffers should be reused');
   assert.equal(stats.textures, 16, 'depth, IBL, shadow, ten base material slots and one extension array are reused');
   assert.equal(handle.dispose(), true);
+});
+
+test('PGEI records calibrated PVCS texture readback in the same scene submission', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.pvcs-readback',
+    geometries: [{ id: 'triangle', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0] }],
+    materials: [{ id: 'material', model: 'unlit', baseColor: [0.8, 0.4, 0.2, 1] }],
+    entities: [{ id: 'entity', geometryId: 'triangle', materialId: 'material' }]
+  });
+  const { device, stats } = fakeDevice();
+  const surfaceTexture = { createView() { return { surface: true }; } };
+  const canvas = { width: 640, height: 360 };
+  const readbackBuffer = { label: 'pgei-test-readback' };
+  const frame = {
+    scene,
+    view: {
+      viewProjectionMatrix: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+      cameraPosition: [0, 0, 3]
+    },
+    readbackRequest: { buffer: readbackBuffer, width: 640, height: 360, bytesPerRow: 2560 }
+  };
+  assert.equal(renderPStudioGraphicsSceneFrame(frame, {
+    device, canvas,
+    getCapabilities: () => ({ format: 'bgra8unorm' }),
+    getCurrentSurfaceTexture: () => surfaceTexture
+  }, {}), true);
+  assert.equal(stats.surfaceCopies.length, 1);
+  assert.equal(stats.surfaceCopies[0].source, surfaceTexture);
+  assert.equal(stats.surfaceCopies[0].buffer, readbackBuffer);
+  assert.deepEqual(
+    [stats.surfaceCopies[0].width, stats.surfaceCopies[0].height, stats.surfaceCopies[0].bytesPerRow],
+    [640, 360, 2560]
+  );
 });
 
 test('independent WebGPU scene renderer rejects unsupported PBR features instead of silently degrading', async () => {
