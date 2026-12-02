@@ -430,7 +430,10 @@ async function capturePGEIAlternative() {
       ]);
       const probeCommands = new Map([
         ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8, targetX: 0, targetY: 0, targetZ: 0 }]],
-        ['pgei-minimal-probe', [{ type: 'cube', x: 0, y: 0, z: 0, size: 1, color: '#8dbde8' }]]
+        ['pgei-minimal-probe', [
+          { type: 'material', color: '#8dbde8', shader: 'unlit', doubleSided: true },
+          { type: 'cube', x: 0, y: 0, z: 0, size: 1, color: '#8dbde8' }
+        ]]
       ]);
       const probeCompatibility = pgei.inspect(probeCommands);
       if (!probeCompatibility?.compatible) throw new Error('PGEI rejected its minimal WebGPU probe scene: ' + JSON.stringify(probeCompatibility?.blockers || []));
@@ -533,6 +536,9 @@ async function capturePGEIAlternative() {
         webgpu: { available: !!navigator.gpu, baseline: window.__pgeiWebgpuBaseline || null },
         activeMetrics,
         minimalProbeMeanLuminance: minimalProbeCapture.meanLuminance,
+        minimalProbeLuminanceStdDev: minimalProbeCapture.luminanceStdDev,
+        minimalProbeUniqueColorCount: minimalProbeCapture.uniqueColorCount,
+        minimalProbeCapture,
         minimalProbeImmediateMeanLuminance: minimalProbeImmediateCapture.meanLuminance,
         minimalProbeImmediateCanvas,
         canvas: {
@@ -591,6 +597,8 @@ const result = {
     luminanceStdDev: alternative.captures.pgei.luminanceStdDev,
     uniqueColorCount: alternative.captures.pgei.uniqueColorCount,
     minimalProbeMeanLuminance: alternative.minimalProbeMeanLuminance,
+    minimalProbeLuminanceStdDev: alternative.minimalProbeLuminanceStdDev,
+    minimalProbeUniqueColorCount: alternative.minimalProbeUniqueColorCount,
     minimalProbeImmediateMeanLuminance: alternative.minimalProbeImmediateMeanLuminance,
     minimalProbeImmediateCanvas: alternative.minimalProbeImmediateCanvas,
     canvas: alternative.canvas,
@@ -614,6 +622,7 @@ const result = {
 await mkdir(outputDir, { recursive: true });
 for (const [name, frame] of Object.entries({
   legacy: legacy.frame,
+  pgeiProbe: alternative.minimalProbeCapture,
   pgei: alternative.captures.pgei,
   pgeiNext: alternative.captures.pgeiNext
 })) {
@@ -626,6 +635,14 @@ assert.ok(result.webgpu.available, "WebGPU must be available in the PGEI browser
 assert.equal(result.webgpu.baseline?.available, true, "WebGPU baseline must run on the PStudio localhost origin.");
 assert.equal(result.webgpu.baseline?.queueCompleted, true, "A plain WebGPU clear pass must complete before diagnosing PGEI.");
 assert.ok(result.legacy.meanLuminance > 0.015, "Three.js reference must not be blank: luminance=" + result.legacy.meanLuminance + " backend=" + JSON.stringify(legacy.backend) + " canvas=" + JSON.stringify(legacy.canvas) + " rendererStats=" + JSON.stringify(legacy.rendererStats) + " errors=" + JSON.stringify(legacy.pageErrors));
+assert.ok(result.pgei.minimalProbeLuminanceStdDev > 0.015 &&
+  result.pgei.minimalProbeUniqueColorCount > 32,
+  "PGEI unlit/double-sided geometry probe must produce visible geometry pixels: " + JSON.stringify({
+    meanLuminance: result.pgei.minimalProbeMeanLuminance,
+    luminanceStdDev: result.pgei.minimalProbeLuminanceStdDev,
+    uniqueColorCount: result.pgei.minimalProbeUniqueColorCount,
+    rendererState: result.pgei.rendererState
+  }));
 assert.ok(result.pgei.meanLuminance > 0.015,
   "PGEI image must not be blank: " + JSON.stringify({
 
