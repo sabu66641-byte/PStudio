@@ -28,8 +28,9 @@ test('PStudio native GPU executor uses GGX mip prefilter, material roughness LOD
  const suiteSource=fs.readFileSync(path.join(root,'pstudio_graphics_rendering_suite.mjs'),'utf8');
  assert.ok(suiteSource.includes('{mipLevelCount:5}'),'IBL resource must allocate a complete roughness mip chain');
  assert.ok(executor.includes('sampleIndex < 128u'),'GGX prefilter must importance-sample the environment');
- assert.match(executor,/case "sky-background":[\\s\\S]*?atan2\\(worldDirection\\.z, worldDirection\\.x\\)/,'screen background must reproject view rays into the equirectangular environment');
- assert.match(executor,/let latitude = \\(0\\.5 - input\\.uv\\.y\\) \\* 3\\.14159265359/,'atmosphere must render environment radiance in equirectangular coordinates');
+ assert.ok(executor.includes('case "sky-background":'),'a camera-projected sky background stage must exist');
+ assert.ok(executor.includes('let longitude = atan2(worldDirection.z, worldDirection.x);'),'screen background must reproject view rays into the equirectangular environment');
+ assert.ok(executor.includes('let latitude = (0.5 - input.uv.y) * 3.14159265359;'),'atmosphere must render environment radiance in equirectangular coordinates');
  assert.ok(executor.includes('irradiance * (3.14159265359 / 128.0)'),'diffuse IBL must use cosine-weighted hemisphere integration');
  assert.ok(suiteSource.includes('iblDiffuse'),'diffuse irradiance must be a distinct render-graph resource');
  assert.ok(executor.includes('baseMipLevel: mipLevel, mipLevelCount: 1'),'each roughness level must render into its own mip');
