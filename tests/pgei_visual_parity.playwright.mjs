@@ -348,6 +348,25 @@ async function capturePGEIAlternative() {
         Promise.resolve(promise),
         new Promise((_, reject) => setTimeout(() => reject(new Error("Timed out during " + label + " after " + milliseconds + "ms.")), milliseconds))
       ]);
+      const waitForPresentedFrame = async (renderer, expectedSequence, label) => {
+        if (!Number.isSafeInteger(expectedSequence) || expectedSequence < 1) {
+          throw new Error("Cannot wait for an invalid PGEI frame sequence: " + expectedSequence);
+        }
+        const state = await withTimeout(new Promise(resolve => {
+          const poll = () => {
+            const snapshot = renderer.getState?.() || {};
+            if (Number(snapshot.presentedFrameSequence) >= expectedSequence) {
+              resolve(snapshot);
+              return;
+            }
+            requestAnimationFrame(poll);
+          };
+          poll();
+        }), label, 35000);
+        // Let the browser compositor observe the submitted surface before readback.
+        await waitFrames(2);
+        return state;
+      };
       currentStage = "pgei-initialize";
       window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-ready-wait-start' });
       const pgeiReady = await Promise.race([
@@ -392,6 +411,8 @@ async function capturePGEIAlternative() {
       const minimalProbeAccepted = pgei.render(probeCommands, { timeSeconds: 0.1, deltaSeconds: 1 / 60 });
       window.__pgeiTimeline.push({ at: performance.now(), event: 'minimal-probe-after', accepted: minimalProbeAccepted, state: pgei.getState?.() || null });
       if (!minimalProbeAccepted) throw new Error('PGEI did not submit the minimal WebGPU probe scene. state=' + JSON.stringify(pgei.getState?.() || null));
+      const minimalProbeSequence = Number(pgei.getState?.().frameSequence) || 0;
+      await waitForPresentedFrame(pgei, minimalProbeSequence, "minimal probe frame presentation");
       const minimalProbeImmediateCapture = await capture(pgei.canvas);
       const minimalProbeImmediateCanvas = {
         display: getComputedStyle(pgei.canvas).display,
@@ -416,6 +437,8 @@ async function capturePGEIAlternative() {
         throw new Error("PGEI did not accept the parity scene. [stage=" + currentStage + "] state=" +
           JSON.stringify(pgei.getState?.() || null) + " compatibility=" + JSON.stringify(pgei.inspect(commands) || null));
       }
+      const parityFrameSequence = Number(pgei.getState?.().frameSequence) || 0;
+      await waitForPresentedFrame(pgei, parityFrameSequence, "PGEI parity-scene frame presentation");
       const pgeiCapture = await capture(pgei.canvas);
       currentStage = "wait-for-presentation";
       await withTimeout(new Promise((resolve, reject) => {
@@ -443,6 +466,9 @@ async function capturePGEIAlternative() {
       if (!pvcs) throw new Error('PVCS did not initialize for the PGEI renderer.');
       pvcs.setMonitoringEnabled(true);
       const pvcsRenderAccepted = pgei.render(commands, { timeSeconds: 0.2583333, deltaSeconds: 1 / 60 });
+      if (!pvcsRenderAccepted) throw new Error("PGEI rejected the PVCS measurement frame.");
+      const pvcsFrameSequence = Number(pgei.getState?.().frameSequence) || 0;
+      await waitForPresentedFrame(pgei, pvcsFrameSequence, "PGEI PVCS measurement frame presentation");
       const pvcsCapture = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
       await waitFrames(4);
       if (!pgei.isActive()) throw new Error('PGEI left the active state during PVCS instrumentation. accepted=' + pvcsRenderAccepted + ' state=' + JSON.stringify(pgei.getState?.() || null) + ' stats=' + JSON.stringify(pgei.getPerformanceStats?.() || null) + ' deviceDestroyCalls=' + JSON.stringify(window.__pgeiDeviceDestroyCalls || []) + ' deviceLosses=' + JSON.stringify(window.__pgeiDeviceLosses || []) + ' gpuErrors=' + JSON.stringify(window.__pgeiGpuErrors || []) + ' queueSubmits=' + JSON.stringify(window.__pgeiQueueSubmits || []) + ' unconfigureCalls=' + JSON.stringify(window.__pgeiContextUnconfigureCalls || []) + ' timeline=' + JSON.stringify(window.__pgeiTimeline || []));
@@ -454,7 +480,10 @@ async function capturePGEIAlternative() {
       const rollbackApplied = override?.applied === true && pgei.rollbackPVCSFrameBudgetOverride(override.rollbackToken) === true;
       const restoredWidth = pgei.canvas.width;
       pvcs.setMonitoringEnabled(false);
-      pgei.render(commands, { timeSeconds: 0.2666667, deltaSeconds: 1 / 60 });
+      const temporalFrameAccepted = pgei.render(commands, { timeSeconds: 0.2666667, deltaSeconds: 1 / 60 });
+      if (!temporalFrameAccepted) throw new Error("PGEI rejected the temporal stability frame.");
+      const temporalFrameSequence = Number(pgei.getState?.().frameSequence) || 0;
+      await waitForPresentedFrame(pgei, temporalFrameSequence, "PGEI temporal stability frame presentation");
       const pgeiNextCapture = await capture(pgei.canvas);
       await waitFrames(5);
 
@@ -544,6 +573,18 @@ const result = {
   pgeiPageErrors: alternative.pageErrors
 };
 
+// Keep the exact reference and alternative images even when a later quality,
+// temporal, PVCS or rollback assertion fails. This makes CI failures actionable.
+await mkdir(outputDir, { recursive: true });
+for (const [name, frame] of Object.entries({
+  legacy: legacy.frame,
+  pgei: alternative.captures.pgei,
+  pgeiNext: alternative.captures.pgeiNext
+})) {
+  const base64 = frame.dataUrl.slice(frame.dataUrl.indexOf(",") + 1);
+  await writeFile(outputDir + "/" + name + ".png", Buffer.from(base64, "base64"));
+}
+
 assert.equal(result.threeRevision, "187");
 assert.ok(result.webgpu.available, "WebGPU must be available in the PGEI browser session.");
 assert.equal(result.webgpu.baseline?.available, true, "WebGPU baseline must run on the PStudio localhost origin.");
@@ -595,14 +636,5 @@ assert.equal(result.pvcs.restoredWidth, result.pvcs.originalWidth);
 assert.equal(result.rollback.incompatibleFrameRejected, true);
 assert.equal(result.rollback.restoredLegacyCanvas, true);
 
-await mkdir(outputDir, { recursive: true });
-for (const [name, frame] of Object.entries({
-  legacy: legacy.frame,
-  pgei: alternative.captures.pgei,
-  pgeiNext: alternative.captures.pgeiNext
-})) {
-  const base64 = frame.dataUrl.slice(frame.dataUrl.indexOf(",") + 1);
-  await writeFile(outputDir + "/" + name + ".png", Buffer.from(base64, "base64"));
-}
 delete alternative.captures;
 console.log("PGEI_BROWSER_VISUAL_PARITY=" + JSON.stringify(result));
