@@ -1007,13 +1007,21 @@ export function createPStudioPSCommandRenderer(options = {}) {
     return { width: Math.max(1,Math.round(rect.width || 960)), height: Math.max(1,Math.round(rect.height || 540)),
       pixelRatio: clamp(finite(globalThis.devicePixelRatio,1) * renderScale,0.65,2) };
   }
+  function getGraphFeatures() {
+    const override = typeof options.getGraphFeatures === 'function'
+      ? options.getGraphFeatures(PGEI_GRAPH_FEATURES)
+      : null;
+    return override && typeof override === 'object'
+      ? Object.freeze({ ...PGEI_GRAPH_FEATURES, ...override })
+      : PGEI_GRAPH_FEATURES;
+  }
   function createSizedGraphSuite(width, height) {
     return graphExecutor.createSuite({
       prefix: 'pstudio.pgei.ps',
       width,
       height,
       outputFormat: graphOutputFormat,
-      features: PGEI_GRAPH_FEATURES
+      features: getGraphFeatures()
     });
   }
   async function materializeSizedGraphSuite(suite) {
@@ -1333,7 +1341,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
         timeSeconds: finite(frame.timeSeconds,0),
         deltaSeconds: Math.max(0,finite(frame.deltaSeconds,1/60)),
         cameraHeight: finite(view.cameraPosition?.[1], 0),
-        features: PGEI_GRAPH_FEATURES,
+        features: getGraphFeatures(),
         atmosphere: options.getAtmosphereState?.() || {},
         frameSequence: frameSequence + 1,
         readbackRequest: frame.readbackRequest || null
