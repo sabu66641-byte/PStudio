@@ -257,3 +257,12 @@ A compensation candidate is accepted only when:
 PR #127 is merged into `main`, and its post-merge CI passed. Continue from the current main commit using isolated changes, source-level bottleneck hypotheses, regression tests and the visual contract. A target Android/browser or desktop GPU capture may be added when available, but it does not block the current Phase 0/1 completion or Phase 2 integration. Do not change reflection cadence, depth resolution, cloud samples, shadow maps or quality defaults based solely on unverified assumptions.
 
 The Phase 1 visual-identity specification is maintained separately in [PSTUDIO_VISUAL_IDENTITY.md](PSTUDIO_VISUAL_IDENTITY.md).
+
+
+## PGEI WebGPU Render Graph instrumentation — 2026-12-02
+
+PVCS now includes distinct stage nodes for the PGEI WebGPU Render Graph: shadow map, sky atmosphere, diffuse/specular IBL, depth prepass, opaque forward, water depth, planar reflection, water surface, GI probes, volumetric lighting, post-processing and tone-map/present. The executor records each handler's elapsed CPU encoding/submission time under a `cpu-stage` metric, with the active renderer context and monitoring generation preserved.
+
+These measurements are intentionally **not** labelled as GPU time. Per-pass GPU timing is still a separate outstanding capability; the overall PGEI GPU frame duration is accepted only from a real WebGPU timestamp-query result. When timestamp queries are unavailable, PVCS must continue to report that absence rather than substituting CPU measurements.
+
+The real-browser regression verifies that the PGEI opaque-forward stage produces a PVCS CPU sample. Automatic quality actuation remains opt-in, bounded and reversible; per-pass CPU metrics alone are not sufficient evidence to enable a compensation candidate. Calibration, paired image/temporal evidence and resource-domain validation remain release requirements.
