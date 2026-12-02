@@ -550,6 +550,24 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         pass.draw(3, 1, 0, 0);
         pass.end();
       }
+      if (stage === "tone-map-present" && frame.readbackRequest) {
+        const readback = frame.readbackRequest;
+        const surfaceTexture = api.getCurrentSurfaceTexture?.();
+        if (!surfaceTexture || typeof encoder.copyTextureToBuffer !== "function") {
+          throw new Error("PGEI Render Graph readback requires the active WebGPU surface texture.");
+        }
+        if (!readback.buffer || readback.bytesPerRow % 256 !== 0 ||
+            readback.bytesPerRow < readback.width * 4 ||
+            readback.width !== Number(api.canvas?.width) ||
+            readback.height !== Number(api.canvas?.height)) {
+          throw new TypeError("PGEI Render Graph readback request has an invalid extent or row pitch.");
+        }
+        encoder.copyTextureToBuffer(
+          { texture: surfaceTexture },
+          { buffer: readback.buffer, offset: 0, bytesPerRow: readback.bytesPerRow, rowsPerImage: readback.height },
+          { width: readback.width, height: readback.height, depthOrArrayLayers: 1 }
+        );
+      }
       device.queue.submit([encoder.finish()]);
       return Object.freeze({ executed: true, stage, drawCount: mipCount, inputCount: inputNames.length });
     };
