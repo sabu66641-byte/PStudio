@@ -52,7 +52,7 @@ function makeParams(frame = {}) {
   const near = Math.max(0.001, FINITE(frame.view?.near, 0.1));
   const far = Math.max(near + 0.01, FINITE(frame.view?.far, 10000));
   const fogDensity = FINITE(frame.atmosphere?.fogDensity, 0.001);
-  const result = new Float32Array(28);
+  const result = new Float32Array(36);
   result.set([FINITE(sun[0]), FINITE(sun[1]), FINITE(sun[2]), FINITE(lighting.sunIntensity, atmosphere.sunIntensity)], 0);
   result.set([...atmosphere.moonDirection, atmosphere.moonIntensity], 4);
   result.set([FINITE(sunColor[0]), FINITE(sunColor[1]), FINITE(sunColor[2]), atmosphere.turbidity], 8);
@@ -60,6 +60,8 @@ function makeParams(frame = {}) {
   result.set([FINITE(frame.cameraHeight, 0), atmosphere.animationTime, atmosphere.cloudDensity, atmosphere.windSpeed], 16);
   result.set([atmosphere.windDirection[0], atmosphere.windDirection[1], near, far], 20);
   result.set([FINITE(rayleigh[0], 0.22), FINITE(rayleigh[1], 0.45), FINITE(rayleigh[2], 0.92), fogDensity], 24);
+  result.set([...atmosphere.groundColor, 0], 28);
+  result.set([...atmosphere.horizonColor, 0], 32);
   return result;
 }
 const FULLSCREEN_VERTEX = `
@@ -98,6 +100,7 @@ function fullscreenFragment(stage, inputCount) {
         let color = pstudioAtmosphereSky(
           direction, params.data[0].xyz, params.data[1].xyz,
           params.data[2].xyz, params.data[3].xyz, params.data[6].xyz,
+          params.data[7].xyz, params.data[8].xyz,
           vec3<f32>(0.92, 0.82, 0.70), params.data[4].x, params.data[2].w,
           params.data[0].w, params.data[1].w, params.data[4].y,
           params.data[3].w, params.data[4].z, params.data[5].xy
