@@ -32,17 +32,95 @@ test('PGEI atmospheric scattering stays within a tone-map-safe radiance range', 
   assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /18000\.0/);
 });
 
+test('PGEI sky pass keeps celestial sun and scattering controls separate from PBR lighting', async () => {
+  const writes = [];
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'graph.sky-profile', geometries: [], materials: [], textures: [], entities: [],
+    lighting: {
+      sunDirection: [-0.35, -0.89, -0.28],
+      sunColor: [1, 0.96, 0.9], sunIntensity: 2.55,
+      atmosphereSunColor: [1, 0.96, 0.88],
+      atmosphereMoonColor: [0.58, 0.72, 1]
+    }
+  });
+  const fakeDevice = {
+    createTexture() { return { createView() { return {}; }, destroy() {} }; },
+    createSampler() { return {}; },
+    createBindGroupLayout(descriptor) { return { descriptor }; },
+    createPipelineLayout(descriptor) { return { descriptor }; },
+    createShaderModule(descriptor) { return { descriptor }; },
+    createRenderPipeline(descriptor) { return { descriptor }; },
+    createBuffer(descriptor) { return { descriptor, destroy() {} }; },
+    createBindGroup(descriptor) { return { descriptor }; },
+    createCommandEncoder() {
+      return {
+        beginRenderPass() { return { setPipeline() {}, setBindGroup() {}, draw() {}, end() {} }; },
+        finish() { return {}; }
+      };
+    },
+    queue: {
+      writeBuffer(_buffer, _offset, data) { writes.push(Array.from(data)); },
+      submit() {}
+    }
+  };
+  const atmosphere = {
+    skySunX: 0.35, skySunY: 0.89, skySunZ: 0.28, sunIntensity: 1.24,
+    moonDirectionX: 0, moonDirectionY: 1, moonDirectionZ: 0, moonIntensity: 0.18,
+    skyTurbidity: 2.05, skyExposure: 0.56, skyRayleigh: 2.6,
+    skyMieCoefficient: 0.0042, skyMieDirectionalG: 0.82, sunAngularRadius: 0.28,
+    ground: '#313B3D', horizon: '#CDE5EF',
+    atmosphereSunColor: '#FFF7E5', moonColor: '#C7DCFF'
+  };
+  const executor = createPStudioWebGPURenderGraphExecutor({
+    device: fakeDevice, sceneAsset: scene, frame: { scene, atmosphere, cameraHeight: 2 }
+  });
+  try {
+    await executor.handlers['sky-atmosphere']({
+      resourceIds: { skyRadiance: 'sky' },
+      resources: { sky: { view: { sky: true }, width: 16, height: 8, format: 'rgba16float' } }
+    });
+  } finally {
+    executor.dispose();
+  }
+  assert.equal(writes.length, 1);
+  const params = writes[0];
+  assert.equal(params.length, 40, 'the sky shader receives ten aligned vec4 parameter blocks');
+  assert.ok(params[1] > 0.8, 'sky sun direction stays above the horizon, unlike the downward PBR light direction');
+  assert.ok(Math.abs(params[3] - 1.24) < 1e-5, 'sky sun intensity is distinct from the PBR key-light intensity');
+  assert.ok(Math.abs(params[11] - 2.05) < 1e-5, 'skyTurbidity is forwarded');
+  assert.ok(Math.abs(params[31] - 0.82) < 1e-5, 'Mie anisotropy is forwarded');
+  assert.ok(Math.abs(params[35] - 0.56) < 1e-5, 'sky exposure is forwarded');
+  assert.ok(Math.abs(params[36] - 2.6) < 1e-5, 'Rayleigh strength is forwarded');
+  assert.ok(Math.abs(params[37] - 0.0042) < 1e-5, 'Mie coefficient is forwarded');
+  assert.ok(Math.abs(params[38] - 0.28) < 1e-5, 'sun angular radius is forwarded');
+  assert.ok(params[14] > params[12], 'moon color is decoded into linear blue-dominant RGB');
+});
+
 test('PGEI atmosphere uses the shared preset ground and horizon below the skyline', async () => {
   const { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } =
     await import('../static/pstudio_graphics_atmosphere.mjs');
   const state = normalizePStudioAtmosphereState({
     ground: '#313B3D',
-    horizon: '#CDE5EF'
+    horizon: '#CDE5EF',
+    skySunX: 0.35, skySunY: 0.89, skySunZ: 0.28, sunIntensity: 1.24,
+    skyTurbidity: 2.05, skyExposure: 0.56, skyRayleigh: 2.6,
+    skyMieCoefficient: 0.0042, skyMieDirectionalG: 0.82, sunAngularRadius: 0.28,
+    atmosphereSunColor: '#FFF7E5', moonColor: '#C7DCFF'
   });
   assert.ok(state.groundColor[0] < 0.04 && state.groundColor[1] < 0.05,
     'the day preset ground must be converted from sRGB to a dark linear environment value');
   assert.ok(state.horizonColor[0] > state.groundColor[0],
     'the horizon band must remain distinct from the ground hemisphere');
+  assert.ok(state.sunDirection[1] > 0, 'the atmosphere uses the upward celestial sun direction');
+  assert.equal(state.sunIntensity, 1.24);
+  assert.equal(state.turbidity, 2.05, 'skyTurbidity must be read from the shared environment profile');
+  assert.equal(state.skyExposure, 0.56);
+  assert.equal(state.skyRayleigh, 2.6);
+  assert.equal(state.skyMieCoefficient, 0.0042);
+  assert.equal(state.skyMieDirectionalG, 0.82);
+  assert.equal(state.sunAngularRadius, 0.28);
+  assert.ok(state.sunColor[0] > 0.9 && state.sunColor[2] > 0.7);
+  assert.ok(state.moonColor[2] > state.moonColor[0], 'hex moon color is decoded to linear RGB');
   const vectorState = normalizePStudioAtmosphereState({ groundColor: [0.03, 0.04, 0.05] });
   assert.deepEqual(vectorState.groundColor, [0.03, 0.04, 0.05],
     'already-linear environment vectors must not be decoded from sRGB a second time');
@@ -65,13 +143,28 @@ test('PS command stream is converted into an independent PGEI scene asset', () =
     ]],
     ['sphere-owner', [{ type: 'sphere', x: -2, y: 1, z: 0, radius: 0.75, color: '#80a0ff' }]]
   ]);
-  const result = buildPStudioGraphicsSceneFromCommands(commands, { revision: 7, timeSeconds: 4 });
+  const result = buildPStudioGraphicsSceneFromCommands(commands, {
+    revision: 7, timeSeconds: 4,
+    environmentProfile: {
+      name: 'day', lightX: -0.35, lightY: -0.89, lightZ: -0.28,
+      lightColor: '#FFF5E2', lightIntensity: 2.55,
+      hemisphereSky: '#E0F1FF', hemisphereGround: '#78846F', hemisphereIntensity: 1.02,
+      environmentIntensity: 0.92, atmosphereSunColor: '#FFF7E5', moonColor: '#C7DCFF'
+    }
+  });
   assert.equal(result.scene.kind, 'pstudio-graphics-scene-asset');
   assert.equal(result.scene.revision, 7);
   assert.equal(result.scene.entities.length, 3);
   assert.equal(result.scene.geometries.length, 3);
   assert.equal(result.scene.materials.length, 3);
   assert.equal(result.scene.lighting.lights.length, 1);
+  assert.deepEqual(Array.from(result.scene.lighting.sunDirection), [-0.35, -0.89, -0.28]);
+  assert.equal(result.scene.lighting.sunIntensity, 2.55);
+  assert.equal(result.scene.lighting.ambientIntensity, 1.02);
+  assert.equal(result.scene.lighting.environmentIntensity, 0.92);
+  assert.ok(result.scene.lighting.ambientSkyColor[2] > result.scene.lighting.ambientGroundColor[2]);
+  assert.ok(result.scene.lighting.atmosphereSunColor[0] > 0.9);
+  assert.ok(result.scene.lighting.atmosphereMoonColor[2] > result.scene.lighting.atmosphereMoonColor[0]);
   assert.equal(result.cameraCommand.x, 6);
   assert.equal(result.environment.preset, 'day');
   const box = result.scene.entities.find(entity => entity.id.startsWith('ps.entity.box-owner'));

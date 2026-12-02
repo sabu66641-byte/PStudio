@@ -21,6 +21,7 @@ const WGSL = [
 '  sunDirection: vec4<f32>,',
 '  sunColor: vec4<f32>,',
 '  ambientColor: vec4<f32>,',
+'  ambientGroundColor: vec4<f32>,',
 '  lightCount: vec4<f32>,',
 '  lights: array<LightData, 8>,',
 '  shadowViewProjection: mat4x4<f32>,',
@@ -301,10 +302,12 @@ const WGSL = [
 '  let iblFresnel = fresnelSchlick(max(dot(n, v), 0.0), mix(vec3<f32>(0.04), albedo, metallic));',
 '  let brdfLookup = textureSample(brdfLutTexture, brdfLutSampler, vec2<f32>(max(dot(n, v), 0.0), roughness)).rg;',
 '  let spatialIrradiance = evaluateSHProbeIrradiance(input.worldPosition, n);',
-'  var ambient = (albedo * frame.ambientColor.rgb * frame.ambientColor.w * (1.0 - metallic) +',
-'    albedo * diffuseIbl * (1.0 - metallic) / 3.14159265 +',
+'  let hemisphereBlend = clamp(n.y * 0.5 + 0.5, 0.0, 1.0);',
+'  let hemisphereAmbient = mix(frame.ambientGroundColor.rgb, frame.ambientColor.rgb, hemisphereBlend);',
+'  var ambient = (albedo * hemisphereAmbient * frame.ambientColor.w * (1.0 - metallic) +',
+'    albedo * diffuseIbl * frame.sunDirection.w * (1.0 - metallic) / 3.14159265 +',
 '    albedo * spatialIrradiance * (1.0 - metallic) / 3.14159265 +',
-'    specularIbl * (iblFresnel * brdfLookup.x + brdfLookup.y)) * ambientOcclusion;',
+'    specularIbl * frame.sunDirection.w * (iblFresnel * brdfLookup.x + brdfLookup.y)) * ambientOcclusion;',
 '  var emissive = material.emissiveColor.rgb;',
 '  if (material.textureFlags2.x > 0.5) { emissive *= textureSample(emissiveTexture, emissiveSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[13].z > 0.5), 12u)).rgb; }',
 '  var clearcoat = clamp(material.physical.x, 0.0, 1.0);',
@@ -323,7 +326,7 @@ const WGSL = [
 '  }',
 '  if (clearcoat > 0.0) {',
 '    direct += clearcoat * evaluateDirectBRDF(vec3<f32>(0.04), 0.0, clearcoatRoughness, clearcoatNormal, v, -frame.sunDirection.xyz, frame.sunColor.rgb * frame.sunColor.w);',
-'    ambient += clearcoat * specularIbl * fresnelSchlick(max(dot(clearcoatNormal, v), 0.0), vec3<f32>(0.04));',
+'    ambient += clearcoat * specularIbl * frame.sunDirection.w * fresnelSchlick(max(dot(clearcoatNormal, v), 0.0), vec3<f32>(0.04));',
 '  }',
 '  var sheenColor = material.sheen.rgb * material.sheen.a;',
 '  if (material.textureFlags4.w > 0.5) { sheenColor *= srgbToLinear(textureSample(extensionMapTexture, extensionMapSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[27].z > 0.5), 26u), 3).rgb); }',
@@ -350,7 +353,7 @@ const WGSL = [
 '  if (material.volume.z > 0.0) {',
 '    volumeAttenuation = pow(max(material.volumeColor.rgb, vec3<f32>(0.0001)), vec3<f32>(thickness / material.volume.z));',
 '  }',
-'  let transmittedRadiance = albedo * refractedIbl * volumeAttenuation;',
+'  let transmittedRadiance = albedo * refractedIbl * frame.sunDirection.w * volumeAttenuation;',
 '  if (material.materialFlags.x > 0.5 && material.materialFlags.x < 1.5) { direct = vec3<f32>(0.0); ambient = vec3<f32>(0.0); }',
 '  if (material.materialFlags.x > 1.5) {',
 '    let toonLuminance = dot(direct, vec3<f32>(0.2126, 0.7152, 0.0722));',
@@ -567,7 +570,7 @@ function ensurePipeline(state, api, target = {}) {
   state.frameLayout = device.createBindGroupLayout({
     label: 'PStudio Frame Bind Group Layout',
     entries: [
-      { binding: 0, visibility, buffer: { type: 'uniform', minBindingSize: 720 } },
+      { binding: 0, visibility, buffer: { type: 'uniform', minBindingSize: 736 } },
       { binding: 1, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } },
       { binding: 2, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       { binding: 3, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d', multisampled: false } },
@@ -645,7 +648,7 @@ function ensurePipeline(state, api, target = {}) {
     depthStencil: { ...depthStencil, depthWriteEnabled: false }
   });
   state.frameBuffer = device.createBuffer({
-    label: 'PStudio Frame Uniforms', size: 720,
+    label: 'PStudio Frame Uniforms', size: 736,
     usage: bufferUsage('UNIFORM') | bufferUsage('COPY_DST')
   });
   state.frameBindGroup = null;
@@ -1250,21 +1253,24 @@ function updateFrameUniforms(state, device, frame, scene) {
   const lighting = scene.lighting || {};
   const sun = normalized3(lighting.sunDirection || scene.sunDirection, [0.35, -0.85, -0.38]);
   const sunColor = vector3(lighting.sunColor, [1, 0.96, 0.9]);
-  const ambient = vector3(lighting.ambientColor, [0.12, 0.15, 0.2]);
+  const ambientSky = vector3(lighting.ambientSkyColor || lighting.ambientColor, [0.12, 0.15, 0.2]);
+  const ambientGround = vector3(lighting.ambientGroundColor || lighting.ambientColor, [0.12, 0.15, 0.2]);
   const lights = lighting.lights || [];
   if (lights.length > 8) throw new RangeError('PStudio direct renderer supports up to eight additional scene lights.');
-  const data = new Float32Array(180);
+  const data = new Float32Array(184);
   data.set(vp, 0);
   data.set([camera[0], camera[1], camera[2], 1], 16);
-  data.set([sun[0], sun[1], sun[2], Number(lighting.sunIntensity ?? 3)], 20);
+  // IBL energy is independent of the direct key-light intensity.
+  data.set([sun[0], sun[1], sun[2], Number(lighting.environmentIntensity ?? 1)], 20);
   data.set([sunColor[0], sunColor[1], sunColor[2], Number(lighting.sunIntensity ?? 3)], 24);
-  data.set([ambient[0], ambient[1], ambient[2], Number(lighting.ambientIntensity ?? 1)], 28);
-  data.set([lights.length, frame.renderTarget?.shadowView ? 1 : 0, Math.max(0, Number(frame.renderTarget?.iblMaxMipLevel) || 0), frame.renderTarget?.linearOutput === true ? 1 : 0], 32);
+  data.set([ambientSky[0], ambientSky[1], ambientSky[2], Number(lighting.ambientIntensity ?? 1)], 28);
+  data.set([ambientGround[0], ambientGround[1], ambientGround[2], 0], 32);
+  data.set([lights.length, frame.renderTarget?.shadowView ? 1 : 0, Math.max(0, Number(frame.renderTarget?.iblMaxMipLevel) || 0), frame.renderTarget?.linearOutput === true ? 1 : 0], 36);
   const shadowViewProjection = frame.renderTarget?.shadowViewProjection || frame.shadowViewProjection ||
     [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
-  data.set(matrix4(shadowViewProjection, 'shadowViewProjection'), 164);
+  data.set(matrix4(shadowViewProjection, 'shadowViewProjection'), 168);
   lights.forEach((light, index) => {
-    const offset = 36 + index * 16;
+    const offset = 40 + index * 16;
     const type = light.type === 'point' ? 1 : light.type === 'spot' ? 2 : 0;
     data.set([...(light.position || [0, 0, 0]), type], offset);
     data.set([...(light.direction || [0, -1, 0]), Number(light.range || 0)], offset + 4);
@@ -1352,7 +1358,7 @@ function ensureFrameBindGroup(state, device, target = {}) {
   state.frameBindGroup = device.createBindGroup({
     layout: state.frameLayout,
     entries: [
-      { binding: 0, resource: { buffer: state.frameBuffer, offset: 0, size: 720 } },
+      { binding: 0, resource: { buffer: state.frameBuffer, offset: 0, size: 736 } },
       { binding: 1, resource: iblView },
       { binding: 2, resource: state.iblSampler },
       { binding: 3, resource: shadowView },

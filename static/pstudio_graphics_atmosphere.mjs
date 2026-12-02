@@ -92,16 +92,18 @@ fn pstudioAtmosphereSky(
     mieColor: vec3<f32>, groundColor: vec3<f32>, horizonColor: vec3<f32>,
     cameraHeight: f32, turbidity: f32, sunIntensity: f32,
     moonIntensity: f32, timeSeconds: f32, cloudCoverage: f32,
-    cloudDensity: f32, wind: vec2<f32>
+    cloudDensity: f32, wind: vec2<f32>, rayleighStrength: f32,
+    mieCoefficient: f32, mieAnisotropy: f32, sunAngularRadius: f32
 ) -> vec3<f32> {
     let ray = normalize(direction);
     let horizon = pow(1.0 - abs(ray.y), 3.0);
     let scattering = pstudioAtmosphereIntegrate(
         vec3<f32>(0.0, max(cameraHeight, 0.0), 0.0), ray, sunDirection,
-        12000.0, rayleighColor, mieColor, 8000.0, 1200.0,
-        clamp(0.72 + turbidity * 0.025, 0.72, 0.88), 0.8
+        12000.0, rayleighColor * max(rayleighStrength / 2.6, 0.0),
+        mieColor * max(mieCoefficient / 0.0042, 0.0), 8000.0, 1200.0,
+        clamp(mieAnisotropy + (turbidity - 2.0) * 0.004, 0.5, 0.98), 0.8
     );
-    let sun = pstudioAtmosphereSunDisk(ray, sunDirection, 0.27, sunIntensity);
+    let sun = pstudioAtmosphereSunDisk(ray, sunDirection, sunAngularRadius, sunIntensity);
     let moon = pstudioAtmosphereMoonDisk(ray, moonDirection, moonIntensity);
     let cloudPosition = ray * 2400.0 + vec3<f32>(0.0, 1800.0, 0.0);
     let cloud = pstudioAtmosphereCloudDensity(cloudPosition, wind, timeSeconds, cloudCoverage, cloudDensity);
@@ -167,6 +169,9 @@ export function normalizePStudioAtmosphereState(input = {}) {
     revision: Math.max(0, Math.floor(finite(input.revision))),
     groundColor: Object.freeze(colorToLinear(input.groundColor ?? input.ground ?? input.skyGround, [0.03, 0.04, 0.04])),
     horizonColor: Object.freeze(colorToLinear(input.horizonColor ?? input.horizon ?? input.skyHorizon, [0.62, 0.76, 0.82])),
+    sunColor: Object.freeze(colorToLinear(input.atmosphereSunColor ?? input.sunColor ?? input.lightColor, [1, 0.93, 0.82])),
+    moonColor: Object.freeze(colorToLinear(input.moonColor, [0.62, 0.72, 1])),
+    rayleighColor: Object.freeze(colorToLinear(input.rayleighColor, [0.22, 0.45, 0.92])),
     timeOfDay: ((finite(input.timeOfDay) % 24) + 24) % 24,
     animationTime: Math.max(0, finite(input.animationTime)),
     sunDirection: Object.freeze(sun.map(value => value / sunLength)),
@@ -177,7 +182,12 @@ export function normalizePStudioAtmosphereState(input = {}) {
     cloudDensity: clamp(input.cloudDensity, 0, 2),
     fogDensity: clamp(input.fogDensity, 0, 0.08),
     fogHeightFalloff: clamp(input.fogHeightFalloff, 0, 0.1),
-    turbidity: clamp(input.turbidity, 1, 12, 2),
+    turbidity: clamp(input.skyTurbidity ?? input.turbidity, 1, 12, 2),
+    skyExposure: clamp(input.skyExposure, 0.1, 1, 0.56),
+    skyRayleigh: clamp(input.skyRayleigh, 0, 8, 2.6),
+    skyMieCoefficient: clamp(input.skyMieCoefficient, 0, 0.02, 0.0042),
+    skyMieDirectionalG: clamp(input.skyMieDirectionalG, 0.5, 0.98, 0.82),
+    sunAngularRadius: clamp(input.sunAngularRadius, 0.01, 3, 0.28),
     windSpeed: clamp(input.windSpeed, 0, 12),
     windDirection: Object.freeze(direction2(input.windDirection)),
     rainIntensity: clamp(input.rainIntensity, 0, 1),

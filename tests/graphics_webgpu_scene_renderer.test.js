@@ -399,8 +399,10 @@ test('independent WebGPU PBR frame uniforms include additional directional, poin
   const {device,stats}=fakeDevice();
   const api={device,canvas:{width:640,height:360},getCapabilities:()=>({format:'rgba8unorm'}),getCurrentSurfaceView:()=>({})};
   renderPStudioGraphicsSceneFrame({scene,view:{viewProjectionMatrix:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]),cameraPosition:[0,0,3]}},api,{});
-  assert.ok(stats.writeSizes.includes(720),'frame uniform buffer must pack the fixed eight-light frame block');
+  assert.ok(stats.writeSizes.includes(736),'frame uniform buffer must pack eight lights and the separate hemisphere-ground color');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.lights\[index\]/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.ambientGroundColor/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.sunDirection\.w/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/smoothstep\(light\.cone\.y, light\.cone\.x/);
   assert.throws(()=>createPStudioGraphicsSceneAsset({
     id:'scene.too-many-lights',geometries:[{id:'g',positions:[0,0,0,1,0,0,0,1,0]}],

@@ -391,7 +391,12 @@ function sceneLightingDescriptor(input) {
     sunColor: Object.freeze(sceneVector3Like(input.sunColor, [1, 0.96, 0.9], 'Scene sun color')),
     sunIntensity: sceneScalar(input.sunIntensity, 3, 'Scene sun intensity'),
     ambientColor: Object.freeze(sceneVector3Like(input.ambientColor, [0.12, 0.15, 0.2], 'Scene ambient color')),
+    ambientSkyColor: Object.freeze(sceneVector3Like(input.ambientSkyColor, input.ambientColor || [0.12, 0.15, 0.2], 'Scene ambient sky color')),
+    ambientGroundColor: Object.freeze(sceneVector3Like(input.ambientGroundColor, input.ambientColor || [0.12, 0.15, 0.2], 'Scene ambient ground color')),
     ambientIntensity: sceneScalar(input.ambientIntensity, 1, 'Scene ambient intensity'),
+    environmentIntensity: sceneScalar(input.environmentIntensity, 1, 'Scene environment intensity'),
+    atmosphereSunColor: Object.freeze(sceneVector3Like(input.atmosphereSunColor, input.sunColor || [1, 0.96, 0.9], 'Scene atmosphere sun color')),
+    atmosphereMoonColor: Object.freeze(sceneVector3Like(input.atmosphereMoonColor, [0.62, 0.72, 1], 'Scene atmosphere moon color')),
     lights: Object.freeze(lights),
     shProbes: Object.freeze(shProbes),
     shGrid

@@ -474,12 +474,26 @@ function collectCommandData(commandMap, options = {}) {
   const modelRequests = [];
   const sceneCommands = commandMap.get('__scene__') || [];
   let environment = getEnvironmentCommand(commandMap) || {};
+  const profile = options.environmentProfile || {};
   const timeSeconds = Math.max(0, finite(options.timeSeconds, 0));
-  const timeOfDay = Number(environment.timeOfDay);
-  const night = Number.isFinite(timeOfDay) ? timeOfDay >= 19 || timeOfDay < 5 : environment.preset === 'night';
-  const dusk = environment.preset === 'dusk' || (Number.isFinite(timeOfDay) && timeOfDay >= 16 && timeOfDay < 19);
-  const ambient = night ? [0.17,0.20,0.30] : dusk ? [0.38,0.25,0.18] : [0.34,0.38,0.46];
-  const defaultLight = night ? [0.35,0.43,0.68] : dusk ? [1,0.53,0.28] : [1,0.93,0.82];
+  const profileName = String(environment.preset || profile.visualPreset || profile.name || 'day').toLowerCase();
+  const timeOfDay = Number(environment.timeOfDay ?? profile.timeOfDay);
+  const night = Number.isFinite(timeOfDay) ? timeOfDay >= 19 || timeOfDay < 5 : profileName === 'night';
+  const dusk = profileName === 'dusk' || (Number.isFinite(timeOfDay) && timeOfDay >= 16 && timeOfDay < 19);
+  const ambientSkyColor = colorLinear(profile.hemisphereSky,
+    night ? [0.32,0.41,0.56,1] : dusk ? [0.57,0.35,0.49,1] : [0.745,0.88,1,1]).slice(0,3);
+  const ambientGroundColor = colorLinear(profile.hemisphereGround,
+    night ? [0.08,0.11,0.16,1] : dusk ? [0.26,0.22,0.30,1] : [0.47,0.52,0.43,1]).slice(0,3);
+  const defaultLight = colorLinear(profile.lightColor,
+    night ? [0.48,0.62,0.92,1] : dusk ? [1,0.53,0.28,1] : [1,0.93,0.82,1]).slice(0,3);
+  const atmosphereSunColor = colorLinear(profile.atmosphereSunColor || profile.sunColor || profile.lightColor,
+    night ? [0.70,0.81,1,1] : dusk ? [1,0.70,0.48,1] : [1,0.97,0.88,1]).slice(0,3);
+  const atmosphereMoonColor = colorLinear(profile.moonColor, [0.62,0.72,1,1]).slice(0,3);
+  const lightDirection = [
+    finite(profile.lightX, night ? -0.38 : dusk ? 0.60 : -0.35),
+    finite(profile.lightY, night ? -0.88 : dusk ? -0.008 : -0.89),
+    finite(profile.lightZ, night ? -0.27 : dusk ? 0.80 : -0.28)
+  ];
   const clearColor = environment.background ? colorLinear(environment.background, [0.03,0.04,0.06,1]) :
     night ? [0.006,0.012,0.035,1] : dusk ? [0.16,0.075,0.055,1] : [0.20,0.30,0.42,1];
 
@@ -645,8 +659,19 @@ function collectCommandData(commandMap, options = {}) {
   const scene = createPStudioGraphicsSceneAsset({
     id: 'pstudio.ps-command-scene', revision: Math.max(1,Math.floor(finite(options.revision,1))),
     geometries, materials, textures, entities, nodes, skins, animations, clearColor,
-    lighting: { lights, ambientColor: ambient, sunDirection: night ? [0.1,-0.92,0.22] : dusk ? [-0.48,-0.62,-0.61] : [-0.45,-0.82,-0.36],
-      sunColor: defaultLight, sunIntensity: night ? 0.14 : dusk ? 0.7 : 1.0 },
+    lighting: {
+      lights,
+      ambientColor: ambientSkyColor,
+      ambientSkyColor,
+      ambientGroundColor,
+      ambientIntensity: Math.max(0, finite(profile.hemisphereIntensity, 1)),
+      environmentIntensity: Math.max(0, finite(profile.environmentIntensity, 1)),
+      sunDirection: lightDirection,
+      sunColor: defaultLight,
+      sunIntensity: Math.max(0, finite(profile.lightIntensity, night ? 1.08 : dusk ? 1.52 : 2.55)),
+      atmosphereSunColor,
+      atmosphereMoonColor
+    },
     metadata: { source: 'PStudio PS command adapter', timeSeconds, environmentPreset: environment.preset || 'day' }
   });
   if (animationSelections.length > 1) throw new Error('PGEI PS command rendering currently supports one active GLB animation clip per frame.');
@@ -1308,7 +1333,11 @@ export function createPStudioPSCommandRenderer(options = {}) {
         showLegacy(error, signature, lastCompatibility);
         return false;
       }
-      const { scene, modelRequests, cameraCommand, environment, animation } = measurePVCSStage(pvcsFrameState, 'pgei-scene-conversion', () => collectCommandData(commandMap,{revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets,shadows:getGraphFeatures().shadows}));
+      const atmosphere = options.getAtmosphereState?.() || {};
+      const { scene, modelRequests, cameraCommand, environment, animation } = measurePVCSStage(pvcsFrameState, 'pgei-scene-conversion', () => collectCommandData(commandMap,{
+        revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets,
+        shadows:getGraphFeatures().shadows,environmentProfile:atmosphere
+      }));
       lastSceneId = String(scene.id || 'pstudio.ps-command-scene');
       lastEstimatedGpuBytes = estimateSceneUploadBytes(scene);
       for (const name of modelRequests) loadModel(name).then(()=>{
@@ -1348,7 +1377,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
         deltaSeconds: Math.max(0,finite(frame.deltaSeconds,1/60)),
         cameraHeight: finite(view.cameraPosition?.[1], 0),
         features: getGraphFeatures(),
-        atmosphere: options.getAtmosphereState?.() || {},
+        atmosphere,
         frameSequence: frameSequence + 1,
         readbackRequest: frame.readbackRequest || null
       };

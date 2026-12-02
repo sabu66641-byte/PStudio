@@ -43,25 +43,34 @@ function positiveDimensions(resource) {
   return { width, height };
 }
 function makeParams(frame = {}) {
-  const atmosphere = normalizePStudioAtmosphereState(frame.atmosphere || {});
+  const rawAtmosphere = frame.atmosphere || {};
+  const atmosphere = normalizePStudioAtmosphereState(rawAtmosphere);
   const lighting = frame.scene?.lighting || {};
-  const sun = lighting.sunDirection || atmosphere.sunDirection;
-  const sunColor = lighting.sunColor || [1, 0.95, 0.85];
-  const moonColor = frame.atmosphere?.moonColor || [0.62, 0.72, 1];
-  const rayleigh = frame.atmosphere?.rayleighColor || [0.22, 0.45, 0.92];
+  const hasExplicitSkySun = ['skySunX', 'skySunY', 'skySunZ'].some(key => rawAtmosphere[key] != null);
+  // Atmospheric scattering uses the celestial direction, not the downward PBR light direction.
+  const fallbackSkySun = Array.isArray(lighting.skySunDirection)
+    ? lighting.skySunDirection
+    : Array.isArray(lighting.sunDirection)
+      ? lighting.sunDirection.map(value => -FINITE(value))
+      : atmosphere.sunDirection;
+  const sun = hasExplicitSkySun ? atmosphere.sunDirection : fallbackSkySun;
+  const skySunIntensity = rawAtmosphere.sunIntensity == null
+    ? FINITE(lighting.atmosphereSunIntensity, FINITE(lighting.sunIntensity, atmosphere.sunIntensity))
+    : atmosphere.sunIntensity;
   const near = Math.max(0.001, FINITE(frame.view?.near, 0.1));
   const far = Math.max(near + 0.01, FINITE(frame.view?.far, 10000));
-  const fogDensity = FINITE(frame.atmosphere?.fogDensity, 0.001);
-  const result = new Float32Array(36);
-  result.set([FINITE(sun[0]), FINITE(sun[1]), FINITE(sun[2]), FINITE(lighting.sunIntensity, atmosphere.sunIntensity)], 0);
+  const fogDensity = FINITE(rawAtmosphere.fogDensity, 0.001);
+  const result = new Float32Array(40);
+  result.set([FINITE(sun[0]), FINITE(sun[1]), FINITE(sun[2]), skySunIntensity], 0);
   result.set([...atmosphere.moonDirection, atmosphere.moonIntensity], 4);
-  result.set([FINITE(sunColor[0]), FINITE(sunColor[1]), FINITE(sunColor[2]), atmosphere.turbidity], 8);
-  result.set([FINITE(moonColor[0]), FINITE(moonColor[1]), FINITE(moonColor[2]), atmosphere.cloudCoverage], 12);
+  result.set([...atmosphere.sunColor, atmosphere.turbidity], 8);
+  result.set([...atmosphere.moonColor, atmosphere.cloudCoverage], 12);
   result.set([FINITE(frame.cameraHeight, 0), atmosphere.animationTime, atmosphere.cloudDensity, atmosphere.windSpeed], 16);
   result.set([atmosphere.windDirection[0], atmosphere.windDirection[1], near, far], 20);
-  result.set([FINITE(rayleigh[0], 0.22), FINITE(rayleigh[1], 0.45), FINITE(rayleigh[2], 0.92), fogDensity], 24);
-  result.set([...atmosphere.groundColor, 0], 28);
-  result.set([...atmosphere.horizonColor, 0], 32);
+  result.set([...atmosphere.rayleighColor, fogDensity], 24);
+  result.set([...atmosphere.groundColor, atmosphere.skyMieDirectionalG], 28);
+  result.set([...atmosphere.horizonColor, atmosphere.skyExposure], 32);
+  result.set([atmosphere.skyRayleigh, atmosphere.skyMieCoefficient, atmosphere.sunAngularRadius, 0], 36);
   return result;
 }
 const FULLSCREEN_VERTEX = `
@@ -103,9 +112,10 @@ function fullscreenFragment(stage, inputCount) {
           vec3<f32>(0.92, 0.82, 0.70), params.data[7].xyz, params.data[8].xyz,
           params.data[4].x, params.data[2].w,
           params.data[0].w, params.data[1].w, params.data[4].y,
-          params.data[3].w, params.data[4].z, params.data[5].xy
+          params.data[3].w, params.data[4].z, params.data[5].xy,
+          params.data[9].x, params.data[9].y, params.data[7].w, params.data[9].z
         );
-        return vec4<f32>(color, 1.0);`;
+        return vec4<f32>(color * max(params.data[8].w, 0.0), 1.0);`;
       break;
     case "ibl-brdf":
       body = `
@@ -326,7 +336,7 @@ function fullscreenFragment(stage, inputCount) {
   const atmosphere = stage === "sky-atmosphere" ? PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL : "";
   return `
     ${atmosphere}
-    struct PassParams { data: array<vec4<f32>, 9> };
+    struct PassParams { data: array<vec4<f32>, 10> };
     @group(0) @binding(0) var<uniform> params: PassParams;
     @group(0) @binding(1) var linearSampler: sampler;
     ${inputs}
@@ -447,7 +457,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   function makeFullscreenPipeline(stage, targetFormat, inputNames) {
     const depthSlots = DEPTH_INPUTS[stage] || new Set();
     const layoutEntries = [
-      { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 144 } },
+      { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 160 } },
       { binding: 1, visibility: SHADER_STAGE.FRAGMENT, sampler: { type: "filtering" } },
       ...inputNames.map((_, index) => ({
         binding: index + 2, visibility: SHADER_STAGE.FRAGMENT,
@@ -467,7 +477,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       primitive: { topology: "triangle-list" }
     });
     const parameterBuffer = device.createBuffer({
-      label: "PStudio " + stage + " Parameters", size: 144,
+      label: "PStudio " + stage + " Parameters", size: 160,
       usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST")
     });
     const cached = { layout, pipeline, parameterBuffer, inputNames, depthSlots };
@@ -525,7 +535,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
           if (!parameterBuffer) {
             parameterBuffer = device.createBuffer({
               label: "PStudio Render Graph " + stage + " Mip " + mipLevel + " Parameters",
-              size: 144,
+              size: 160,
               usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST")
             });
             pipeline.mipParameterBuffers[mipLevel - 1] = parameterBuffer;
@@ -539,7 +549,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         }
         device.queue.writeBuffer(parameterBuffer, 0, params);
         const entries = [
-          { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 144 } },
+          { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 160 } },
           { binding: 1, resource: sampler }
         ];
         inputViews.forEach((view, index) => entries.push({ binding: index + 2, resource: view }));
