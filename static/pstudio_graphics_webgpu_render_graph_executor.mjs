@@ -167,7 +167,7 @@ function fullscreenFragment(stage, inputCount) {
           let local = vec3<f32>(radius * cos(phi), radius * sin(phi), sqrt(max(1.0 - xi.x, 0.0)));
           let direction = normalize(tangent * local.x + bitangent * local.y + normal * local.z);
           let sampleLongitude = atan2(direction.z, direction.x) / 6.28318530718 + 0.5;
-          let sampleLatitude = asin(clamp(direction.y, -1.0, 1.0)) / 3.14159265359 + 0.5;
+          let sampleLatitude = 0.5 - asin(clamp(direction.y, -1.0, 1.0)) / 3.14159265359;
           let environmentUv = vec2<f32>(fract(sampleLongitude), clamp(sampleLatitude, 0.001, 0.999));
           irradiance += textureSample(input0, linearSampler, environmentUv).rgb;
         }
@@ -204,7 +204,7 @@ function fullscreenFragment(stage, inputCount) {
           let nDotL = max(dot(normal, lightDirection), 0.0);
           if (nDotL > 0.0) {
             let sampleLongitude = atan2(lightDirection.z, lightDirection.x) / 6.28318530718 + 0.5;
-            let sampleLatitude = asin(clamp(lightDirection.y, -1.0, 1.0)) / 3.14159265359 + 0.5;
+            let sampleLatitude = 0.5 - asin(clamp(lightDirection.y, -1.0, 1.0)) / 3.14159265359;
             let environmentUv = vec2<f32>(fract(sampleLongitude), clamp(sampleLatitude, 0.001, 0.999));
             radianceSum += textureSampleLevel(input0, linearSampler, environmentUv, 0.0).rgb * nDotL;
             weightSum += nDotL;
