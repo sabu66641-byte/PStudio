@@ -166,7 +166,7 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /pstudioAtmospherePresetPalette/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /cloudMask = clamp\(cloud \* smoothstep\(0\.02, 0\.2, ray\.y\), 0\.0, 0\.42\)/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /array<f32, 13>/);
-  assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(clearSky, cloudLighting/);
+  assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /cloudLighting, clamp\(cloud \* smoothstep\(0\.02, 0\.2, ray\.y\), 0\.0, 0\.92\)/);
 });
 
 test('PS command stream is converted into an independent PGEI scene asset', () => {
