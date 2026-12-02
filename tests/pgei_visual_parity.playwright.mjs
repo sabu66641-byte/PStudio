@@ -492,10 +492,15 @@ async function capturePGEIAlternative() {
       const pgeiConversionMetrics = pvcs.snapshot().graph.nodes.find(node => node.id === 'pgei-scene-conversion')?.metrics || null;
       const pvcsStats = pgei.getPerformanceStats?.() || null;
       const originalWidth = pgei.canvas.width;
+      const originalGraphWidth = pgei.getPerformanceStats?.().renderGraphWidth || null;
       const override = pgei.applyPVCSFrameBudgetOverride({ scale: 0.8 });
+      await pgei.waitForResize?.();
       const scaledWidth = pgei.canvas.width;
+      const scaledGraphWidth = pgei.getPerformanceStats?.().renderGraphWidth || null;
       const rollbackApplied = override?.applied === true && pgei.rollbackPVCSFrameBudgetOverride(override.rollbackToken) === true;
+      await pgei.waitForResize?.();
       const restoredWidth = pgei.canvas.width;
+      const restoredGraphWidth = pgei.getPerformanceStats?.().renderGraphWidth || null;
       pvcs.setMonitoringEnabled(false);
       const temporalFrameAccepted = pgei.render(commands, { timeSeconds: 0.2666667, deltaSeconds: 1 / 60 });
       if (!temporalFrameAccepted) throw new Error("PGEI rejected the temporal stability frame.");
@@ -540,7 +545,8 @@ async function capturePGEIAlternative() {
           gpuSampleContext: pvcsStats?.gpuRenderSampleContext || null,
           captureContext: pvcsCapture.context,
           overrideApplied: override?.applied === true,
-          scaledWidth, originalWidth, restoredWidth, rollbackApplied
+          scaledWidth, originalWidth, restoredWidth, rollbackApplied,
+          originalGraphWidth, scaledGraphWidth, restoredGraphWidth
         },
         temporal: {
           frameCount: 2,
@@ -649,6 +655,9 @@ if (result.pvcs.gpuTiming) {
 }
 assert.equal(result.pvcs.overrideApplied, true, "PGEI PVCS must apply the reversible render-scale budget.");
 assert.ok(result.pvcs.scaledWidth < result.pvcs.originalWidth, "PGEI PVCS render scale must affect the drawing buffer.");
+assert.ok(result.pvcs.originalGraphWidth > 0, "PGEI Render Graph must report its allocated target width.");
+assert.ok(result.pvcs.scaledGraphWidth < result.pvcs.originalGraphWidth, "PVCS render scale must resize offscreen Render Graph targets, not only the canvas.");
+assert.equal(result.pvcs.restoredGraphWidth, result.pvcs.originalGraphWidth, "PVCS rollback must restore the original Render Graph target width.");
 assert.equal(result.pvcs.rollbackApplied, true);
 assert.equal(result.pvcs.restoredWidth, result.pvcs.originalWidth);
 assert.equal(result.rollback.incompatibleFrameRejected, true);

@@ -664,6 +664,13 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let graphExecutor = null;
   let graphSuite = null;
   let graphMaterialization = null;
+  let graphTargetWidth = 0;
+  let graphTargetHeight = 0;
+  let graphRequestedWidth = 0;
+  let graphRequestedHeight = 0;
+  let graphResizeGeneration = 0;
+  let graphResizePromise = Promise.resolve(true);
+  let graphOutputFormat = 'bgra8unorm';
   let graphRenderInFlight = false;
   let pendingGraphFrame = null;
   let graphUnavailable = false;
@@ -706,6 +713,9 @@ export function createPStudioPSCommandRenderer(options = {}) {
     legacyCanvas.style.display = 'none';
     const wasActive = active;
     active = true;
+    // The preview may have been initialized while its parent workspace was hidden.
+    // Re-measure after the PGEI canvas becomes the visible surface.
+    resize();
     if (!wasActive) {
       try { options.onActivation?.(Object.freeze({ frameId: frameSequence, backend: 'webgpu' })); } catch (_) {}
     }
@@ -820,6 +830,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
       renderWidth: Math.max(1, Number(canvas.width) || Math.round(viewport.width * viewport.pixelRatio)),
       renderHeight: Math.max(1, Number(canvas.height) || Math.round(viewport.height * viewport.pixelRatio)),
       renderPixelRatio: viewport.pixelRatio,
+      renderGraphWidth: graphTargetWidth || null,
+      renderGraphHeight: graphTargetHeight || null,
       renderEffects: Object.freeze({ ao: false, ssr: false, volumetricClouds: false, volumetricFog: false, contactShadows: false }),
       cpuFrameMs: lastCpuFrameMs, cpuRenderSubmitMs: lastCpuRenderSubmitMs, frameIntervalMs: lastFrameIntervalMs,
       gpuTimingFresh: gpu.gpuTimingFresh === true, gpuRenderMs, gpuTimingAvailable: gpu.gpuTimingAvailable === true,
@@ -848,6 +860,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       if (typeof globalThis.requestAnimationFrame !== 'function') return false;
       await new Promise(resolve => globalThis.requestAnimationFrame(resolve));
     }
+    if (await graphResizePromise !== true) return false;
     // A submitted WebGPU command buffer is not necessarily complete. The adapter
     // owns the queue fence, so completion is acknowledged only after waitIdle().
     if (await runtime.waitIdle?.() !== true) return false;
@@ -994,6 +1007,78 @@ export function createPStudioPSCommandRenderer(options = {}) {
     return { width: Math.max(1,Math.round(rect.width || 960)), height: Math.max(1,Math.round(rect.height || 540)),
       pixelRatio: clamp(finite(globalThis.devicePixelRatio,1) * renderScale,0.65,2) };
   }
+  function createSizedGraphSuite(width, height) {
+    return graphExecutor.createSuite({
+      prefix: 'pstudio.pgei.ps',
+      width,
+      height,
+      outputFormat: graphOutputFormat,
+      features: PGEI_GRAPH_FEATURES
+    });
+  }
+  async function materializeSizedGraphSuite(suite) {
+    return suite.graph.materialize({
+      plan: suite.plan,
+      backend: graphExecutor.backend,
+      resources: { [suite.resources.outputSurface]: runtime.getCurrentSurfaceView() }
+    });
+  }
+  function requestGraphResize(width, height) {
+    const nextWidth = Math.max(1, Math.floor(Number(width) || 1));
+    const nextHeight = Math.max(1, Math.floor(Number(height) || 1));
+    if (!graphExecutor || !graphSuite || !graphMaterialization) return graphResizePromise;
+    if (nextWidth === graphRequestedWidth && nextHeight === graphRequestedHeight) return graphResizePromise;
+
+    graphRequestedWidth = nextWidth;
+    graphRequestedHeight = nextHeight;
+    const generation = ++graphResizeGeneration;
+
+    if (nextWidth === graphTargetWidth && nextHeight === graphTargetHeight) {
+      graphResizePromise = graphResizePromise.catch(() => false).then(() => !disposed && !fallbackLocked);
+      return graphResizePromise;
+    }
+
+    graphResizePromise = graphResizePromise.catch(() => false).then(async () => {
+      if (disposed || fallbackLocked || generation !== graphResizeGeneration) return false;
+      const nextSuite = createSizedGraphSuite(nextWidth, nextHeight);
+      let nextMaterialization = null;
+      try {
+        nextMaterialization = await materializeSizedGraphSuite(nextSuite);
+        if (disposed || fallbackLocked || generation !== graphResizeGeneration) {
+          await nextMaterialization?.release?.();
+          nextSuite.dispose();
+          return false;
+        }
+        if (runtime?.waitIdle && await runtime.waitIdle() !== true) {
+          throw new Error('PGEI could not complete the GPU queue before replacing resized Render Graph resources.');
+        }
+        if (disposed || fallbackLocked || generation !== graphResizeGeneration) {
+          await nextMaterialization?.release?.();
+          nextSuite.dispose();
+          return false;
+        }
+        const previousSuite = graphSuite;
+        const previousMaterialization = graphMaterialization;
+        graphSuite = nextSuite;
+        graphMaterialization = nextMaterialization;
+        graphTargetWidth = nextWidth;
+        graphTargetHeight = nextHeight;
+        try { await previousMaterialization?.release?.(); } catch (error) {
+          console.warn('[PStudio] PGEI old Render Graph resources could not be released cleanly.', error);
+        }
+        try { previousSuite?.dispose?.(); } catch (_) {}
+        return true;
+      } catch (error) {
+        try { await nextMaterialization?.release?.(); } catch (_) {}
+        try { nextSuite.dispose(); } catch (_) {}
+        throw error;
+      }
+    }).catch(error => {
+      if (!disposed && generation === graphResizeGeneration) showLegacy(error, lastRenderSignature);
+      return false;
+    });
+    return graphResizePromise;
+  }
   async function initialize() {
     if (disposed) throw new Error('PGEI PS command renderer is disposed.');
     if (initialized) return active || runtime?.getState?.().state === 'ready';
@@ -1044,18 +1129,13 @@ export function createPStudioPSCommandRenderer(options = {}) {
               features: PGEI_GRAPH_FEATURES
             }
           });
-          graphSuite = graphExecutor.createSuite({
-            prefix: 'pstudio.pgei.ps',
-            width: Math.max(1, Math.round(viewport.width * viewport.pixelRatio)),
-            height: Math.max(1, Math.round(viewport.height * viewport.pixelRatio)),
-            outputFormat: capabilities.format || 'bgra8unorm',
-            features: PGEI_GRAPH_FEATURES
-          });
-          graphMaterialization = await graphSuite.graph.materialize({
-            plan: graphSuite.plan,
-            backend: graphExecutor.backend,
-            resources: { [graphSuite.resources.outputSurface]: runtime.getCurrentSurfaceView() }
-          });
+          graphOutputFormat = capabilities.format || 'bgra8unorm';
+          graphTargetWidth = Math.max(1, Math.round(viewport.width * viewport.pixelRatio));
+          graphTargetHeight = Math.max(1, Math.round(viewport.height * viewport.pixelRatio));
+          graphRequestedWidth = graphTargetWidth;
+          graphRequestedHeight = graphTargetHeight;
+          graphSuite = createSizedGraphSuite(graphTargetWidth, graphTargetHeight);
+          graphMaterialization = await materializeSizedGraphSuite(graphSuite);
         } catch (graphError) {
           graphUnavailable = true;
           try { graphMaterialization?.release?.(); } catch (_) {}
@@ -1133,6 +1213,10 @@ export function createPStudioPSCommandRenderer(options = {}) {
     graphRenderInFlight = true;
     try {
       while (pendingGraphFrame && !disposed && !fallbackLocked) {
+        if (await graphResizePromise !== true) {
+          if (!fallbackLocked && !disposed) throw new Error('PGEI Render Graph viewport resources are not ready.');
+          break;
+        }
         const pending = pendingGraphFrame;
         pendingGraphFrame = null;
         graphExecutor.setFrame(pending.frame);
@@ -1304,7 +1388,13 @@ export function createPStudioPSCommandRenderer(options = {}) {
     const viewport = dimensions();
     runtime.resize(viewport.width,viewport.height,viewport.pixelRatio);
     camera.setViewport(viewport);
+    const width = Math.max(1, Math.round(viewport.width * viewport.pixelRatio));
+    const height = Math.max(1, Math.round(viewport.height * viewport.pixelRatio));
+    void requestGraphResize(width, height);
     return true;
+  }
+  async function waitForResize() {
+    return await graphResizePromise === true;
   }
   function dispose() {
     if (disposed) return false;
@@ -1316,13 +1406,24 @@ export function createPStudioPSCommandRenderer(options = {}) {
     graphSuite = null;
     try { graphExecutor?.dispose?.(); } catch (_) {}
     graphExecutor = null;
+    resizeObserver?.disconnect?.();
+    graphResizeGeneration += 1;
     runtime?.dispose?.();
     canvas.remove?.();
     active = false;
     return true;
   }
   globalThis.addEventListener?.('resize',resize);
-  return Object.freeze({kind:'pstudio-pgei-ps-command-renderer',canvas,initialize,render,resize,
+  let resizeObserver = null;
+  const ResizeObserverCtor = globalThis.ResizeObserver;
+  if (typeof ResizeObserverCtor === 'function') {
+    resizeObserver = new ResizeObserverCtor(() => {
+      if (active && !disposed) resize();
+    });
+    const resizeTarget = canvas.parentElement || legacyCanvas.parentElement;
+    if (resizeTarget) resizeObserver.observe(resizeTarget);
+  }
+  return Object.freeze({kind:'pstudio-pgei-ps-command-renderer',canvas,initialize,render,resize,waitForResize,
     inspect: commands => inspectPStudioPGEICompatibility(commands, {
       models: modelAssets,
       allowStudioEnvironment: options.allowStudioEnvironment === true,
