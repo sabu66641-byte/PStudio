@@ -674,7 +674,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let fallbackSignature = '';
   let revision = 0;
   let frameSequence = 0;
-  let presentedFrameSequence = 0;
+  let submittedFrameSequence = 0;
+  let completedFrameSequence = 0;
   let lastCommands = null;
   let lastSceneId = 'pstudio.ps-command-scene';
   let renderScale = 1;
@@ -830,8 +831,25 @@ export function createPStudioPSCommandRenderer(options = {}) {
       gpuRenderSampleContext: lastPvcsGpuSampleContext
     });
   }
+  async function waitForFrame(sequence = frameSequence) {
+    const expected = Math.floor(Number(sequence));
+    if (!Number.isSafeInteger(expected) || expected < 1 || expected > frameSequence) return false;
+    while (submittedFrameSequence < expected) {
+      if (disposed || fallbackLocked || runtime?.getState?.().state !== 'ready') return false;
+      if (typeof globalThis.requestAnimationFrame !== 'function') return false;
+      await new Promise(resolve => globalThis.requestAnimationFrame(resolve));
+    }
+    // A submitted WebGPU command buffer is not necessarily complete. The adapter
+    // owns the queue fence, so completion is acknowledged only after waitIdle().
+    if (await runtime.waitIdle?.() !== true) return false;
+    completedFrameSequence = Math.max(completedFrameSequence, expected);
+    return completedFrameSequence >= expected;
+  }
   async function capturePVCSFrame(captureOptions = {}) {
     if (!active || disposed) throw new Error('PGEI must be the active renderer before capturing a PVCS frame. active=' + active + ' disposed=' + disposed + ' fallbackLocked=' + fallbackLocked + ' lastError=' + String(lastError?.message || '') + ' runtime=' + JSON.stringify(runtime?.getState?.() || null));
+    if (completedFrameSequence < submittedFrameSequence) {
+      throw new Error('PGEI PVCS capture requires the latest submitted frame to finish; call waitForFrame() before capture.');
+    }
     if (typeof globalThis.createImageBitmap !== 'function') throw new Error('This browser cannot snapshot the active WebGPU canvas for PVCS visual comparison.');
     const maxWidth = clamp(Math.floor(finite(captureOptions.maxWidth, 640)), 32, 1024);
     const maxHeight = clamp(Math.floor(finite(captureOptions.maxHeight, 360)), 18, 1024);
@@ -1039,7 +1057,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
             materialized: graphMaterialization,
             outputSurface: runtime.getCurrentSurfaceView()
           });
-          presentedFrameSequence = Math.max(presentedFrameSequence, Number(pending.frame?.frameSequence) || 0);
+          submittedFrameSequence = Math.max(submittedFrameSequence, Number(pending.frame?.frameSequence) || 0);
         } catch (error) {
           forgetPVCSGpuFrame(gpuSourceFrameSequence);
           throw error;
@@ -1151,7 +1169,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       lastCpuRenderSubmitMs = Math.max(0, pvcsNow() - submitStartedAt);
       if (pvcsFrameState.enabled) pvcsFrameState.profiler.recordStage?.('webgpu-render-submit', lastCpuRenderSubmitMs, { context: pvcsFrameState.context });
       if (result) {
-        presentedFrameSequence = Math.max(presentedFrameSequence, submittedFrameSequence);
+        submittedFrameSequence = Math.max(submittedFrameSequence, submittedFrameSequence);
         showPGEI();
       }
       finishPVCSFrame(pvcsFrameState, frameStartedAt);
@@ -1218,8 +1236,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
     }),
     invalidateAsset,retryModelAsset,getModelStatus,
     getMetrics:()=>Object.freeze({ ...(runtime?.getMetrics?.() || {}), ...getPerformanceStats() }),
-    getPerformanceStats, capturePVCSFrame, applyPVCSFrameBudgetOverride, rollbackPVCSFrameBudgetOverride,
-    isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,presentedFrameSequence,
+    getPerformanceStats, waitForFrame, capturePVCSFrame, applyPVCSFrameBudgetOverride, rollbackPVCSFrameBudgetOverride,
+    isActive:()=>active, getState:()=>Object.freeze({initialized,active,disposed,revision,frameSequence,submittedFrameSequence,completedFrameSequence,
       modelCount:modelAssets.size,modelsLoading:modelPromises.size,lastError:lastError?.message||null,
       fallbackLocked, graphAvailable:!!graphExecutor&&!graphUnavailable,
       compatibility:lastCompatibility,
