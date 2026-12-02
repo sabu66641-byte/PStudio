@@ -326,7 +326,7 @@ function fullscreenFragment(stage, inputCount) {
   const atmosphere = stage === "sky-atmosphere" ? PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL : "";
   return `
     ${atmosphere}
-    struct PassParams { data: array<vec4<f32>, 7> };
+    struct PassParams { data: array<vec4<f32>, 9> };
     @group(0) @binding(0) var<uniform> params: PassParams;
     @group(0) @binding(1) var linearSampler: sampler;
     ${inputs}
@@ -467,7 +467,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       primitive: { topology: "triangle-list" }
     });
     const parameterBuffer = device.createBuffer({
-      label: "PStudio " + stage + " Parameters", size: 112,
+      label: "PStudio " + stage + " Parameters", size: 144,
       usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST")
     });
     const cached = { layout, pipeline, parameterBuffer, inputNames, depthSlots };
@@ -525,7 +525,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
           if (!parameterBuffer) {
             parameterBuffer = device.createBuffer({
               label: "PStudio Render Graph " + stage + " Mip " + mipLevel + " Parameters",
-              size: 112,
+              size: 144,
               usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST")
             });
             pipeline.mipParameterBuffers[mipLevel - 1] = parameterBuffer;
@@ -539,7 +539,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         }
         device.queue.writeBuffer(parameterBuffer, 0, params);
         const entries = [
-          { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 112 } },
+          { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 144 } },
           { binding: 1, resource: sampler }
         ];
         inputViews.forEach((view, index) => entries.push({ binding: index + 2, resource: view }));
