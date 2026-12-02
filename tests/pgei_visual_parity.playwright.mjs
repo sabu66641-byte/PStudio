@@ -109,13 +109,13 @@ async function captureLegacyReference() {
           { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 }
         ]],
         ["pgei-parity-materials", [
-          { type: "material", color: "#8dbde8", metalness: 0.08, roughness: 0.2 },
+          { type: "material", color: "#8dbde8", metalness: 0.08, roughness: 0.2, doubleSided: true },
           { type: "sphere", x: -1.55, y: 0, z: 0, radius: 0.78 },
-          { type: "material", color: "#c7834f", metalness: 0.78, roughness: 0.27 },
+          { type: "material", color: "#c7834f", metalness: 0.78, roughness: 0.27, doubleSided: true },
           { type: "cube", x: 0, y: 0, z: 0, size: 1.35, rotationX: 0.18, rotationY: 0.42 },
-          { type: "material", color: "#d9e0e9", metalness: 0.66, roughness: 0.12 },
+          { type: "material", color: "#d9e0e9", metalness: 0.66, roughness: 0.12, doubleSided: true },
           { type: "cylinder", x: 1.65, y: -0.05, z: 0, height: 1.6, radius: 0.58 },
-          { type: "material", color: "#536271", metalness: 0.02, roughness: 0.92 },
+          { type: "material", color: "#536271", metalness: 0.02, roughness: 0.92, doubleSided: true },
           { type: "plane", x: 0, y: -0.92, z: 0, width: 10, depth: 10 }
         ]]
       ]);
