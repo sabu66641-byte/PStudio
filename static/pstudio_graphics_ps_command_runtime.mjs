@@ -527,7 +527,13 @@ function collectCommandData(commandMap, options = {}) {
       }
       if (command.type === 'camera' || command.type === 'environment' || command.type === 'light' ||
           command.type === 'material' || command.type === 'model_material' || command.type === 'toon_material') {
-        if (command.type === 'material') Object.assign(ownerMaterial, command);
+        if (command.type === 'material') {
+          // Preserve the legacy PS command contract: material changes roughness,
+          // metalness and shader state; primitive color is authored on the draw
+          // command itself. The legacy renderer does not consume material.color.
+          const { color: _legacyIgnoredColor, ...materialState } = command;
+          Object.assign(ownerMaterial, materialState);
+        }
         if (command.type === 'toon_material') Object.assign(ownerMaterial, { shader: 'toon' });
         if (command.type === 'light') {
           if (lights.length >= 8) throw new RangeError('PGEI direct scene path supports up to eight additional PS lights.');
