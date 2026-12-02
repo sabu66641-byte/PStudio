@@ -447,7 +447,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   function makeFullscreenPipeline(stage, targetFormat, inputNames) {
     const depthSlots = DEPTH_INPUTS[stage] || new Set();
     const layoutEntries = [
-      { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 112 } },
+      { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 144 } },
       { binding: 1, visibility: SHADER_STAGE.FRAGMENT, sampler: { type: "filtering" } },
       ...inputNames.map((_, index) => ({
         binding: index + 2, visibility: SHADER_STAGE.FRAGMENT,
