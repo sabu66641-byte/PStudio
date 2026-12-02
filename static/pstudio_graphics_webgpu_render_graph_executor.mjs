@@ -8,6 +8,13 @@ const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM
 const SHADER_STAGE = Object.freeze({ VERTEX: 1, FRAGMENT: 2 });
 const DEPTH_INPUTS = Object.freeze({ "water-depth": new Set([0]), "volumetric-lighting": new Set([1, 2]) });
 const FINITE = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+const clamp = (value, min, max) => {
+  const lower = Number(min);
+  const upper = Number(max);
+  const numeric = Number(value);
+  const safe = Number.isFinite(numeric) ? numeric : lower;
+  return Math.min(upper, Math.max(lower, safe));
+};
 
 function usageFlag(name) {
   const values = globalThis.GPUTextureUsage || TEXTURE_USAGE;
