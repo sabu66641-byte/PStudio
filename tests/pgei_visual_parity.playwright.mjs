@@ -207,13 +207,12 @@ async function capturePGEIAlternative() {
       window.__pgeiQueueSubmits = [];
       window.__pgeiContextUnconfigureCalls = [];
       window.__pgeiTimeline = [{ at: performance.now(), event: 'init-script' }];
-      // Exercise the same Render Graph path selected by an explicit production PGEI opt-in.
-      // Diagnostic pass: keep all production defaults except shadows so
-      // the browser capture can isolate shadow-map corruption from scene/PBR.
+      // Exercise the production directional-shadow path. Keep only the depth
+      // prepass disabled so the opaque pass must initialize its own depth target.
       window.PStudioFeatureFlags = {
         ...(window.PStudioFeatureFlags || {}),
         pgeiRenderGraph: true,
-        pgeiGraphFeatures: { shadows: false, depth: false }
+        pgeiGraphFeatures: { shadows: true, depth: false }
       };
       window.__pgeiDeviceLosses = [];
       window.__pgeiGpuErrors = [];
