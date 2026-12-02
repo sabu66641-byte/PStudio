@@ -208,7 +208,13 @@ async function capturePGEIAlternative() {
       window.__pgeiContextUnconfigureCalls = [];
       window.__pgeiTimeline = [{ at: performance.now(), event: 'init-script' }];
       // Exercise the same Render Graph path selected by an explicit production PGEI opt-in.
-      window.PStudioFeatureFlags = { ...(window.PStudioFeatureFlags || {}), pgeiRenderGraph: true };
+      // Diagnostic pass: keep all production defaults except shadows so
+      // the browser capture can isolate shadow-map corruption from scene/PBR.
+      window.PStudioFeatureFlags = {
+        ...(window.PStudioFeatureFlags || {}),
+        pgeiRenderGraph: true,
+        pgeiGraphFeatures: { shadows: false }
+      };
       window.__pgeiDeviceLosses = [];
       window.__pgeiGpuErrors = [];
       const wrappedInstanceDevices = new WeakSet();
