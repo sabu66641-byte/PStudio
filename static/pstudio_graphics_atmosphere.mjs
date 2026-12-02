@@ -137,20 +137,24 @@ const direction2 = value => {
 };
 function colorToLinear(value, fallback) {
   let components = null;
+  let encodedSrgb = false;
   if (typeof value === 'string') {
     const match = value.trim().match(/^#?([0-9a-f]{6})$/i);
     if (match) {
+      encodedSrgb = true;
       components = [0, 2, 4].map(offset => parseInt(match[1].slice(offset, offset + 2), 16) / 255);
     }
   } else if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+    // Numeric vectors in PStudio environment state are already linear-light values.
     components = Array.from(value).slice(0, 3).map(Number);
   } else if (value && typeof value === 'object') {
     components = [Number(value.r), Number(value.g), Number(value.b)];
   }
   if (!components || components.length !== 3 || !components.every(Number.isFinite)) return fallback.slice();
   return components.map(channel => {
-    const srgb = Math.max(0, Math.min(1, channel));
-    return srgb <= 0.04045 ? srgb / 12.92 : Math.pow((srgb + 0.055) / 1.055, 2.4);
+    const value01 = Math.max(0, Math.min(1, channel));
+    if (!encodedSrgb) return value01;
+    return value01 <= 0.04045 ? value01 / 12.92 : Math.pow((value01 + 0.055) / 1.055, 2.4);
   });
 }
 
