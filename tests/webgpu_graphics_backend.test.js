@@ -193,7 +193,12 @@ test('Graphics Core rehydrates GPU resources, shaders, pipelines and lighting on
 test('independent Graphics Core submits a materialized WebGPU render pass to its configured surface', async () => {
   const { device, calls } = fakeDevice();
   const surfaceTexture = { createView() { return { surfaceView: true }; } };
-  const surfaceContext = { configure() {}, getCurrentTexture() { return surfaceTexture; }, unconfigure() {} };
+  let surfaceConfiguration = null;
+  const surfaceContext = {
+    configure(value) { surfaceConfiguration = value; },
+    getCurrentTexture() { return surfaceTexture; },
+    unconfigure() {}
+  };
   const canvas = { width: 64, height: 64, getContext(type) { return type === 'webgpu' ? surfaceContext : null; } };
   const runtime = createPStudioWebGPUGraphicsBackend({ device, canvas, context: surfaceContext, format: 'bgra8unorm' });
   const hal = {
@@ -206,6 +211,10 @@ test('independent Graphics Core submits a materialized WebGPU render pass to its
   const { createPStudioGraphicsCore } = require('../static/pstudio_graphics_core.mjs');
   const core = createPStudioGraphicsCore({ hal, gpuRuntime: runtime });
   await core.renderer.initialize();
+  assert.ok((surfaceConfiguration?.usage & 1) === 1,
+    'PGEI canvas configuration must include COPY_SRC for calibrated PVCS readback');
+  assert.ok((surfaceConfiguration?.usage & 16) === 16,
+    'PGEI canvas configuration must retain RENDER_ATTACHMENT usage');
   core.shaders.register({ id: 'slice.vertex', stage: 'vertex', language: 'wgsl', source: '@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { var p = array<vec2<f32>, 3>(vec2<f32>(0.0, 0.5), vec2<f32>(-0.5, -0.5), vec2<f32>(0.5, -0.5)); return vec4<f32>(p[i], 0.0, 1.0); }' });
   core.shaders.register({ id: 'slice.fragment', stage: 'fragment', language: 'wgsl', source: '@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(0.2, 0.4, 0.8, 1.0); }' });
   await core.compileShader('slice.vertex', {}, { backend: 'webgpu' });
