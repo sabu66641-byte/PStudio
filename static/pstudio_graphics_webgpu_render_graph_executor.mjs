@@ -203,7 +203,7 @@ function fullscreenFragment(stage, inputCount) {
             let sampleLongitude = atan2(lightDirection.z, lightDirection.x) / 6.28318530718 + 0.5;
             let sampleLatitude = asin(clamp(lightDirection.y, -1.0, 1.0)) / 3.14159265359 + 0.5;
             let environmentUv = vec2<f32>(fract(sampleLongitude), clamp(sampleLatitude, 0.001, 0.999));
-            radianceSum += textureSample(input0, linearSampler, environmentUv).rgb * nDotL;
+            radianceSum += textureSampleLevel(input0, linearSampler, environmentUv, 0.0).rgb * nDotL;
             weightSum += nDotL;
           }
         }
@@ -412,7 +412,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       const mipLevelCount = Math.max(1, Math.min(maxMipLevels, Math.floor(Number(descriptor.mipLevelCount) || 1)));
       const isDepth = String(descriptor.format || "").startsWith("depth");
       let usage = usageFlag("RENDER_ATTACHMENT") | usageFlag("TEXTURE_BINDING") | usageFlag("COPY_SRC") | usageFlag("COPY_DST");
-      if ((descriptor.usage || []).includes("storage-write")) usage |= usageFlag("STORAGE_BINDING");
+      if (!isDepth && (descriptor.usage || []).includes("storage-write")) usage |= usageFlag("STORAGE_BINDING");
       const texture = device.createTexture({
         label: "PStudio Render Graph " + descriptor.id,
         size: [width, height, 1], mipLevelCount,

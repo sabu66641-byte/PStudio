@@ -520,8 +520,21 @@ test('PGEI Render Graph GPU resource allocation preserves bounded mip chains', a
   });
   assert.equal(textureDescriptors[1].mipLevelCount, 5);
   assert.equal(bounded.mipLevelCount, 5);
+  const depthResource = await executor.backend.createResource({
+    id: 'depth-no-storage-test', width: 16, height: 8, format: 'depth32float', usage: ['storage-write']
+  });
+  const storageResource = await executor.backend.createResource({
+    id: 'color-storage-test', width: 16, height: 8, format: 'rgba16float', usage: ['storage-write']
+  });
+  const storageBinding = globalThis.GPUTextureUsage?.STORAGE_BINDING ?? 8;
+  assert.equal((textureDescriptors[2].usage & storageBinding) !== 0, false,
+    'depth formats must not receive the incompatible storage binding usage');
+  assert.equal((textureDescriptors[3].usage & storageBinding) !== 0, true,
+    'color resources that request storage writes must retain storage binding usage');
   resource.texture.destroy();
   bounded.texture.destroy();
+  depthResource.texture.destroy();
+  storageResource.texture.destroy();
   executor.dispose();
 });
 
