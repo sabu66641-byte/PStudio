@@ -425,7 +425,7 @@ test('PGEI Render Graph clamps IBL roughness uniforms before recording fullscree
       }
     });
     assert.equal(writes.length, 1);
-    assert.equal(writes[0][22], 0.045, 'roughness must be clamped to the supported GGX minimum');
+    assert.ok(Math.abs(writes[0][22] - 0.045) < 1e-6, 'roughness must be clamped to the supported GGX minimum within Float32 precision');
   } finally {
     executor.dispose();
   }
