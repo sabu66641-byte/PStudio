@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
+  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
   const device = {
     queue: {
       writeBuffer(buffer, offset, data, dataOffset, size) {
@@ -55,7 +55,8 @@ function fakeDevice() {
     },
     createCommandEncoder() {
       return {
-        beginRenderPass() {
+        beginRenderPass(descriptor = {}) {
+          stats.clearValues.push(descriptor.colorAttachments?.[0]?.clearValue ?? null);
           return {
             setPipeline() {}, setBindGroup() {}, setVertexBuffer() {}, setIndexBuffer() {},
             draw(vertexCount, instanceCount = 1, firstVertex = 0) { stats.drawCalls++; stats.instanceCounts.push(instanceCount); stats.drawRanges.push({ first:firstVertex,count:vertexCount,indexed:false }); }, drawIndexed(indexCount, instanceCount = 1, firstIndex = 0) { stats.indexedDraws++; stats.drawCalls++; stats.instanceCounts.push(instanceCount); stats.drawRanges.push({ first:firstIndex,count:indexCount,indexed:true }); }, end() {}
@@ -82,7 +83,8 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
       indices: new Uint16Array([0, 1, 2])
     }],
     materials: [{ id: 'mat.pbr', model: 'pbr', baseColor: [0.8, 0.6, 0.4, 1], roughness: 0.5, emissive: [0.02, 0.01, 0.005] }],
-    entities: [{ id: 'triangle', geometryId: 'geo.triangle', materialId: 'mat.pbr' }]
+    entities: [{ id: 'triangle', geometryId: 'geo.triangle', materialId: 'mat.pbr' }],
+    clearColor: [0.2, 0.3, 0.4, 1]
   });
   const { device, stats } = fakeDevice();
   const canvas = { width: 640, height: 360 };
@@ -98,6 +100,8 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   };
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 1);
+  assert.deepEqual(stats.clearValues[0], { r: 0.2, g: 0.3, b: 0.4, a: 1 },
+    'scene clear colors must be converted to the GPUColor dictionary expected by WebGPU');
   assert.equal(stats.indexedDraws, 1);
   assert.equal(stats.buffers, 7);
   assert.equal(stats.textures, 16, 'depth, IBL, shadow, ten base material slots and one extension array are cached');
