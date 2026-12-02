@@ -762,7 +762,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
-          shadowView: shadowDepth ? viewOf(shadowDepth) : undefined,
+          shadowView: frame.features?.shadows === false ? undefined : shadowDepth ? viewOf(shadowDepth) : undefined,
           shadowViewProjection: frame.shadowViewProjection,
           iblView: viewOf(ibl), iblMaxMipLevel: Math.max(0, Number(ibl?.mipLevelCount || ibl?.descriptor?.mipLevelCount || 1) - 1),
           iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
@@ -792,7 +792,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
-          shadowView: shadowDepth ? viewOf(shadowDepth) : undefined,
+          shadowView: frame.features?.shadows === false ? undefined : shadowDepth ? viewOf(shadowDepth) : undefined,
           shadowViewProjection: frame.shadowViewProjection,
           iblView: viewOf(ibl), iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
           brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
