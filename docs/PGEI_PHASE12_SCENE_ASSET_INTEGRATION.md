@@ -134,3 +134,13 @@ Current promotion blockers remain:
 - Loader regression coverage verifies transformed instance world positions, Scene Node parentage, malformed node rejection, and that morph-enabled GLB data survives PS conversion into the deformation evaluator.
 
 These GLB improvements increase data-path coverage but do not close all GLTF extension/codec, animation blending, or actual-image parity gates.
+
+
+## 2026-12-02 integration hardening status
+
+- The Render Graph opaque pass now clears its own depth attachment when the depth prepass is disabled. Previously, the pass loaded an uninitialized depth texture, which could reject every scene fragment. The browser regression now compares a one-cube PGEI frame with an empty-scene frame using the same camera and atmosphere, so a detailed sky alone cannot satisfy the geometry-present check.
+- PS material compatibility now follows the legacy command contract: `material` updates shader/roughness/metalness state; primitive color belongs to the primitive draw command. PGEI no longer gives `material.color` semantics that the existing renderer does not implement.
+- PVCS now records CPU encoding/submission elapsed time for 14 PGEI Render Graph handlers as distinct `cpu-stage` nodes. These values are not GPU execution timings. GPU timing remains timestamp-query-only when supported; otherwise it is reported as unavailable.
+- Browser CI verifies the PGEI opaque-pass PVCS sample. The latest observed run at this note, [#46847447594](https://github.com/sabu66641-byte/PStudio/actions/runs/46847447594), passed the repository tests, PGEI standalone tests, and Windows adapter compile, but the real-browser Three.js/PGEI image gate still failed (mean absolute difference 73.998; changed-pixel ratio 0.999757). The macOS compile was still pending at that observation.
+
+**Promotion remains blocked.** The environment/lighting/material image mismatch, protected Nov 24 sky parity, IDE/Inspector ownership, water/GI/volumetrics, production post/VFX, full GLTF codec coverage, temporal stability and device-loss rollback gates must pass before default-renderer promotion. This PR remains Draft; no main merge is authorized by these partial results.
