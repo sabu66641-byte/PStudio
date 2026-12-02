@@ -93,7 +93,7 @@ const WGSL = [
 '}',
 'fn directionToLatLong(direction: vec3<f32>) -> vec2<f32> {',
 '  let d = normalize(direction);',
-'  return vec2<f32>(atan2(d.z, d.x) / 6.28318530718 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.14159265359 + 0.5);',
+'  return vec2<f32>(atan2(d.z, d.x) / 6.28318530718 + 0.5, 0.5 - asin(clamp(d.y, -1.0, 1.0)) / 3.14159265359);',
 '}',
 'fn shadowVisibility(worldPosition: vec3<f32>) -> f32 {',
 '  let enabled = frame.lightCount.y >= 0.5;',
