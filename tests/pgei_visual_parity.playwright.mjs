@@ -384,12 +384,22 @@ async function capturePGEIAlternative() {
         if (!context) throw new Error('PGEI GPU readback presentation context is unavailable.');
         context.putImageData(image, 0, 0);
         let luminance = 0;
+        let squaredLuminance = 0;
+        const uniqueColors = new Set();
         for (let offset = 0; offset < pixels.length; offset += 4) {
-          luminance += 0.2126 * pixels[offset] + 0.7152 * pixels[offset + 1] + 0.0722 * pixels[offset + 2];
+          const value = 0.2126 * pixels[offset] + 0.7152 * pixels[offset + 1] + 0.0722 * pixels[offset + 2];
+          luminance += value;
+          squaredLuminance += value * value;
+          uniqueColors.add((pixels[offset] << 16) | (pixels[offset + 1] << 8) | pixels[offset + 2]);
         }
+        const pixelCount = width * height;
+        const meanLuminance = luminance / pixelCount / 255;
+        const luminanceStdDev = Math.sqrt(Math.max(0, squaredLuminance / pixelCount - Math.pow(luminance / pixelCount, 2))) / 255;
         return {
           width, height, data: Array.from(pixels),
-          meanLuminance: luminance / (width * height) / 255,
+          meanLuminance,
+          luminanceStdDev,
+          uniqueColorCount: uniqueColors.size,
           dataUrl: output.toDataURL('image/png'),
           readback: captured.metrics
         };
@@ -578,6 +588,8 @@ const result = {
   legacy: { meanLuminance: legacy.frame.meanLuminance },
   pgei: {
     meanLuminance: alternative.captures.pgei.meanLuminance,
+    luminanceStdDev: alternative.captures.pgei.luminanceStdDev,
+    uniqueColorCount: alternative.captures.pgei.uniqueColorCount,
     minimalProbeMeanLuminance: alternative.minimalProbeMeanLuminance,
     minimalProbeImmediateMeanLuminance: alternative.minimalProbeImmediateMeanLuminance,
     minimalProbeImmediateCanvas: alternative.minimalProbeImmediateCanvas,
@@ -616,6 +628,7 @@ assert.equal(result.webgpu.baseline?.queueCompleted, true, "A plain WebGPU clear
 assert.ok(result.legacy.meanLuminance > 0.015, "Three.js reference must not be blank: luminance=" + result.legacy.meanLuminance + " backend=" + JSON.stringify(legacy.backend) + " canvas=" + JSON.stringify(legacy.canvas) + " rendererStats=" + JSON.stringify(legacy.rendererStats) + " errors=" + JSON.stringify(legacy.pageErrors));
 assert.ok(result.pgei.meanLuminance > 0.015,
   "PGEI image must not be blank: " + JSON.stringify({
+
     meanLuminance: result.pgei.meanLuminance,
     minimalProbeMeanLuminance: result.pgei.minimalProbeMeanLuminance,
     minimalProbeImmediateMeanLuminance: result.pgei.minimalProbeImmediateMeanLuminance,
@@ -628,6 +641,10 @@ assert.ok(result.pgei.meanLuminance > 0.015,
     rendererState: result.pgei.rendererState,
     pageErrors: alternative.pageErrors
   }));
+assert.ok(result.pgei.luminanceStdDev > 0.015,
+  "PGEI readback is effectively a flat/white image; luminance standard deviation=" + result.pgei.luminanceStdDev);
+assert.ok(result.pgei.uniqueColorCount > 32,
+  "PGEI readback does not contain enough distinct scene colors: " + result.pgei.uniqueColorCount);
 assert.deepEqual(result.pgei.gpuErrors, [],
   "PGEI must not submit invalid WebGPU pipelines or commands: " + JSON.stringify(result.pgei.gpuErrors));
 assert.equal(result.pgei.deviceLosses.length, 0,
