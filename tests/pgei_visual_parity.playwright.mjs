@@ -213,7 +213,7 @@ async function capturePGEIAlternative() {
       window.PStudioFeatureFlags = {
         ...(window.PStudioFeatureFlags || {}),
         pgeiRenderGraph: true,
-        pgeiGraphFeatures: { shadows: false }
+        pgeiGraphFeatures: { shadows: false, depth: false }
       };
       window.__pgeiDeviceLosses = [];
       window.__pgeiGpuErrors = [];
