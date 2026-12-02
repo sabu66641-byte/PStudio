@@ -6,6 +6,96 @@ export const PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL = String.raw`
 const PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 45.0;
 const PSTUDIO_ATMOSPHERE_PI: f32 = 3.141592653589793;
 
+fn pstudioAtmospherePresetPalette(
+    latitudeY: f32, paletteId: f32, topColor: vec3<f32>, midColor: vec3<f32>,
+    horizonColor: vec3<f32>, groundColor: vec3<f32>
+) -> vec3<f32> {
+    let v = clamp(0.5 - asin(clamp(latitudeY, -1.0, 1.0)) / PSTUDIO_ATMOSPHERE_PI, 0.0, 1.0);
+    var stops = array<f32, 13>(0.0, 0.30, 0.505, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0);
+    var colors = array<vec3<f32>, 13>(
+        topColor, midColor, horizonColor, groundColor, groundColor, groundColor,
+        groundColor, groundColor, groundColor, groundColor, groundColor, groundColor, groundColor
+    );
+    if (paletteId >= 0.0 && paletteId < 0.5) {
+        stops = array<f32, 13>(0, 0.12, 0.3, 0.43, 0.465, 0.485, 0.505, 0.525, 0.55, 0.68, 1, 1, 1);
+        colors = array<vec3<f32>, 13>(
+        vec3<f32>(NaN, 0.1274377, 0.4793202),
+        vec3<f32>(NaN, 0.6724432, 0.2581829),
+        vec3<f32>(NaN, 0.0648033, 0.3324515),
+        vec3<f32>(NaN, 0.0684782, 0.2663556),
+        vec3<f32>(NaN, 0.043735, 0.3371636),
+        vec3<f32>(NaN, 0.6038273, 0.3419144),
+        vec3<f32>(NaN, 0.2015563, 0.7304607),
+        vec3<f32>(NaN, 0.4072402, 0.7230551),
+        vec3<f32>(NaN, 0.0409152, 0.9646862),
+        vec3<f32>(NaN, 0.0021247, 0.4851499),
+        vec3<f32>(NaN, 0.0015176, 0.3049873),
+        vec3<f32>(NaN, 0.0015176, 0.3049873),
+        vec3<f32>(NaN, 0.0015176, 0.3049873)
+        );
+    } else if (paletteId >= 0.5 && paletteId < 1.5) {
+        stops = array<f32, 13>(0, 0.12, 0.25, 0.35, 0.42, 0.462, 0.485, 0.498, 0.51, 0.535, 0.58, 0.67, 1);
+        colors = array<vec3<f32>, 13>(
+        vec3<f32>(NaN, 0.1651322, 0.456411),
+        vec3<f32>(NaN, 0.1221388, 0.0343398),
+        vec3<f32>(NaN, 0.0561285, 0.0015176),
+        vec3<f32>(NaN, 0.1274377, 0.0015176),
+        vec3<f32>(NaN, 0.3005438, 0.1811642),
+        vec3<f32>(NaN, 0.5711248, 0.0080232),
+        vec3<f32>(NaN, 0.0027317, 0.3864294),
+        vec3<f32>(NaN, 0.1470273, 0.2462013),
+        vec3<f32>(NaN, 0.1946178, 0.0021247),
+        vec3<f32>(NaN, 0.6795425, 0.093059),
+        vec3<f32>(NaN, 0.0015176, 0.0612461),
+        vec3<f32>(NaN, 0.2269659, 0.6653873),
+        vec3<f32>(NaN, 0.0843762, 0.0065121)
+        );
+    } else if (paletteId >= 1.5 && paletteId < 2.5) {
+        stops = array<f32, 13>(0, 0.16, 0.32, 0.405, 0.45, 0.485, 0.515, 0.55, 0.6, 0.68, 0.8, 1, 1);
+        colors = array<vec3<f32>, 13>(
+        vec3<f32>(NaN, 0.0051815, 0.0512695),
+        vec3<f32>(NaN, 0.0295568, 0.2831487),
+        vec3<f32>(NaN, 0.1651322, 0.031896),
+        vec3<f32>(NaN, 0.5332764, 0.223228),
+        vec3<f32>(NaN, 0.0003035, 0.6514056),
+        vec3<f32>(NaN, 0.0544803, 0.0168074),
+        vec3<f32>(NaN, 0.0843762, 0.0561285),
+        vec3<f32>(NaN, 0.0544803, 0.0331048),
+        vec3<f32>(NaN, 0.0006071, 0.0009106),
+        vec3<f32>(NaN, 0.4396572, 0.1682694),
+        vec3<f32>(NaN, 0.0802198, 0.6375969),
+        vec3<f32>(NaN, 0.0051815, 0.0295568),
+        vec3<f32>(NaN, 0.0051815, 0.0295568)
+        );
+    } else if (paletteId >= 2.5 && paletteId < 3.5) {
+        stops = array<f32, 13>(0, 0.18, 0.36, 0.47, 0.505, 0.55, 1, 1, 1, 1, 1, 1, 1);
+        colors = array<vec3<f32>, 13>(
+        vec3<f32>(NaN, 0.0343398, 0.0595112),
+        vec3<f32>(NaN, 0.0193824, 0.3915725),
+        vec3<f32>(NaN, 0.0027317, 0.1946178),
+        vec3<f32>(NaN, 0.4072402, 0.4125426),
+        vec3<f32>(NaN, 0.5028865, 0.1499598),
+        vec3<f32>(NaN, 0.0953075, 0.0202886),
+        vec3<f32>(NaN, 0.2917706, 0.0561285),
+        vec3<f32>(NaN, 0.2917706, 0.0561285),
+        vec3<f32>(NaN, 0.2917706, 0.0561285),
+        vec3<f32>(NaN, 0.2917706, 0.0561285),
+        vec3<f32>(NaN, 0.2917706, 0.0561285),
+        vec3<f32>(NaN, 0.2917706, 0.0561285),
+        vec3<f32>(NaN, 0.2917706, 0.0561285)
+        );
+    }
+    for (var index: u32 = 0u; index < 12u; index += 1u) {
+        let lower = stops[index];
+        let upper = stops[index + 1u];
+        if (v >= lower && v <= upper && upper > lower) {
+            return mix(colors[index], colors[index + 1u], clamp((v - lower) / (upper - lower), 0.0, 1.0));
+        }
+    }
+    return colors[12];
+}
+
+
 fn pstudioRayleighPhase(cosTheta: f32) -> f32 {
     return 3.0 * (1.0 + cosTheta * cosTheta) / (16.0 * PSTUDIO_ATMOSPHERE_PI);
 }
@@ -90,7 +180,7 @@ fn pstudioAtmosphereSky(
     direction: vec3<f32>, sunDirection: vec3<f32>, moonDirection: vec3<f32>,
     sunColor: vec3<f32>, moonColor: vec3<f32>, rayleighColor: vec3<f32>,
     mieColor: vec3<f32>, groundColor: vec3<f32>, horizonColor: vec3<f32>,
-    skyTopColor: vec3<f32>, skyMidColor: vec3<f32>, skyScatteringExposure: f32,
+    skyTopColor: vec3<f32>, skyMidColor: vec3<f32>, skyScatteringExposure: f32, skyPaletteId: f32,
     cameraHeight: f32, turbidity: f32, sunIntensity: f32,
     moonIntensity: f32, timeSeconds: f32, cloudCoverage: f32,
     cloudDensity: f32, wind: vec2<f32>, rayleighStrength: f32,
@@ -108,27 +198,19 @@ fn pstudioAtmosphereSky(
     let moon = pstudioAtmosphereMoonDisk(ray, moonDirection, moonIntensity);
     let cloudPosition = ray * 2400.0 + vec3<f32>(0.0, 1800.0, 0.0);
     let cloud = pstudioAtmosphereCloudDensity(cloudPosition, wind, timeSeconds, cloudCoverage, cloudDensity);
-    // Rebuild the authored production panorama gradient. The legacy visible
-    // background is not the separately exposed physical-Sky PMREM.
-    let upperBand = mix(skyMidColor, skyTopColor, smoothstep(0.34, 0.95, ray.y));
-    let authoredSky = mix(horizonColor, upperBand, smoothstep(-0.015, 0.34, ray.y));
-    let clearSky = authoredSky
-        + scattering * max(skyScatteringExposure, 0.0)
-        + sunColor * (sun * 18.0)
-        + moonColor * (moon * 1.4);
+    // Sample the same multi-stop equirectangular panorama used by the protected
+    // Three.js background. Its latitude coordinate spans both sky and lower
+    // hemisphere; a four-color approximation incorrectly flattened the horizon.
+    let authoredSky = pstudioAtmospherePresetPalette(
+        ray.y, skyPaletteId, skyTopColor, skyMidColor, horizonColor, groundColor
+    );
+    let scatteringContribution = scattering * max(skyScatteringExposure, 0.0);
+    let clearSky = authoredSky + scatteringContribution
+        + sunColor * (sun * 18.0) + moonColor * (moon * 1.4);
     let cloudBase = mix(skyMidColor, horizonColor, 0.35);
     let cloudLighting = mix(cloudBase, sunColor * 0.75 + vec3<f32>(0.12), max(ray.y, 0.0));
-    let upperSky = mix(clearSky, cloudLighting, clamp(cloud * smoothstep(0.02, 0.2, ray.y), 0.0, 0.92))
-        + vec3<f32>(horizon * 0.015);
-    // Below the horizon is the environment's ground hemisphere, not an
-    // unoccluded atmospheric ray. Reuse the shared preset's ground/horizon
-    // colors so this lower hemisphere cannot become a bright false IBL source.
-    // The sky pass has no world-space ground plane. Preserve a broad, view-angle
-    // horizon haze below the skyline so the background does not collapse to a
-    // near-black ground swatch outside finite editor geometry.
-    let groundHorizon = mix(groundColor, horizonColor, smoothstep(-1.0, -0.005, ray.y));
-    let skyBlend = smoothstep(-0.012, 0.028, ray.y);
-    return mix(groundHorizon, upperSky, skyBlend);
+    let cloudMask = clamp(cloud * smoothstep(0.02, 0.2, ray.y), 0.0, 0.42);
+    return mix(clearSky, cloudLighting, cloudMask) + vec3<f32>(horizon * 0.015);
 }
 fn pstudioAtmosphereAerialPerspective(
     sceneColor: vec3<f32>, worldPosition: vec3<f32>, cameraPosition: vec3<f32>,
@@ -143,11 +225,11 @@ fn pstudioAtmosphereAerialPerspective(
 `;
 
 const SKY_PRESET_PALETTES = Object.freeze({
-  // Production panorama color stops from createProceduralSkyTexture().
-  day: Object.freeze({ top: "#164B8A", mid: "#3489C8", horizon: "#A7CDE1", ground: "#40596D" }),
-  dusk: Object.freeze({ top: "#171B42", mid: "#76405F", horizon: "#F6B884", ground: "#252133" }),
-  night: Object.freeze({ top: "#01040B", mid: "#071326", horizon: "#15243D", ground: "#010309" }),
-  studio: Object.freeze({ top: "#334456", mid: "#8097A8", horizon: "#BBC6C9", ground: "#29343E" })
+  // Palette IDs select the full legacy panorama stop distribution in WGSL.
+  day: Object.freeze({ id: 0, top: "#164B8A", mid: "#3489C8", horizon: "#A7CDE1", ground: "#40596D" }),
+  dusk: Object.freeze({ id: 1, top: "#171B42", mid: "#76405F", horizon: "#F6B884", ground: "#252133" }),
+  night: Object.freeze({ id: 2, top: "#01040B", mid: "#071326", horizon: "#15243D", ground: "#010309" }),
+  studio: Object.freeze({ id: 3, top: "#334456", mid: "#8097A8", horizon: "#BBC6C9", ground: "#29343E" })
 });
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, finite(value, fallback)));
@@ -204,6 +286,7 @@ export function normalizePStudioAtmosphereState(input = {}) {
       input.skyPaletteMid ?? input.skyMidColor ?? (presetPalette ? presetPalette.mid : input.skyMid),
       [0.056, 0.275, 0.546]
     )),
+    skyPaletteId: presetPalette ? presetPalette.id : -1,
     sunColor: Object.freeze(colorToLinear(input.atmosphereSunColor ?? input.sunColor ?? input.lightColor, [1, 0.93, 0.82])),
     moonColor: Object.freeze(colorToLinear(input.moonColor, [0.62, 0.72, 1])),
     rayleighColor: Object.freeze(colorToLinear(input.rayleighColor, [0.22, 0.45, 0.92])),

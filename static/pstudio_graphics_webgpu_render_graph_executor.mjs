@@ -91,7 +91,7 @@ function makeParams(frame = {}) {
   result.set([...atmosphere.horizonColor, atmosphere.skyExposure], 32);
   result.set([atmosphere.skyRayleigh, atmosphere.skyMieCoefficient, atmosphere.sunAngularRadius, outputExposure], 36);
   result.set([...atmosphere.skyTopColor, 1], 40);
-  result.set([...atmosphere.skyMidColor, 1], 44);
+  result.set([...atmosphere.skyMidColor, atmosphere.skyPaletteId], 44);
   return result;
 }
 const FULLSCREEN_VERTEX = `
@@ -133,7 +133,7 @@ function fullscreenFragment(stage, inputCount) {
           direction, params.data[0].xyz, params.data[1].xyz,
           params.data[2].xyz, params.data[3].xyz, params.data[6].xyz,
           params.data[2].xyz, params.data[7].xyz, params.data[8].xyz,
-          params.data[10].xyz, params.data[11].xyz, params.data[8].w,
+          params.data[10].xyz, params.data[11].xyz, params.data[8].w, params.data[11].w,
           params.data[4].x, params.data[2].w,
           params.data[0].w, params.data[1].w, params.data[4].y,
           params.data[3].w, params.data[4].z, params.data[5].xy,

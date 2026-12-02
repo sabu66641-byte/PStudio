@@ -102,6 +102,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
   assert.equal(params.length, 48, 'the sky shader receives twelve aligned vec4 parameter blocks');
   assert.ok(params[42] > params[40], 'the imported day panorama top color preserves its blue channel');
   assert.ok(params[46] > params[44], 'the imported day panorama middle color preserves its blue channel');
+  assert.equal(params[47], 0, 'the day preset selects the production panorama palette');
   assert.ok(Math.abs(params[39] - 1.12) < 1e-5, 'PGEI output exposure matches the preserved Three.js renderer exposure');
   const backgroundParams = writes[1];
   assert.equal(backgroundParams.length, 40);
@@ -150,15 +151,19 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   assert.ok(state.skyTopColor[2] > state.skyTopColor[0], 'the named day preset imports the production panorama top color');
   assert.ok(state.skyMidColor[2] > state.skyMidColor[0], 'the named day preset imports the production panorama middle color');
   assert.ok(state.groundColor[2] > state.groundColor[0], 'the named day preset retains the blue panorama ground instead of the atmosphere fallback');
+  assert.equal(state.skyPaletteId, 0);
+  assert.equal(normalizePStudioAtmosphereState({ name: 'dusk' }).skyPaletteId, 1);
+  assert.equal(normalizePStudioAtmosphereState({ name: 'night' }).skyPaletteId, 2);
+  assert.equal(normalizePStudioAtmosphereState({ name: 'studio' }).skyPaletteId, 3);
+  assert.equal(normalizePStudioAtmosphereState({}).skyPaletteId, -1);
   assert.ok(state.sunColor[0] > 0.9 && state.sunColor[2] > 0.7);
   assert.ok(state.moonColor[2] > state.moonColor[0], 'hex moon color is decoded to linear RGB');
   const vectorState = normalizePStudioAtmosphereState({ groundColor: [0.03, 0.04, 0.05] });
   assert.deepEqual(vectorState.groundColor, [0.03, 0.04, 0.05],
     'already-linear environment vectors must not be decoded from sRGB a second time');
-  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /authoredSky = mix\(horizonColor, upperBand, smoothstep\(-0\.015, 0\.34, ray\.y\)\)/);
-  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /groundHorizon = mix\(groundColor, horizonColor, smoothstep\(-1\.0, -0\.005, ray\.y\)\)/);
-  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /broad, view-angle[\s\S]*horizon haze below the skyline/);
-  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(groundHorizon, upperSky, skyBlend\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /pstudioAtmospherePresetPalette/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /cloudMask = clamp\(cloud \* smoothstep\(0\.02, 0\.2, ray\.y\), 0\.0, 0\.42\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /array<f32, 13>/);
   assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(clearSky, cloudLighting/);
 });
 
