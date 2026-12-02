@@ -38,6 +38,7 @@
           enableRenderGraph: window.PStudioFeatureFlags?.pgeiRenderGraph !== false,
           enableTimestampQuery: window.PStudioFeatureFlags?.pgeiTimestampQuery !== false,
           getPVCS: () => window.PStudioPVCS || null,
+          getGraphFeatures: () => window.PStudioFeatureFlags?.pgeiGraphFeatures || null,
           assetStore: () => window.PStudioAssetStore,
           allowStudioEnvironment: PGEI_OPT_IN,
           isProtectedEnvironmentActive: () => {
