@@ -10,6 +10,45 @@ function fakeEngine(options={}){
  applyPVCSFrameBudgetOverride(profile){state.profile=profile;state.applied++;return{applied:true,rollbackToken:Object.freeze({id:state.applied})};},
  rollbackPVCSFrameBudgetOverride(token){assert.ok(token);state.profile=null;state.rolledBack++;return true;}};
 }
+
+test('browser runner selects active PGEI by default and keeps explicit renderer overrides',async()=>{
+ const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');
+ const previousPGEI=globalThis.PStudioPGEI,previousLegacy=globalThis.PStudio3D;
+ const pgei=fakeEngine(),legacy=fakeEngine();
+ pgei.isActive=()=>true;
+ globalThis.PStudioPGEI=pgei;globalThis.PStudio3D=legacy;
+ try{
+  const runner=createPStudioPVCSBrowserRunner({settleFrames:0});
+  await runner.runVariant({variant:'baseline',domain:'cpu-frame',context:CONTEXT});
+  assert.equal(pgei.state.sequence,11);
+  assert.equal(legacy.state.sequence,10);
+  const explicitEngine=fakeEngine();
+  const explicit=createPStudioPVCSBrowserRunner({getEngine:()=>explicitEngine,settleFrames:0});
+  await explicit.runVariant({variant:'baseline',domain:'cpu-frame',context:CONTEXT});
+  assert.equal(explicitEngine.state.sequence,11);
+ }finally{
+  if(previousPGEI===undefined)delete globalThis.PStudioPGEI;else globalThis.PStudioPGEI=previousPGEI;
+  if(previousLegacy===undefined)delete globalThis.PStudio3D;else globalThis.PStudio3D=previousLegacy;
+ }
+});
+
+test('browser runner falls back to legacy renderer when PGEI is not active',async()=>{
+ const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');
+ const previousPGEI=globalThis.PStudioPGEI,previousLegacy=globalThis.PStudio3D;
+ const pgei=fakeEngine(),legacy=fakeEngine();
+ pgei.isActive=()=>false;
+ globalThis.PStudioPGEI=pgei;globalThis.PStudio3D=legacy;
+ try{
+  const runner=createPStudioPVCSBrowserRunner({settleFrames:0});
+  await runner.runVariant({variant:'baseline',domain:'cpu-frame',context:CONTEXT});
+  assert.equal(pgei.state.sequence,10);
+  assert.equal(legacy.state.sequence,11);
+ }finally{
+  if(previousPGEI===undefined)delete globalThis.PStudioPGEI;else globalThis.PStudioPGEI=previousPGEI;
+  if(previousLegacy===undefined)delete globalThis.PStudio3D;else globalThis.PStudio3D=previousLegacy;
+ }
+});
+
 test('browser runner applies alternative profile, captures pixels and rolls back',async()=>{
  const{createPStudioPVCSBrowserRunner}=await import('../static/pstudio_pvcs_browser_runner.mjs');const engine=fakeEngine();
  const runner=createPStudioPVCSBrowserRunner({getEngine:()=>engine,settleFrames:0,maxWidth:64,maxHeight:36});
