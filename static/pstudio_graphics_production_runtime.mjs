@@ -251,6 +251,7 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
       animation: input.animation || null,
       gi: input.gi || null,
       renderTarget: input.renderTarget || null,
+      readbackRequest: input.readbackRequest || null,
       signal: input.signal || null
     });
     try {
