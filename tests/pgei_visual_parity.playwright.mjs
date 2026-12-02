@@ -534,6 +534,7 @@ async function capturePGEIAlternative() {
       const pvcsSnapshot = pvcs.snapshot();
       const pgeiConversionMetrics = pvcsSnapshot.graph.nodes.find(node => node.id === 'pgei-scene-conversion')?.metrics || null;
       const pgeiOpaqueStageMetrics = pvcsSnapshot.graph.nodes.find(node => node.id === 'pgei-opaque-forward')?.metrics || null;
+      const pgeiShadowStageMetrics = pvcsSnapshot.graph.nodes.find(node => node.id === 'pgei-shadow-map')?.metrics || null;
       const pvcsStats = pgei.getPerformanceStats?.() || null;
       const originalWidth = pgei.canvas.width;
       const originalGraphWidth = pgei.getPerformanceStats?.().renderGraphWidth || null;
@@ -588,6 +589,8 @@ async function capturePGEIAlternative() {
           sceneConversionSamples: pgeiConversionMetrics?.sampleCount || 0,
           opaqueStageCpuSubmitSamples: pgeiOpaqueStageMetrics?.cpuSubmitSampleCount || 0,
           opaqueStageCpuSubmitP95Ms: pgeiOpaqueStageMetrics?.cpuSubmitP95Ms ?? null,
+          shadowStageCpuSubmitSamples: pgeiShadowStageMetrics?.cpuSubmitSampleCount || 0,
+          shadowStageCpuSubmitP95Ms: pgeiShadowStageMetrics?.cpuSubmitP95Ms ?? null,
           backend: pvcsStats?.backend || null,
           gpuTiming: pvcsStats?.gpuTimingFresh === true,
           gpuTimingAvailable: pvcsStats?.gpuTimingAvailable === true,
@@ -709,6 +712,9 @@ assert.equal(result.pgei.deviceLosses.length, 0,
 assert.ok(result.pvcs.opaqueStageCpuSubmitSamples > 0 &&
   Number.isFinite(result.pvcs.opaqueStageCpuSubmitP95Ms),
   "PVCS must record PGEI opaque-pass CPU submission measurements without labelling them GPU time: " + JSON.stringify(result.pvcs));
+assert.ok(result.pvcs.shadowStageCpuSubmitSamples > 0 &&
+  Number.isFinite(result.pvcs.shadowStageCpuSubmitP95Ms),
+  "PVCS must record PGEI shadow-pass CPU submission measurements without labelling them GPU time: " + JSON.stringify(result.pvcs));
 assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js visual parity exceeded the tolerated difference: " + JSON.stringify(result.visual));
 assert.ok(result.temporal.meanAbsoluteDifference < 20, "Static-scene temporal stability regressed: " + JSON.stringify(result.temporal));
 assert.ok(result.pvcs.captureSize[0] > 0 && result.pvcs.captureSize[1] > 0, "PGEI PVCS must capture a non-empty frame.");
