@@ -377,6 +377,7 @@ export function createPStudioWebGPUCoreAdapter(options = {}) {
         backend: 'webgpu', deviceLost: backend.deviceLost,
         getDevice: () => backend.device,
         getCurrentSurfaceView: () => backend.getCurrentSurfaceView(),
+        getCurrentSurfaceTexture: () => backend.getCurrentSurfaceTexture(),
         render: frame => backend.render(frame), resize: (w, h, r) => backend.resize(w, h, r), waitIdle: () => backend.waitIdle(),
         getCapabilities: () => backend.getCapabilities(), dispose: () => backend.dispose()
       });

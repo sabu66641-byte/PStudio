@@ -301,6 +301,7 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
     getCapabilities: () => handle?.getCapabilities?.() || null,
     getDevice: () => handle?.getDevice?.() || null,
     getCurrentSurfaceView: () => handle?.getCurrentSurfaceView?.() || null,
+    getCurrentSurfaceTexture: () => handle?.getCurrentSurfaceTexture?.() || null,
     getMetrics: () => handle?.getMetrics?.() || null,
     getState,
     dispose

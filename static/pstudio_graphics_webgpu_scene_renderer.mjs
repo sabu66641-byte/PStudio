@@ -1648,6 +1648,7 @@ export function createPStudioWebGPUSceneAdapter(options = {}) {
         getCapabilities: () => handle.getCapabilities(),
         getDevice: () => handle.getDevice?.() || null,
         getCurrentSurfaceView: () => handle.getCurrentSurfaceView?.() || null,
+        getCurrentSurfaceTexture: () => handle.getCurrentSurfaceTexture?.() || null,
         getMetrics: () => Object.freeze({
           ...(state.gpuTiming || { gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query' }),
           gpuRenderFrameSequence: Number(state.renderFrameSequence) || 0

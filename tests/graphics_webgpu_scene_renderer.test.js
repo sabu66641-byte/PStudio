@@ -97,9 +97,12 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   });
   const { device, stats } = fakeDevice();
   const canvas = { width: 640, height: 360 };
-  const context = { configure() {}, unconfigure() {}, getCurrentTexture() { return { createView() { return {}; } }; } };
+  const surfaceTexture = { createView() { return {}; } };
+  const context = { configure() {}, unconfigure() {}, getCurrentTexture() { return surfaceTexture; } };
   const adapter = createPStudioWebGPUSceneAdapter({ device, canvas, context, gpu: { getPreferredCanvasFormat: () => 'rgba8unorm' } });
   const handle = await adapter.initialize({ canvas });
+  assert.equal(handle.getCurrentSurfaceTexture(), surfaceTexture,
+    'the scene adapter must expose the active surface texture required by Render Graph readback');
   const frame = {
     scene,
     view: {

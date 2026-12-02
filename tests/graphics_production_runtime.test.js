@@ -36,6 +36,7 @@ function fakeAdapter(stats) {
         getCapabilities() { return { backend: 'webgpu', test: true }; },
         getDevice() { return stats.device || null; },
         getCurrentSurfaceView() { return stats.surfaceView || null; },
+        getCurrentSurfaceTexture() { return stats.surfaceTexture || null; },
         getMetrics() { return { gpuRenderMs: null, gpuTimingFresh: false }; },
         dispose() { stats.disposed = true; return true; }
       };
@@ -68,6 +69,20 @@ test('PGEI production runtime initializes a direct adapter without Three.js glob
   } finally {
     if (previous !== undefined) globalThis.THREE = previous;
   }
+});
+
+test('PGEI production runtime forwards the active WebGPU surface texture for Render Graph readback', async () => {
+  const surfaceTexture = { label: 'pgei-active-surface' };
+  const stats = { frames: [], surfaceTexture };
+  const runtime = createPStudioGraphicsProductionRuntime({
+    canvas: {},
+    scene: scene('runtime.surface-texture'),
+    view: view(),
+    createAdapter: () => fakeAdapter(stats)
+  });
+  await runtime.initialize();
+  assert.equal(runtime.getCurrentSurfaceTexture(), surfaceTexture);
+  runtime.dispose();
 });
 
 test('PGEI runtime accepts scene and camera updates independently of rendering', async () => {
