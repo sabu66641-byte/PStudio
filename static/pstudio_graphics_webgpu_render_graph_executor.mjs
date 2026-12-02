@@ -727,7 +727,29 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     return Object.freeze({ executed: true, stage: resourceName, depthDraws: depthScene.entities.filter(item => item.visible && (!castShadowOnly || item.castShadow)).length });
   }
 
-  const handlers = Object.freeze({
+  function measurePGEIPass(stageId, callback) {
+    const sample = frame.pvcsFrame;
+    const profiler = sample?.profiler;
+    if (sample?.enabled !== true || profiler?.isMonitoringEnabled?.() !== true) return callback();
+    const startedAt = globalThis.performance?.now?.() ?? Date.now();
+    const record = () => {
+      if (profiler.isMonitoringEnabled?.() !== true ||
+          sample.generation !== profiler.getMonitoringGeneration?.()) return;
+      const elapsed = Math.max(0, (globalThis.performance?.now?.() ?? Date.now()) - startedAt);
+      profiler.recordStage?.(stageId, elapsed, { context: sample.context });
+    };
+    try {
+      const result = callback();
+      if (result && typeof result.then === "function") return result.finally(record);
+      record();
+      return result;
+    } catch (error) {
+      record();
+      throw error;
+    }
+  }
+
+  const rawHandlers = Object.freeze({
     "shadow-map": context => renderDepthScene(context, "shadowDepth", frame.shadowViewProjection, true),
     "sky-atmosphere": executeFullscreen("sky-atmosphere", [], "skyRadiance"),
     "ibl-diffuse": executeFullscreen("ibl-diffuse", ["skyRadiance"], "iblDiffuse"),
@@ -813,6 +835,26 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       frame.features?.post === true ? "postHdr" : frame.features?.water === true ? "waterHdr" : "opaqueHdr"
     ], "outputSurface")
   });
+
+  const pvcsStageByHandler = Object.freeze({
+    "shadow-map": "pgei-shadow-map",
+    "sky-atmosphere": "pgei-sky-atmosphere",
+    "ibl-diffuse": "pgei-ibl-diffuse",
+    "ibl-prefilter": "pgei-ibl-prefilter",
+    "ibl-brdf": "pgei-ibl-brdf",
+    "depth-prepass": "pgei-depth-prepass",
+    "opaque-forward": "pgei-opaque-forward",
+    "water-depth": "pgei-water-depth",
+    "mirror-reflection": "pgei-mirror-reflection",
+    "water-surface": "pgei-water-surface",
+    "gi-probes": "pgei-gi-probes",
+    "volumetric-lighting": "pgei-volumetric-lighting",
+    "post-processing": "pgei-post-processing",
+    "tone-map-present": "pgei-tone-map-present"
+  });
+  const handlers = Object.freeze(Object.fromEntries(Object.entries(rawHandlers).map(([name, handler]) => [
+    name, context => measurePGEIPass(pvcsStageByHandler[name], () => handler(context))
+  ])));
 
   async function execute(suite, executionOptions = {}) {
     if (disposed) throw new Error("PStudio WebGPU Render Graph executor is disposed.");
