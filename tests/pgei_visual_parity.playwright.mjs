@@ -207,8 +207,8 @@ async function capturePGEIAlternative() {
       window.__pgeiQueueSubmits = [];
       window.__pgeiContextUnconfigureCalls = [];
       window.__pgeiTimeline = [{ at: performance.now(), event: 'init-script' }];
-      // Isolate the direct PGEI scene path from the Render Graph path for this diagnostic run.
-      window.PStudioFeatureFlags = { ...(window.PStudioFeatureFlags || {}), pgeiRenderGraph: false };
+      // Exercise the same Render Graph path selected by an explicit production PGEI opt-in.
+      window.PStudioFeatureFlags = { ...(window.PStudioFeatureFlags || {}), pgeiRenderGraph: true };
       window.__pgeiDeviceLosses = [];
       window.__pgeiGpuErrors = [];
       const wrappedInstanceDevices = new WeakSet();
