@@ -678,6 +678,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
   let completedFrameSequence = 0;
   let lastCommands = null;
   let lastSceneId = 'pstudio.ps-command-scene';
+  let lastFrameTimeSeconds = 0;
   let renderScale = 1;
   let lastCpuFrameMs = null;
   let lastCpuRenderSubmitMs = null;
@@ -846,37 +847,109 @@ export function createPStudioPSCommandRenderer(options = {}) {
     return completedFrameSequence >= expected;
   }
   async function capturePVCSFrame(captureOptions = {}) {
-    if (!active || disposed) throw new Error('PGEI must be the active renderer before capturing a PVCS frame. active=' + active + ' disposed=' + disposed + ' fallbackLocked=' + fallbackLocked + ' lastError=' + String(lastError?.message || '') + ' runtime=' + JSON.stringify(runtime?.getState?.() || null));
-    if (completedFrameSequence < submittedFrameSequence) {
-      throw new Error('PGEI PVCS capture requires the latest submitted frame to finish; call waitForFrame() before capture.');
+    if (!active || disposed || !lastCommands) throw new Error('PGEI must be active with a valid scene before capturing a PVCS frame. active=' + active + ' disposed=' + disposed + ' fallbackLocked=' + fallbackLocked + ' lastError=' + String(lastError?.message || ''));
+    const device = runtime?.getDevice?.();
+    if (!device?.createBuffer || typeof device.queue?.onSubmittedWorkDone !== 'function') {
+      throw new Error('PGEI GPU readback requires the active WebGPU device and queue completion support.');
     }
-    if (typeof globalThis.createImageBitmap !== 'function') throw new Error('This browser cannot snapshot the active WebGPU canvas for PVCS visual comparison.');
-    const maxWidth = clamp(Math.floor(finite(captureOptions.maxWidth, 640)), 32, 1024);
-    const maxHeight = clamp(Math.floor(finite(captureOptions.maxHeight, 360)), 18, 1024);
-    const bitmap = await globalThis.createImageBitmap(canvas);
+    const sourceWidth = Math.max(1, Math.floor(Number(canvas.width) || 1));
+    const sourceHeight = Math.max(1, Math.floor(Number(canvas.height) || 1));
+    const bytesPerRow = Math.ceil((sourceWidth * 4) / 256) * 256;
+    const readbackSize = bytesPerRow * sourceHeight;
+    const bufferUsage = globalThis.GPUBufferUsage || { MAP_READ: 1, COPY_DST: 8 };
+    const mapMode = globalThis.GPUMapMode?.READ ?? 1;
+    const readbackBuffer = device.createBuffer({
+      label: 'PStudio PVCS Surface Readback',
+      size: readbackSize,
+      usage: bufferUsage.MAP_READ | bufferUsage.COPY_DST
+    });
     try {
-      const scale = Math.min(1, maxWidth / Math.max(1, bitmap.width), maxHeight / Math.max(1, bitmap.height));
-      const width = Math.max(1, Math.round(bitmap.width * scale));
-      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const accepted = render(lastCommands, {
+        timeSeconds: lastFrameTimeSeconds,
+        deltaSeconds: 0,
+        readbackRequest: {
+          buffer: readbackBuffer,
+          width: sourceWidth,
+          height: sourceHeight,
+          bytesPerRow
+        }
+      });
+      if (!accepted) throw new Error('PGEI rejected the GPU readback frame.');
+      const captureSequence = frameSequence;
+      if (await waitForFrame(captureSequence) !== true) {
+        throw new Error('PGEI GPU readback frame did not complete. state=' + JSON.stringify(getPerformanceStats()));
+      }
+      await readbackBuffer.mapAsync(mapMode, 0, readbackSize);
+      const mapped = new Uint8Array(readbackBuffer.getMappedRange(0, readbackSize).slice(0));
+      const sourcePixels = new Uint8ClampedArray(sourceWidth * sourceHeight * 4);
+      const format = String(runtime.getCapabilities?.()?.format || 'bgra8unorm').toLowerCase();
+      const isBgra = format.startsWith('bgra');
+      for (let y = 0; y < sourceHeight; y += 1) {
+        const rowStart = y * bytesPerRow;
+        for (let x = 0; x < sourceWidth; x += 1) {
+          const src = rowStart + x * 4;
+          const dst = (y * sourceWidth + x) * 4;
+          if (isBgra) {
+            sourcePixels[dst] = mapped[src + 2];
+            sourcePixels[dst + 1] = mapped[src + 1];
+            sourcePixels[dst + 2] = mapped[src];
+          } else {
+            sourcePixels[dst] = mapped[src];
+            sourcePixels[dst + 1] = mapped[src + 1];
+            sourcePixels[dst + 2] = mapped[src + 2];
+          }
+          sourcePixels[dst + 3] = mapped[src + 3];
+        }
+      }
+      readbackBuffer.unmap();
+      const sourceSurface = globalThis.document.createElement('canvas');
+      sourceSurface.width = sourceWidth;
+      sourceSurface.height = sourceHeight;
+      const sourceContext = sourceSurface.getContext('2d', { willReadFrequently: true });
+      if (!sourceContext) throw new Error('PGEI GPU readback surface could not create a 2D context.');
+      sourceContext.putImageData(new ImageData(sourcePixels, sourceWidth, sourceHeight), 0, 0);
+      const maxWidth = clamp(Math.floor(finite(captureOptions.maxWidth, 640)), 32, 1024);
+      const maxHeight = clamp(Math.floor(finite(captureOptions.maxHeight, 360)), 18, 1024);
+      const scale = Math.min(1, maxWidth / sourceWidth, maxHeight / sourceHeight);
+      const width = Math.max(1, Math.round(sourceWidth * scale));
+      const height = Math.max(1, Math.round(sourceHeight * scale));
       const surface = globalThis.document.createElement('canvas');
-      surface.width = width; surface.height = height;
+      surface.width = width;
+      surface.height = height;
       const context2d = surface.getContext('2d', { willReadFrequently: true });
-      if (!context2d) throw new Error('PGEI PVCS readback surface could not create a 2D context.');
-      context2d.drawImage(bitmap, 0, 0, width, height);
+      if (!context2d) throw new Error('PGEI PVCS scaled readback surface could not create a 2D context.');
+      context2d.drawImage(sourceSurface, 0, 0, width, height);
       const pixels = context2d.getImageData(0, 0, width, height);
       const stats = getPerformanceStats();
       return Object.freeze({
-        frame: Object.freeze({ width, height, channels: 4, data: new Uint8Array(pixels.data.buffer.slice(pixels.data.byteOffset, pixels.data.byteOffset + pixels.data.byteLength)) }),
-        context: Object.freeze({ backend: stats.backend, scene: stats.scene, quality: stats.quality, renderWidth: stats.renderWidth, renderHeight: stats.renderHeight, renderPixelRatio: stats.renderPixelRatio, effects: stats.renderEffects }),
+        frame: Object.freeze({
+          width, height, channels: 4,
+          data: new Uint8Array(pixels.data.buffer.slice(pixels.data.byteOffset, pixels.data.byteOffset + pixels.data.byteLength))
+        }),
+        context: Object.freeze({
+          backend: stats.backend, scene: stats.scene, quality: stats.quality,
+          renderWidth: stats.renderWidth, renderHeight: stats.renderHeight,
+          renderPixelRatio: stats.renderPixelRatio, effects: stats.renderEffects
+        }),
         metrics: Object.freeze({
-          cpuFrameMs: stats.cpuFrameMs, cpuStageMetrics: stats.cpuStageMetrics, cpuRenderSubmitMs: stats.cpuRenderSubmitMs,
-          gpuRenderMs: stats.gpuRenderMs, gpuTimingFresh: stats.gpuTimingFresh, gpuRenderSampleSequence: stats.gpuRenderSampleSequence,
-          gpuRenderSourceFrameSequence: stats.gpuRenderSourceFrameSequence, gpuRenderSampleContext: stats.gpuRenderSampleContext,
+          cpuFrameMs: stats.cpuFrameMs, cpuStageMetrics: stats.cpuStageMetrics,
+          cpuRenderSubmitMs: stats.cpuRenderSubmitMs,
+          gpuRenderMs: stats.gpuRenderMs, gpuTimingFresh: stats.gpuTimingFresh,
+          gpuRenderSampleSequence: stats.gpuRenderSampleSequence,
+          gpuRenderSourceFrameSequence: stats.gpuRenderSourceFrameSequence,
+          gpuRenderSampleContext: stats.gpuRenderSampleContext,
           gpuStageMetrics: stats.gpuStageMetrics,
-          gpuEstimatedBytes: stats.estimatedGpuBytes, memorySource: 'pgei-scene-upload-estimate', renderFrameSequence: stats.renderFrameSequence
+          gpuEstimatedBytes: stats.estimatedGpuBytes,
+          memorySource: 'pgei-scene-upload-estimate',
+          renderFrameSequence: stats.renderFrameSequence,
+          readbackSource: 'webgpu-copy-texture-to-buffer',
+          readbackFormat: format
         })
       });
-    } finally { bitmap.close?.(); }
+    } finally {
+      try { if (readbackBuffer.mapState === 'mapped') readbackBuffer.unmap(); } catch (_) {}
+      try { readbackBuffer.destroy(); } catch (_) {}
+    }
   }
   function applyPVCSFrameBudgetOverride(profile = {}) {
     if (!runtime || disposed || !profile || typeof profile !== 'object' || Array.isArray(profile)) return Object.freeze({ applied: false, reason: 'PGEI runtime is unavailable or profile is invalid.' });
@@ -939,7 +1012,9 @@ export function createPStudioPSCommandRenderer(options = {}) {
           const api = {
             device,
             getCapabilities: () => runtime.getCapabilities?.() || capabilities,
-            getCurrentSurfaceView: () => runtime.getCurrentSurfaceView?.()
+            getCurrentSurfaceView: () => runtime.getCurrentSurfaceView?.(),
+            getCurrentSurfaceTexture: () => runtime.getCurrentSurfaceTexture?.(),
+            canvas
           };
           graphExecutor = createPStudioWebGPURenderGraphExecutor({
             device, api, outputFormat: capabilities.format || 'bgra8unorm',
@@ -1150,8 +1225,10 @@ export function createPStudioPSCommandRenderer(options = {}) {
         cameraHeight: finite(view.cameraPosition?.[1], 0),
         features: PGEI_GRAPH_FEATURES,
         atmosphere: options.getAtmosphereState?.() || {},
-        frameSequence: frameSequence + 1
+        frameSequence: frameSequence + 1,
+        readbackRequest: frame.readbackRequest || null
       };
+      lastFrameTimeSeconds = graphFrame.timeSeconds;
       lastRenderSignature = signature;
       if (!graphUnavailable && scheduleGraphFrame(graphFrame, signature, pvcsFrameState)) {
         frameSequence += 1;
@@ -1163,7 +1240,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       const nextFrameSequence = ++frameSequence;
       const result = runtime.render({scene,view,frameId:nextFrameSequence,
         timeSeconds:graphFrame.timeSeconds,deltaSeconds:graphFrame.deltaSeconds,
-        animation: animationFrame,
+        animation: animationFrame, readbackRequest: frame.readbackRequest || null,
         environment:{preset:environment.preset||'day',timeOfDay:environment.timeOfDay}});
       if (!result) forgetPVCSGpuFrame(gpuSourceFrameSequence);
       lastCpuRenderSubmitMs = Math.max(0, pvcsNow() - submitStartedAt);
