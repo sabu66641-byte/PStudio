@@ -19,70 +19,70 @@ fn pstudioAtmospherePresetPalette(
     if (paletteId >= 0.0 && paletteId < 0.5) {
         stops = array<f32, 13>(0, 0.12, 0.3, 0.43, 0.465, 0.485, 0.505, 0.525, 0.55, 0.68, 1, 1, 1);
         colors = array<vec3<f32>, 13>(
-        vec3<f32>(NaN, 0.1274377, 0.4793202),
-        vec3<f32>(NaN, 0.6724432, 0.2581829),
-        vec3<f32>(NaN, 0.0648033, 0.3324515),
-        vec3<f32>(NaN, 0.0684782, 0.2663556),
-        vec3<f32>(NaN, 0.043735, 0.3371636),
-        vec3<f32>(NaN, 0.6038273, 0.3419144),
-        vec3<f32>(NaN, 0.2015563, 0.7304607),
-        vec3<f32>(NaN, 0.4072402, 0.7230551),
-        vec3<f32>(NaN, 0.0409152, 0.9646862),
-        vec3<f32>(NaN, 0.0021247, 0.4851499),
-        vec3<f32>(NaN, 0.0015176, 0.3049873),
-        vec3<f32>(NaN, 0.0015176, 0.3049873),
-        vec3<f32>(NaN, 0.0015176, 0.3049873)
+        vec3<f32>(0.0080232, 0.0703601, 0.2541521),
+        vec3<f32>(0.0122865, 0.1384316, 0.462077),
+        vec3<f32>(0.0343398, 0.2501583, 0.5775804),
+        vec3<f32>(0.1274377, 0.3915725, 0.6724432),
+        vec3<f32>(0.2269659, 0.4851499, 0.7156935),
+        vec3<f32>(0.3324515, 0.5840784, 0.7681511),
+        vec3<f32>(0.3864294, 0.6104956, 0.7529422),
+        vec3<f32>(0.3231432, 0.5088813, 0.6583748),
+        vec3<f32>(0.2269659, 0.3467041, 0.456411),
+        vec3<f32>(0.1169707, 0.1980693, 0.2831487),
+        vec3<f32>(0.0512695, 0.0998987, 0.1529262),
+        vec3<f32>(0.0512695, 0.0998987, 0.1529262),
+        vec3<f32>(0.0512695, 0.0998987, 0.1529262)
         );
     } else if (paletteId >= 0.5 && paletteId < 1.5) {
         stops = array<f32, 13>(0, 0.12, 0.25, 0.35, 0.42, 0.462, 0.485, 0.498, 0.51, 0.535, 0.58, 0.67, 1);
         colors = array<vec3<f32>, 13>(
-        vec3<f32>(NaN, 0.1651322, 0.456411),
-        vec3<f32>(NaN, 0.1221388, 0.0343398),
-        vec3<f32>(NaN, 0.0561285, 0.0015176),
-        vec3<f32>(NaN, 0.1274377, 0.0015176),
-        vec3<f32>(NaN, 0.3005438, 0.1811642),
-        vec3<f32>(NaN, 0.5711248, 0.0080232),
-        vec3<f32>(NaN, 0.0027317, 0.3864294),
-        vec3<f32>(NaN, 0.1470273, 0.2462013),
-        vec3<f32>(NaN, 0.1946178, 0.0021247),
-        vec3<f32>(NaN, 0.6795425, 0.093059),
-        vec3<f32>(NaN, 0.0015176, 0.0612461),
-        vec3<f32>(NaN, 0.2269659, 0.6653873),
-        vec3<f32>(NaN, 0.0843762, 0.0065121)
+        vec3<f32>(0.0085681, 0.0109601, 0.0544803),
+        vec3<f32>(0.0193824, 0.0168074, 0.0666259),
+        vec3<f32>(0.0578054, 0.0295568, 0.1022417),
+        vec3<f32>(0.1811642, 0.0512695, 0.1144354),
+        vec3<f32>(0.4851499, 0.0953075, 0.1195384),
+        vec3<f32>(0.7156935, 0.1651322, 0.1301365),
+        vec3<f32>(0.8713671, 0.3231432, 0.1682694),
+        vec3<f32>(0.9215819, 0.4793202, 0.23074),
+        vec3<f32>(0.7991027, 0.3515326, 0.1878208),
+        vec3<f32>(0.5088813, 0.1778884, 0.1589608),
+        vec3<f32>(0.2158605, 0.0886556, 0.1470273),
+        vec3<f32>(0.0648033, 0.0466651, 0.0998987),
+        vec3<f32>(0.0185002, 0.0152085, 0.0331048)
         );
     } else if (paletteId >= 1.5 && paletteId < 2.5) {
         stops = array<f32, 13>(0, 0.16, 0.32, 0.405, 0.45, 0.485, 0.515, 0.55, 0.6, 0.68, 0.8, 1, 1);
         colors = array<vec3<f32>, 13>(
-        vec3<f32>(NaN, 0.0051815, 0.0512695),
-        vec3<f32>(NaN, 0.0295568, 0.2831487),
-        vec3<f32>(NaN, 0.1651322, 0.031896),
-        vec3<f32>(NaN, 0.5332764, 0.223228),
-        vec3<f32>(NaN, 0.0003035, 0.6514056),
-        vec3<f32>(NaN, 0.0544803, 0.0168074),
-        vec3<f32>(NaN, 0.0843762, 0.0561285),
-        vec3<f32>(NaN, 0.0544803, 0.0331048),
-        vec3<f32>(NaN, 0.0006071, 0.0009106),
-        vec3<f32>(NaN, 0.4396572, 0.1682694),
-        vec3<f32>(NaN, 0.0802198, 0.6375969),
-        vec3<f32>(NaN, 0.0051815, 0.0295568),
-        vec3<f32>(NaN, 0.0051815, 0.0295568)
+        vec3<f32>(0.0003035, 0.0012141, 0.0033465),
+        vec3<f32>(0.0009106, 0.0027317, 0.0091341),
+        vec3<f32>(0.0021247, 0.0065121, 0.0193824),
+        vec3<f32>(0.0036765, 0.0091341, 0.0262412),
+        vec3<f32>(0.0051815, 0.0122865, 0.0331048),
+        vec3<f32>(0.0069954, 0.0159963, 0.0423114),
+        vec3<f32>(0.007499, 0.017642, 0.0466651),
+        vec3<f32>(0.0069954, 0.0168074, 0.043735),
+        vec3<f32>(0.0051815, 0.0144438, 0.0409152),
+        vec3<f32>(0.0033465, 0.0085681, 0.0251869),
+        vec3<f32>(0.0015176, 0.0040247, 0.0109601),
+        vec3<f32>(0.0003035, 0.0009106, 0.0027317),
+        vec3<f32>(0.0003035, 0.0009106, 0.0027317)
         );
     } else if (paletteId >= 2.5 && paletteId < 3.5) {
         stops = array<f32, 13>(0, 0.18, 0.36, 0.47, 0.505, 0.55, 1, 1, 1, 1, 1, 1, 1);
         colors = array<vec3<f32>, 13>(
-        vec3<f32>(NaN, 0.0343398, 0.0595112),
-        vec3<f32>(NaN, 0.0193824, 0.3915725),
-        vec3<f32>(NaN, 0.0027317, 0.1946178),
-        vec3<f32>(NaN, 0.4072402, 0.4125426),
-        vec3<f32>(NaN, 0.5028865, 0.1499598),
-        vec3<f32>(NaN, 0.0953075, 0.0202886),
-        vec3<f32>(NaN, 0.2917706, 0.0561285),
-        vec3<f32>(NaN, 0.2917706, 0.0561285),
-        vec3<f32>(NaN, 0.2917706, 0.0561285),
-        vec3<f32>(NaN, 0.2917706, 0.0561285),
-        vec3<f32>(NaN, 0.2917706, 0.0561285),
-        vec3<f32>(NaN, 0.2917706, 0.0561285),
-        vec3<f32>(NaN, 0.2917706, 0.0561285)
+        vec3<f32>(0.0331048, 0.0578054, 0.093059),
+        vec3<f32>(0.0843762, 0.1441285, 0.2158605),
+        vec3<f32>(0.2158605, 0.3094689, 0.3915725),
+        vec3<f32>(0.4019778, 0.4910208, 0.5520114),
+        vec3<f32>(0.496933, 0.5647115, 0.5840784),
+        vec3<f32>(0.1301365, 0.1682694, 0.1980693),
+        vec3<f32>(0.0221739, 0.0343398, 0.0481718),
+        vec3<f32>(0.0221739, 0.0343398, 0.0481718),
+        vec3<f32>(0.0221739, 0.0343398, 0.0481718),
+        vec3<f32>(0.0221739, 0.0343398, 0.0481718),
+        vec3<f32>(0.0221739, 0.0343398, 0.0481718),
+        vec3<f32>(0.0221739, 0.0343398, 0.0481718),
+        vec3<f32>(0.0221739, 0.0343398, 0.0481718)
         );
     }
     for (var index: u32 = 0u; index < 12u; index += 1u) {
@@ -93,50 +93,6 @@ fn pstudioAtmospherePresetPalette(
         }
     }
     return colors[12];
-}
-
-
-fn pstudioRayleighPhase(cosTheta: f32) -> f32 {
-    return 3.0 * (1.0 + cosTheta * cosTheta) / (16.0 * PSTUDIO_ATMOSPHERE_PI);
-}
-fn pstudioMiePhase(cosTheta: f32, anisotropy: f32) -> f32 {
-    let g = clamp(anisotropy, -0.92, 0.92);
-    let g2 = g * g;
-    let denominator = max(1.0 + g2 - 2.0 * g * clamp(cosTheta, -1.0, 1.0), 0.0001);
-    return (1.0 - g2) / (4.0 * PSTUDIO_ATMOSPHERE_PI * denominator * sqrt(denominator));
-}
-fn pstudioAtmosphereDensity(height: f32, scaleHeight: f32) -> f32 {
-    return exp(-max(height, 0.0) / max(scaleHeight, 0.001));
-}
-fn pstudioAtmosphereHash3(p: vec3<f32>) -> f32 {
-    return fract(sin(dot(p, vec3<f32>(127.1, 311.7, 74.7))) * 43758.5453);
-}
-fn pstudioAtmosphereNoise3(p: vec3<f32>) -> f32 {
-    let cell = floor(p);
-    let local = fract(p);
-    let smoothLocal = local * local * (vec3<f32>(3.0) - 2.0 * local);
-    let c000 = pstudioAtmosphereHash3(cell + vec3<f32>(0.0, 0.0, 0.0));
-    let c100 = pstudioAtmosphereHash3(cell + vec3<f32>(1.0, 0.0, 0.0));
-    let c010 = pstudioAtmosphereHash3(cell + vec3<f32>(0.0, 1.0, 0.0));
-    let c110 = pstudioAtmosphereHash3(cell + vec3<f32>(1.0, 1.0, 0.0));
-    let c001 = pstudioAtmosphereHash3(cell + vec3<f32>(0.0, 0.0, 1.0));
-    let c101 = pstudioAtmosphereHash3(cell + vec3<f32>(1.0, 0.0, 1.0));
-    let c011 = pstudioAtmosphereHash3(cell + vec3<f32>(0.0, 1.0, 1.0));
-    let c111 = pstudioAtmosphereHash3(cell + vec3<f32>(1.0, 1.0, 1.0));
-    let x00 = mix(c000, c100, smoothLocal.x);
-    let x10 = mix(c010, c110, smoothLocal.x);
-    let x01 = mix(c001, c101, smoothLocal.x);
-    let x11 = mix(c011, c111, smoothLocal.x);
-    return mix(mix(x00, x10, smoothLocal.y), mix(x01, x11, smoothLocal.y), smoothLocal.z);
-}
-fn pstudioAtmosphereCloudDensity(worldPosition: vec3<f32>, wind: vec2<f32>, timeSeconds: f32, coverage: f32, density: f32) -> f32 {
-    let drift = vec3<f32>(wind.x * timeSeconds, 0.0, wind.y * timeSeconds);
-    let p = (worldPosition + drift) * 0.0018;
-    let base = pstudioAtmosphereNoise3(p) * 0.58
-        + pstudioAtmosphereNoise3(p * 2.03 + vec3<f32>(17.0, 3.0, 11.0)) * 0.28
-        + pstudioAtmosphereNoise3(p * 4.07 + vec3<f32>(5.0, 29.0, 7.0)) * 0.14;
-    let threshold = mix(0.88, 0.35, clamp(coverage, 0.0, 1.0));
-    return smoothstep(threshold, min(0.995, threshold + 0.22), base) * clamp(density, 0.0, 2.0);
 }
 fn pstudioAtmosphereIntegrate(
     origin: vec3<f32>, direction: vec3<f32>, sunDirection: vec3<f32>, maxDistance: f32,

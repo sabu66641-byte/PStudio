@@ -32,7 +32,7 @@
     if (pgeiBootPromise) return pgeiBootPromise;
     pgeiBootPromise = (async () => {
       try {
-        const module = await import('/static/pstudio_graphics_ps_command_runtime.mjs?v=20261202-pgei-sky-palette-v1');
+        const module = await import('/static/pstudio_graphics_ps_command_runtime.mjs?v=20261202-pgei-sky-palette-v2');
         pgeiRenderer = module.createPStudioPSCommandRenderer({
           legacyCanvas: $('game-3d-canvas'),
           enableRenderGraph: window.PStudioFeatureFlags?.pgeiRenderGraph !== false,

@@ -2,7 +2,7 @@ import { createPStudioGraphicsProductionRuntime } from './pstudio_graphics_produ
 import { createPStudioGraphicsCamera } from './pstudio_graphics_camera.mjs';
 import { createPStudioGraphicsSceneAsset } from './pstudio_graphics_scene_asset.mjs';
 import { loadPStudioGLTF } from './pstudio_graphics_gltf_loader.mjs';
-import { createPStudioWebGPURenderGraphExecutor } from './pstudio_graphics_webgpu_render_graph_executor.mjs?v=20261202-pgei-sky-palette-v1';
+import { createPStudioWebGPURenderGraphExecutor } from './pstudio_graphics_webgpu_render_graph_executor.mjs?v=20261202-pgei-sky-palette-v2';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const SUPPORTED_PRIMITIVES = new Set(['cube', 'box', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'terrain', 'grid']);

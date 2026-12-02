@@ -1,7 +1,7 @@
 import { renderPStudioGraphicsSceneFrame } from "./pstudio_graphics_webgpu_scene_renderer.mjs";
 import { evaluatePStudioSceneAnimation, evaluatePStudioSceneBindPose } from "./pstudio_graphics_animation_core.mjs";
 import { createPStudioGraphicsRenderingSuite } from "./pstudio_graphics_rendering_suite.mjs";
-import { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } from "./pstudio_graphics_atmosphere.mjs?v=20261202-pgei-sky-palette-v1";
+import { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } from "./pstudio_graphics_atmosphere.mjs?v=20261202-pgei-sky-palette-v2";
 
 const TEXTURE_USAGE = Object.freeze({ COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 });
 const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64 });
