@@ -51,6 +51,15 @@ test('PS command stream is converted into an independent PGEI scene asset', () =
   assert.ok(sphereMaterial.baseColor[2] > sphereMaterial.baseColor[0]);
 });
 
+test('PGEI disables primitive and imported-asset shadow flags when the graph shadow feature is off', () => {
+  const scene = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['crate', [{ type: 'cube', size: 1 }]],
+    ['ground', [{ type: 'plane', width: 8, depth: 8 }]]
+  ]), { shadows: false }).scene;
+  assert.ok(scene.entities.length > 0);
+  assert.ok(scene.entities.every(entity => entity.castShadow === false && entity.receiveShadow === false));
+});
+
 test('PGEI builds a finite scene-fitted directional shadow matrix and assigns shadow flags', () => {
   const scene = buildPStudioGraphicsSceneFromCommands(new Map([
     ['__scene__', [{ type: 'grid', size: 20, divisions: 10 }]],
