@@ -1242,13 +1242,13 @@ export function createPStudioPSCommandRenderer(options = {}) {
         if (!outputSurfaceTexture || typeof outputSurfaceTexture.createView !== 'function') {
           throw new Error('PGEI Render Graph could not acquire a coherent canvas surface texture for rendering and PVCS readback.');
         }
-        graphExecutor.setFrame({ ...pending.frame, outputSurfaceTexture });
         const pendingPVCSState = {
           profiler: pending.pvcs,
           enabled: pending.pvcsEnabled,
           context: pending.pvcsContext,
           generation: pending.pvcsGeneration
         };
+        graphExecutor.setFrame({ ...pending.frame, outputSurfaceTexture, pvcsFrame: pendingPVCSState });
         const gpuSourceFrameSequence = rememberPVCSGpuFrame(pendingPVCSState);
         const submitStartedAt = pvcsNow();
         try {
