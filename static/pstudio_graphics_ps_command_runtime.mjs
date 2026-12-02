@@ -1160,8 +1160,8 @@ export function createPStudioPSCommandRenderer(options = {}) {
       }
       const submitStartedAt = pvcsNow();
       const gpuSourceFrameSequence = rememberPVCSGpuFrame(pvcsFrameState);
-      const submittedFrameSequence = ++frameSequence;
-      const result = runtime.render({scene,view,frameId:submittedFrameSequence,
+      const nextFrameSequence = ++frameSequence;
+      const result = runtime.render({scene,view,frameId:nextFrameSequence,
         timeSeconds:graphFrame.timeSeconds,deltaSeconds:graphFrame.deltaSeconds,
         animation: animationFrame,
         environment:{preset:environment.preset||'day',timeOfDay:environment.timeOfDay}});
@@ -1169,7 +1169,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       lastCpuRenderSubmitMs = Math.max(0, pvcsNow() - submitStartedAt);
       if (pvcsFrameState.enabled) pvcsFrameState.profiler.recordStage?.('webgpu-render-submit', lastCpuRenderSubmitMs, { context: pvcsFrameState.context });
       if (result) {
-        submittedFrameSequence = Math.max(submittedFrameSequence, submittedFrameSequence);
+        submittedFrameSequence = Math.max(submittedFrameSequence, nextFrameSequence);
         showPGEI();
       }
       finishPVCSFrame(pvcsFrameState, frameStartedAt);
