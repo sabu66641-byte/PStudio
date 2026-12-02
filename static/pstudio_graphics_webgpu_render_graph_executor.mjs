@@ -1,7 +1,7 @@
 import { renderPStudioGraphicsSceneFrame } from "./pstudio_graphics_webgpu_scene_renderer.mjs";
 import { evaluatePStudioSceneAnimation, evaluatePStudioSceneBindPose } from "./pstudio_graphics_animation_core.mjs";
 import { createPStudioGraphicsRenderingSuite } from "./pstudio_graphics_rendering_suite.mjs";
-import { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } from "./pstudio_graphics_atmosphere.mjs";
+import { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } from "./pstudio_graphics_atmosphere.mjs?v=20261202-pgei-sky-palette-v1";
 
 const TEXTURE_USAGE = Object.freeze({ COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 });
 const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64 });
@@ -78,7 +78,8 @@ function makeParams(frame = {}) {
   const near = Math.max(0.001, FINITE(frame.view?.near, 0.1));
   const far = Math.max(near + 0.01, FINITE(frame.view?.far, 10000));
   const fogDensity = FINITE(rawAtmosphere.fogDensity, 0.001);
-  const result = new Float32Array(40);
+  const result = new Float32Array(48);
+  const outputExposure = clamp(FINITE(rawAtmosphere.toneMappingExposure, 1.12), 0.25, 4.0);
   result.set([FINITE(sun[0]), FINITE(sun[1]), FINITE(sun[2]), skySunIntensity], 0);
   result.set([...atmosphere.moonDirection, atmosphere.moonIntensity], 4);
   result.set([...atmosphere.sunColor, atmosphere.turbidity], 8);
@@ -88,7 +89,9 @@ function makeParams(frame = {}) {
   result.set([...atmosphere.rayleighColor, fogDensity], 24);
   result.set([...atmosphere.groundColor, atmosphere.skyMieDirectionalG], 28);
   result.set([...atmosphere.horizonColor, atmosphere.skyExposure], 32);
-  result.set([atmosphere.skyRayleigh, atmosphere.skyMieCoefficient, atmosphere.sunAngularRadius, 0], 36);
+  result.set([atmosphere.skyRayleigh, atmosphere.skyMieCoefficient, atmosphere.sunAngularRadius, outputExposure], 36);
+  result.set([...atmosphere.skyTopColor, 1], 40);
+  result.set([...atmosphere.skyMidColor, 1], 44);
   return result;
 }
 const FULLSCREEN_VERTEX = `
@@ -129,13 +132,14 @@ function fullscreenFragment(stage, inputCount) {
         let color = pstudioAtmosphereSky(
           direction, params.data[0].xyz, params.data[1].xyz,
           params.data[2].xyz, params.data[3].xyz, params.data[6].xyz,
-          vec3<f32>(0.92, 0.82, 0.70), params.data[7].xyz, params.data[8].xyz,
+          params.data[2].xyz, params.data[7].xyz, params.data[8].xyz,
+          params.data[10].xyz, params.data[11].xyz, params.data[8].w,
           params.data[4].x, params.data[2].w,
           params.data[0].w, params.data[1].w, params.data[4].y,
           params.data[3].w, params.data[4].z, params.data[5].xy,
           params.data[9].x, params.data[9].y, params.data[7].w, params.data[9].z
         );
-        return vec4<f32>(color * max(params.data[8].w, 0.0), 1.0);`;
+        return vec4<f32>(color, 1.0);`;
       break;
     case "sky-background":
       body = `
@@ -365,7 +369,7 @@ function fullscreenFragment(stage, inputCount) {
       break;
     case "tone-map-present":
       body = `
-        let linear = max(${sample(0)}.rgb, vec3<f32>(0.0));
+        let linear = max(${sample(0)}.rgb * max(params.data[9].w, 0.0), vec3<f32>(0.0));
         let mapped = (linear * (2.51 * linear + 0.03)) / max(linear * (2.43 * linear + 0.59) + 0.14, vec3<f32>(0.000001));
         let bounded = clamp(mapped, vec3<f32>(0.0), vec3<f32>(1.0));
         let srgb = select(1.055 * pow(bounded, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), bounded * 12.92, bounded <= vec3<f32>(0.0031308));
@@ -377,7 +381,7 @@ function fullscreenFragment(stage, inputCount) {
   const atmosphere = stage === "sky-atmosphere" ? PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL : "";
   return `
     ${atmosphere}
-    struct PassParams { data: array<vec4<f32>, 10> };
+    struct PassParams { data: array<vec4<f32>, 12> };
     @group(0) @binding(0) var<uniform> params: PassParams;
     @group(0) @binding(1) var linearSampler: sampler;
     ${inputs}
@@ -502,7 +506,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   function makeFullscreenPipeline(stage, targetFormat, inputNames) {
     const depthSlots = DEPTH_INPUTS[stage] || new Set();
     const layoutEntries = [
-      { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 160 } },
+      { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 192 } },
       { binding: 1, visibility: SHADER_STAGE.FRAGMENT, sampler: { type: "filtering" } },
       ...inputNames.map((_, index) => ({
         binding: index + 2, visibility: SHADER_STAGE.FRAGMENT,
@@ -522,7 +526,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       primitive: { topology: "triangle-list" }
     });
     const parameterBuffer = device.createBuffer({
-      label: "PStudio " + stage + " Parameters", size: 160,
+      label: "PStudio " + stage + " Parameters", size: 192,
       usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST")
     });
     const cached = { layout, pipeline, parameterBuffer, inputNames, depthSlots };

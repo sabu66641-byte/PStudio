@@ -65,6 +65,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
     }
   };
   const atmosphere = {
+    name: 'day',
     skySunX: 0.35, skySunY: 0.89, skySunZ: 0.28, sunIntensity: 1.24,
     moonDirectionX: 0, moonDirectionY: 1, moonDirectionZ: 0, moonIntensity: 0.18,
     skyTurbidity: 2.05, skyExposure: 0.56, skyRayleigh: 2.6,
@@ -98,7 +99,10 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
     descriptor.addressModeU === 'repeat' && descriptor.addressModeV === 'clamp-to-edge'),
   'environment-map passes must wrap longitude and clamp latitude');
   const params = writes[0];
-  assert.equal(params.length, 40, 'the sky shader receives ten aligned vec4 parameter blocks');
+  assert.equal(params.length, 48, 'the sky shader receives twelve aligned vec4 parameter blocks');
+  assert.ok(params[42] > params[40], 'the imported day panorama top color preserves its blue channel');
+  assert.ok(params[46] > params[44], 'the imported day panorama middle color preserves its blue channel');
+  assert.ok(Math.abs(params[39] - 1.12) < 1e-5, 'PGEI output exposure matches the preserved Three.js renderer exposure');
   const backgroundParams = writes[1];
   assert.equal(backgroundParams.length, 40);
   assert.ok(Math.abs(backgroundParams[0] - 1.6) < 1e-6);
@@ -143,11 +147,15 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   assert.equal(state.skyMieCoefficient, 0.0042);
   assert.equal(state.skyMieDirectionalG, 0.82);
   assert.equal(state.sunAngularRadius, 0.28);
+  assert.ok(state.skyTopColor[2] > state.skyTopColor[0], 'the named day preset imports the production panorama top color');
+  assert.ok(state.skyMidColor[2] > state.skyMidColor[0], 'the named day preset imports the production panorama middle color');
+  assert.ok(state.groundColor[2] > state.groundColor[0], 'the named day preset retains the blue panorama ground instead of the atmosphere fallback');
   assert.ok(state.sunColor[0] > 0.9 && state.sunColor[2] > 0.7);
   assert.ok(state.moonColor[2] > state.moonColor[0], 'hex moon color is decoded to linear RGB');
   const vectorState = normalizePStudioAtmosphereState({ groundColor: [0.03, 0.04, 0.05] });
   assert.deepEqual(vectorState.groundColor, [0.03, 0.04, 0.05],
     'already-linear environment vectors must not be decoded from sRGB a second time');
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /authoredSky = mix\(horizonColor, upperBand, smoothstep\(-0\.015, 0\.34, ray\.y\)\)/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /groundHorizon = mix\(groundColor, horizonColor, smoothstep\(-1\.0, -0\.005, ray\.y\)\)/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /broad, view-angle[\s\S]*horizon haze below the skyline/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /return mix\(groundHorizon, upperSky, skyBlend\)/);

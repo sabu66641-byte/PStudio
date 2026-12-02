@@ -90,6 +90,7 @@ fn pstudioAtmosphereSky(
     direction: vec3<f32>, sunDirection: vec3<f32>, moonDirection: vec3<f32>,
     sunColor: vec3<f32>, moonColor: vec3<f32>, rayleighColor: vec3<f32>,
     mieColor: vec3<f32>, groundColor: vec3<f32>, horizonColor: vec3<f32>,
+    skyTopColor: vec3<f32>, skyMidColor: vec3<f32>, skyScatteringExposure: f32,
     cameraHeight: f32, turbidity: f32, sunIntensity: f32,
     moonIntensity: f32, timeSeconds: f32, cloudCoverage: f32,
     cloudDensity: f32, wind: vec2<f32>, rayleighStrength: f32,
@@ -107,8 +108,16 @@ fn pstudioAtmosphereSky(
     let moon = pstudioAtmosphereMoonDisk(ray, moonDirection, moonIntensity);
     let cloudPosition = ray * 2400.0 + vec3<f32>(0.0, 1800.0, 0.0);
     let cloud = pstudioAtmosphereCloudDensity(cloudPosition, wind, timeSeconds, cloudCoverage, cloudDensity);
-    let clearSky = scattering + sunColor * (sun * 18.0) + moonColor * (moon * 1.4);
-    let cloudLighting = mix(vec3<f32>(0.18, 0.22, 0.28), sunColor * 0.75 + vec3<f32>(0.12), max(ray.y, 0.0));
+    // Rebuild the authored production panorama gradient. The legacy visible
+    // background is not the separately exposed physical-Sky PMREM.
+    let upperBand = mix(skyMidColor, skyTopColor, smoothstep(0.34, 0.95, ray.y));
+    let authoredSky = mix(horizonColor, upperBand, smoothstep(-0.015, 0.34, ray.y));
+    let clearSky = authoredSky
+        + scattering * max(skyScatteringExposure, 0.0)
+        + sunColor * (sun * 18.0)
+        + moonColor * (moon * 1.4);
+    let cloudBase = mix(skyMidColor, horizonColor, 0.35);
+    let cloudLighting = mix(cloudBase, sunColor * 0.75 + vec3<f32>(0.12), max(ray.y, 0.0));
     let upperSky = mix(clearSky, cloudLighting, clamp(cloud * smoothstep(0.02, 0.2, ray.y), 0.0, 0.92))
         + vec3<f32>(horizon * 0.015);
     // Below the horizon is the environment's ground hemisphere, not an
@@ -133,6 +142,13 @@ fn pstudioAtmosphereAerialPerspective(
 }
 `;
 
+const SKY_PRESET_PALETTES = Object.freeze({
+  // Production panorama color stops from createProceduralSkyTexture().
+  day: Object.freeze({ top: "#164B8A", mid: "#3489C8", horizon: "#A7CDE1", ground: "#40596D" }),
+  dusk: Object.freeze({ top: "#171B42", mid: "#76405F", horizon: "#F6B884", ground: "#252133" }),
+  night: Object.freeze({ top: "#01040B", mid: "#071326", horizon: "#15243D", ground: "#010309" }),
+  studio: Object.freeze({ top: "#334456", mid: "#8097A8", horizon: "#BBC6C9", ground: "#29343E" })
+});
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, finite(value, fallback)));
 const direction2 = value => {
@@ -164,14 +180,30 @@ function colorToLinear(value, fallback) {
 }
 
 export function normalizePStudioAtmosphereState(input = {}) {
+  const presetName = String(input.visualPreset ?? input.name ?? "").trim().toLowerCase();
+  const presetPalette = SKY_PRESET_PALETTES[presetName] || null;
   const sun = [finite(input.skySunX, 0), finite(input.skySunY, 1), finite(input.skySunZ, 0)];
   const sunLength = Math.hypot(...sun) || 1;
   const moon = [finite(input.moonDirectionX, 0), finite(input.moonDirectionY, -1), finite(input.moonDirectionZ, 0)];
   const moonLength = Math.hypot(...moon) || 1;
   return Object.freeze({
     revision: Math.max(0, Math.floor(finite(input.revision))),
-    groundColor: Object.freeze(colorToLinear(input.groundColor ?? input.ground ?? input.skyGround, [0.03, 0.04, 0.04])),
-    horizonColor: Object.freeze(colorToLinear(input.horizonColor ?? input.horizon ?? input.skyHorizon, [0.62, 0.76, 0.82])),
+    groundColor: Object.freeze(colorToLinear(
+      input.skyPaletteGround ?? input.groundColor ?? (presetPalette ? presetPalette.ground : input.ground ?? input.skyGround),
+      [0.03, 0.04, 0.04]
+    )),
+    horizonColor: Object.freeze(colorToLinear(
+      input.skyPaletteHorizon ?? input.horizonColor ?? (presetPalette ? presetPalette.horizon : input.horizon ?? input.skyHorizon),
+      [0.62, 0.76, 0.82]
+    )),
+    skyTopColor: Object.freeze(colorToLinear(
+      input.skyPaletteTop ?? input.skyTopColor ?? (presetPalette ? presetPalette.top : input.skyTop),
+      [0.012, 0.102, 0.283]
+    )),
+    skyMidColor: Object.freeze(colorToLinear(
+      input.skyPaletteMid ?? input.skyMidColor ?? (presetPalette ? presetPalette.mid : input.skyMid),
+      [0.056, 0.275, 0.546]
+    )),
     sunColor: Object.freeze(colorToLinear(input.atmosphereSunColor ?? input.sunColor ?? input.lightColor, [1, 0.93, 0.82])),
     moonColor: Object.freeze(colorToLinear(input.moonColor, [0.62, 0.72, 1])),
     rayleighColor: Object.freeze(colorToLinear(input.rayleighColor, [0.22, 0.45, 0.92])),
