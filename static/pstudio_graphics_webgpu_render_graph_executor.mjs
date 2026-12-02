@@ -42,6 +42,24 @@ function positiveDimensions(resource) {
   }
   return { width, height };
 }
+function makeSkyBackgroundParams(frame = {}) {
+  const view = frame.view || {};
+  const projection = view.projectionMatrix;
+  const viewMatrix = view.viewMatrix;
+  if ((!Array.isArray(projection) && !ArrayBuffer.isView(projection)) || projection.length !== 16 ||
+      (!Array.isArray(viewMatrix) && !ArrayBuffer.isView(viewMatrix)) || viewMatrix.length !== 16 ||
+      !Array.from(projection).every(Number.isFinite) || !Array.from(viewMatrix).every(Number.isFinite)) {
+    throw new TypeError("PGEI sky-background requires finite viewMatrix and projectionMatrix camera data.");
+  }
+  const result = new Float32Array(40);
+  result.set([projection[0], projection[5], 0, 0], 0);
+  // The view matrix is column-major; these transposed basis vectors map camera rays to world space.
+  result.set([viewMatrix[0], viewMatrix[4], viewMatrix[8], 0], 4);
+  result.set([viewMatrix[1], viewMatrix[5], viewMatrix[9], 0], 8);
+  result.set([viewMatrix[2], viewMatrix[6], viewMatrix[10], 0], 12);
+  return result;
+}
+
 function makeParams(frame = {}) {
   const rawAtmosphere = frame.atmosphere || {};
   const atmosphere = normalizePStudioAtmosphereState(rawAtmosphere);
@@ -105,7 +123,9 @@ function fullscreenFragment(stage, inputCount) {
   switch (stage) {
     case "sky-atmosphere":
       body = `
-        let direction = normalize(vec3<f32>((input.uv.x - 0.5) * 2.0, (0.5 - input.uv.y) * 2.0, 1.0));
+        let longitude = (input.uv.x - 0.5) * 6.28318530718;
+        let latitude = (0.5 - input.uv.y) * 3.14159265359;
+        let direction = normalize(vec3<f32>(cos(latitude) * cos(longitude), sin(latitude), cos(latitude) * sin(longitude)));
         let color = pstudioAtmosphereSky(
           direction, params.data[0].xyz, params.data[1].xyz,
           params.data[2].xyz, params.data[3].xyz, params.data[6].xyz,
@@ -116,6 +136,27 @@ function fullscreenFragment(stage, inputCount) {
           params.data[9].x, params.data[9].y, params.data[7].w, params.data[9].z
         );
         return vec4<f32>(color * max(params.data[8].w, 0.0), 1.0);`;
+      break;
+    case "sky-background":
+      body = `
+        let ndc = vec2<f32>(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
+        let viewDirection = normalize(vec3<f32>(
+          ndc.x / max(params.data[0].x, 0.00001),
+          ndc.y / max(params.data[0].y, 0.00001),
+          -1.0
+        ));
+        let worldDirection = normalize(
+          params.data[1].xyz * viewDirection.x +
+          params.data[2].xyz * viewDirection.y +
+          params.data[3].xyz * viewDirection.z
+        );
+        let longitude = atan2(worldDirection.z, worldDirection.x);
+        let latitude = asin(clamp(worldDirection.y, -1.0, 1.0));
+        let environmentUv = vec2<f32>(
+          fract(longitude / 6.28318530718 + 0.5),
+          clamp(0.5 - latitude / 3.14159265359, 0.001, 0.999)
+        );
+        return vec4<f32>(textureSample(input0, linearSampler, environmentUv).rgb, 1.0);`;
       break;
     case "ibl-brdf":
       body = `
@@ -485,6 +526,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     return cached;
   }
   function parametersFor(stage) {
+    if (stage === "sky-background") return makeSkyBackgroundParams(frame);
     const data = makeParams(frame);
     if (stage === "ibl-prefilter") data[22] = clamp(FINITE(frame.iblRoughness, 0.35), 0.045, 1.0);
     if (stage === "gi-probes") {
@@ -765,6 +807,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   const rawHandlers = Object.freeze({
     "shadow-map": context => renderDepthScene(context, "shadowDepth", frame.shadowViewProjection, true),
     "sky-atmosphere": executeFullscreen("sky-atmosphere", [], "skyRadiance"),
+    "sky-background": executeFullscreen("sky-background", ["skyRadiance"], "skyBackground"),
     "ibl-diffuse": executeFullscreen("ibl-diffuse", ["skyRadiance"], "iblDiffuse"),
     "ibl-prefilter": executeFullscreen("ibl-prefilter", ["skyRadiance"], "iblSpecular"),
     "ibl-brdf": executeFullscreen("ibl-brdf", [], "iblBrdfLut"),
@@ -772,7 +815,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     "opaque-forward": async context => {
       const ids = resourceIds(context);
       const color = context.resources[ids.opaqueHdr], depth = context.resources[ids.sceneDepth];
-      const sky = context.resources[ids.skyRadiance];
+      const sky = context.resources[ids.skyBackground];
       const shadowDepth = context.resources[ids.shadowDepth];
       const ibl = context.resources[ids.iblSpecular];
       const brdfLut = context.resources[ids.iblBrdfLut];
@@ -840,18 +883,19 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         getCurrentSurfaceView: () => viewOf(color)
       }, sceneRendererState);
     },
-    "water-surface": executeFullscreen("water-surface", ["opaqueHdr", "waterLinearDepth", "mirrorReflection", "skyRadiance"], "waterHdr"),
-    "gi-probes": executeFullscreen("gi-probes", ["waterHdr"], "giIrradiance"),
-    "volumetric-lighting": executeFullscreen("volumetric-lighting", ["waterHdr", "sceneDepth", "shadowDepth", "skyRadiance"], "volumeHdr"),
+    "water-surface": executeFullscreen("water-surface", ["opaqueHdr", "waterLinearDepth", "mirrorReflection", "skyBackground"], "waterHdr"),
+    "gi-probes": executeFullscreen("gi-probes", ["waterHdr", "sceneDepth", "skyBackground"], "giIrradiance"),
+    "volumetric-lighting": executeFullscreen("volumetric-lighting", ["waterHdr", "sceneDepth", "shadowDepth", "skyBackground"], "volumeHdr"),
     "post-processing": executeFullscreen("post-processing", ["waterHdr", "giIrradiance", "volumeHdr"], "postHdr"),
     "tone-map-present": executeFullscreen("tone-map-present", [
-      frame.features?.post === true ? "postHdr" : frame.features?.water === true ? "waterHdr" : "opaqueHdr"
+      frame.features?.post === true ? "postHdr" : frame.features?.water === true ? "waterHdr" : frame.features?.opaque === false && frame.features?.atmosphere === true ? "skyBackground" : "opaqueHdr"
     ], "outputSurface")
   });
 
   const pvcsStageByHandler = Object.freeze({
     "shadow-map": "pgei-shadow-map",
     "sky-atmosphere": "pgei-sky-atmosphere",
+    "sky-background": "pgei-sky-background",
     "ibl-diffuse": "pgei-ibl-diffuse",
     "ibl-prefilter": "pgei-ibl-prefilter",
     "ibl-brdf": "pgei-ibl-brdf",

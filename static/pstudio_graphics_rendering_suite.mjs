@@ -4,6 +4,7 @@ import { getPStudioRenderingShaderLibraries } from "./pstudio_graphics_rendering
 const PASS_DEFINITIONS = Object.freeze([
   { id:"shadow-map", reads:[], writes:[["shadowDepth","depth-attachment"]], feature:"shadows", stageId:"shadow-map" },
   { id:"sky-atmosphere", reads:[], writes:[["skyRadiance","color-attachment"]], feature:"atmosphere", stageId:"sky-atmosphere" },
+  { id:"sky-background", reads:[["skyRadiance","sampled"]], writes:[["skyBackground","color-attachment"]], feature:"atmosphere", stageId:"sky-background" },
   { id:"ibl-diffuse", reads:[["skyRadiance","sampled"]], writes:[["iblDiffuse","color-attachment"]], feature:"ibl", stageId:"ibl-diffuse" },
   { id:"ibl-prefilter", reads:[["skyRadiance","sampled"]], writes:[["iblSpecular","color-attachment"]], feature:"atmosphere", stageId:"ibl-prefilter" },
   { id:"ibl-brdf", reads:[], writes:[["iblBrdfLut","color-attachment"]], feature:"ibl", stageId:"ibl-brdf" },
@@ -28,14 +29,14 @@ function enabledFeatures(input) {
   return Object.freeze(result);
 }
 function readsForPass(definition, features) {
-  const base = features.water ? "waterHdr" : features.opaque ? "opaqueHdr" : features.atmosphere ? "skyRadiance" : null;
+  const base = features.water ? "waterHdr" : features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null;
   const sourceList = (...names) => [...new Set(names.filter(Boolean))].map(name => [name, "sampled"]);
   switch (definition.id) {
     case "opaque-forward":
       return sourceList(
         features.depth ? "sceneDepth" : null,
         features.shadows ? "shadowDepth" : null,
-        features.atmosphere ? "skyRadiance" : null,
+        features.atmosphere ? "skyBackground" : null,
         features.atmosphere ? "iblSpecular" : null,
         features.ibl ? "iblDiffuse" : null,
         features.ibl ? "iblBrdfLut" : null
@@ -51,29 +52,28 @@ function readsForPass(definition, features) {
     case "mirror-reflection":
       return sourceList(
         features.depth ? "sceneDepth" : null,
-        features.atmosphere ? "skyRadiance" : null,
         features.ibl ? "iblBrdfLut" : null,
         features.ibl ? "iblDiffuse" : null
       );
     case "water-surface":
       return sourceList(
-        features.opaque ? "opaqueHdr" : features.atmosphere ? "skyRadiance" : null,
+        features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null,
         "waterLinearDepth",
         "mirrorReflection",
-        features.atmosphere ? "skyRadiance" : null
+        features.atmosphere ? "skyBackground" : null
       );
     case "gi-probes":
       return sourceList(
         base,
         features.depth ? "sceneDepth" : null,
-        features.atmosphere ? "skyRadiance" : null
+        features.atmosphere ? "skyBackground" : null
       );
     case "volumetric-lighting":
       return sourceList(
         base,
         features.depth ? "sceneDepth" : null,
         features.shadows ? "shadowDepth" : null,
-        features.atmosphere ? "skyRadiance" : null
+        features.atmosphere ? "skyBackground" : null
       );
     case "post-processing":
       return sourceList(
@@ -87,7 +87,7 @@ function readsForPass(definition, features) {
           : features.volumetrics ? "volumeHdr"
           : features.water ? "waterHdr"
           : features.opaque ? "opaqueHdr"
-          : features.atmosphere ? "skyRadiance"
+          : features.atmosphere ? "skyBackground"
           : null
       );
     default:
@@ -116,6 +116,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
   const ids = Object.freeze({
     shadowDepth: prefix + ".shadow-depth",
     skyRadiance: prefix + ".sky-radiance",
+    skyBackground: prefix + ".sky-background",
     iblSpecular: prefix + ".ibl-specular",
     iblDiffuse: prefix + ".ibl-diffuse",
     iblBrdfLut: prefix + ".ibl-brdf-lut",
@@ -130,9 +131,12 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     postHdr: prefix + ".post-hdr",
     outputSurface: prefix + ".output"
   });
+  const skyEnvironmentHeight = Math.max(64, Math.floor(height / 2));
+  const skyEnvironmentWidth = skyEnvironmentHeight * 2;
   const resources = [
     resourceDescriptor(ids.shadowDepth,width,height,"depth32float"),
-    resourceDescriptor(ids.skyRadiance,width,height,"rgba16float"),
+    resourceDescriptor(ids.skyRadiance,skyEnvironmentWidth,skyEnvironmentHeight,"rgba16float"),
+    resourceDescriptor(ids.skyBackground,width,height,"rgba16float"),
     resourceDescriptor(ids.iblSpecular,Math.max(16,Math.floor(width/4)),Math.max(16,Math.floor(height/4)),"rgba16float",{mipLevelCount:5}),
     resourceDescriptor(ids.iblBrdfLut,128,128,"rgba16float"),
     resourceDescriptor(ids.iblDiffuse,128,64,"rgba16float"),

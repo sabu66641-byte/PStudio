@@ -112,6 +112,8 @@ test('PVCS routes measurements, frame capture and reversible budgets to active P
   const pvcs = createPStudioPVCS({ now: () => 100 });
   const node = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-scene-conversion');
   assert.ok(node, 'PGEI scene conversion must be a first-class PVCS stage.');
+  const skyBackgroundStage = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-sky-background');
+  assert.ok(skyBackgroundStage, 'the camera-projected sky pass must be represented in PVCS.');
   assert.match(html, /const getPStudioPVCSRenderer = \(\) =>/);
   assert.match(html, /pgei\?\.isActive\?\.\(\) === true/);
   assert.match(html, /getEngine: options\?\.getEngine \|\| getPStudioPVCSRenderer/);

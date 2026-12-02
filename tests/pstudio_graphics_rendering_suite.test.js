@@ -7,12 +7,17 @@ const {createPStudioGraphicsRenderingSuite,getPStudioGraphicsRenderingPassOrder}
 
 test('PStudio rendering suite defines canonical atmosphere-to-present graph order',()=>{
  const suite=createPStudioGraphicsRenderingSuite({width:1920,height:1080});
- assert.equal(suite.plan.passes.length,14);
+ assert.equal(suite.plan.passes.length,15);
  assert.equal(suite.passes[0],'pstudio.rendering.shadow-map');
  assert.equal(suite.passes.at(-1),'pstudio.rendering.tone-map-present');
  assert.ok(suite.shaderLibraries.atmosphere.includes('pstudioRayleighPhase'));
  assert.ok(suite.shaderLibraries.water.includes('pstudioWaterBeerLambert'));
- assert.deepEqual(getPStudioGraphicsRenderingPassOrder().map(x=>x.id).slice(0,4),['shadow-map','sky-atmosphere','ibl-diffuse','ibl-prefilter']);
+ assert.deepEqual(getPStudioGraphicsRenderingPassOrder().map(x=>x.id).slice(0,5),['shadow-map','sky-atmosphere','sky-background','ibl-diffuse','ibl-prefilter']);
+ const skyEnvironment=suite.plan.resources.find(resource=>resource.id===suite.resources.skyRadiance);
+ const skyBackground=suite.plan.resources.find(resource=>resource.id===suite.resources.skyBackground);
+ assert.equal(skyEnvironment.width,skyEnvironment.height*2,'IBL radiance must be an equirectangular 2:1 environment map');
+ assert.equal(skyBackground.width,1920);
+ assert.equal(skyBackground.height,1080,'screen background must match viewport dimensions');
  suite.dispose();
 });
 
@@ -23,6 +28,8 @@ test('PStudio native GPU executor uses GGX mip prefilter, material roughness LOD
  const suiteSource=fs.readFileSync(path.join(root,'pstudio_graphics_rendering_suite.mjs'),'utf8');
  assert.ok(suiteSource.includes('{mipLevelCount:5}'),'IBL resource must allocate a complete roughness mip chain');
  assert.ok(executor.includes('sampleIndex < 128u'),'GGX prefilter must importance-sample the environment');
+ assert.match(executor,/case "sky-background":[\\s\\S]*?atan2\\(worldDirection\\.z, worldDirection\\.x\\)/,'screen background must reproject view rays into the equirectangular environment');
+ assert.match(executor,/let latitude = \\(0\\.5 - input\\.uv\\.y\\) \\* 3\\.14159265359/,'atmosphere must render environment radiance in equirectangular coordinates');
  assert.ok(executor.includes('irradiance * (3.14159265359 / 128.0)'),'diffuse IBL must use cosine-weighted hemisphere integration');
  assert.ok(suiteSource.includes('iblDiffuse'),'diffuse irradiance must be a distinct render-graph resource');
  assert.ok(executor.includes('baseMipLevel: mipLevel, mipLevelCount: 1'),'each roughness level must render into its own mip');
@@ -52,6 +59,6 @@ test('PStudio rendering suite uses explicit executor for each active stage',asyn
  const suite=createPStudioGraphicsRenderingSuite({handlers});
  const result=await suite.execute({outputSurface:{id:'canvas'}});
  assert.equal(result.success,true);
- assert.equal(calls.length,14);
+ assert.equal(calls.length,15);
  suite.dispose();
 });

@@ -71,20 +71,37 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
     ground: '#313B3D', horizon: '#CDE5EF',
     atmosphereSunColor: '#FFF7E5', moonColor: '#C7DCFF'
   };
+  const viewMatrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+  const projectionMatrix = [1.6,0,0,0, 0,1.8,0,0, 0,0,1,0, 0,0,0,1];
   const executor = createPStudioWebGPURenderGraphExecutor({
-    device: fakeDevice, sceneAsset: scene, frame: { scene, atmosphere, cameraHeight: 2 }
+    device: fakeDevice, sceneAsset: scene,
+    frame: { scene, atmosphere, cameraHeight: 2, view: { viewMatrix, projectionMatrix } }
   });
   try {
     await executor.handlers['sky-atmosphere']({
       resourceIds: { skyRadiance: 'sky' },
-      resources: { sky: { view: { sky: true }, width: 16, height: 8, format: 'rgba16float' } }
+      resources: { sky: { view: { sky: true }, width: 256, height: 128, format: 'rgba16float' } }
+    });
+    await executor.handlers['sky-background']({
+      resourceIds: { skyRadiance: 'sky', skyBackground: 'screenSky' },
+      resources: {
+        sky: { view: { environment: true }, width: 256, height: 128, format: 'rgba16float' },
+        screenSky: { view: { background: true }, width: 640, height: 360, format: 'rgba16float' }
+      }
     });
   } finally {
     executor.dispose();
   }
-  assert.equal(writes.length, 1);
+  assert.equal(writes.length, 2);
   const params = writes[0];
   assert.equal(params.length, 40, 'the sky shader receives ten aligned vec4 parameter blocks');
+  const backgroundParams = writes[1];
+  assert.equal(backgroundParams.length, 40);
+  assert.deepEqual(backgroundParams.slice(0,4),[1.6,1.8,0,0]);
+  assert.deepEqual(backgroundParams.slice(4,8),[1,0,0,0]);
+  assert.deepEqual(backgroundParams.slice(8,12),[0,1,0,0]);
+  assert.deepEqual(backgroundParams.slice(12,16),[0,0,1,0],
+    'camera basis must be reconstructed from the column-major view matrix');
   assert.ok(params[1] > 0.8, 'sky sun direction stays above the horizon, unlike the downward PBR light direction');
   assert.ok(Math.abs(params[3] - 1.24) < 1e-5, 'sky sun intensity is distinct from the PBR key-light intensity');
   assert.ok(Math.abs(params[11] - 2.05) < 1e-5, 'skyTurbidity is forwarded');
