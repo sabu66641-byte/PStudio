@@ -1451,6 +1451,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
       }
       let reflectionViewProjection = null;
       let reflectionCameraPosition = null;
+      let reflectionView = null;
       if (water && view.camera) {
         const reflectPoint = point => [finite(point[0],0), water.planeY * 2 - finite(point[1],0), finite(point[2],0)];
         const sourcePosition = view.camera.position || view.cameraPosition || [6,5,8];
@@ -1461,13 +1462,13 @@ export function createPStudioPSCommandRenderer(options = {}) {
           target: reflectPoint(sourceTarget), up: [finite(sourceUp[0],0), -finite(sourceUp[1],1), finite(sourceUp[2],0)],
           viewport, near: Math.max(0.001, finite(view.near,0.1)), far: Math.max(10, finite(view.far,2400)), fov: 55
         });
-        const reflectedView = reflectionCamera.getView(viewport);
-        reflectionViewProjection = multiply4(reflectedView.projectionMatrix, reflectedView.viewMatrix);
-        reflectionCameraPosition = reflectedView.cameraPosition;
+        reflectionView = reflectionCamera.getView(viewport);
+        reflectionViewProjection = multiply4(reflectionView.projectionMatrix, reflectionView.viewMatrix);
+        reflectionCameraPosition = reflectionView.cameraPosition;
       }
       const graphFrame = {
         scene, waterScene, water,
-        reflectionViewProjection, reflectionCameraPosition,
+        reflectionViewProjection, reflectionCameraPosition, reflectionView,
         animation: animationFrame,
         view: { ...view, viewProjectionMatrix },
         shadowViewProjection,
