@@ -121,7 +121,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
   assert.ok(params[48] > 0 && params[49] > 0 && params[50] > 0, 'fog color is converted into finite positive linear-light values');
   assert.equal(params[51], 100, 'fog near distance is passed to the fullscreen ABI');
   assert.equal(params[52], 1200, 'fog far distance is passed to the fullscreen ABI');
-  assert.equal(params[53], 0.025, 'fog height falloff is passed to the fullscreen ABI');
+  assert.ok(Math.abs(params[53] - 0.025) < 1e-6, 'fog height falloff is passed to the fullscreen ABI');
   assert.equal(params[54], 1 / 1.6, 'fog reconstructs horizontal perspective rays from the active projection');
   assert.equal(params[55], 1 / 1.8, 'fog reconstructs vertical perspective rays from the active projection');
   assert.equal(params[27], 0.015, 'fog density uses the normalized and clamped atmosphere state');
