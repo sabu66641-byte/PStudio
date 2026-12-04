@@ -949,6 +949,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     "ibl-brdf": "pgei-ibl-brdf",
     "depth-prepass": "pgei-depth-prepass",
     "opaque-forward": "pgei-opaque-forward",
+    "water-mask": "pgei-water-mask",
     "water-depth": "pgei-water-depth",
     "mirror-reflection": "pgei-mirror-reflection",
     "water-surface": "pgei-water-surface",
