@@ -6,7 +6,7 @@ import { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } fro
 const TEXTURE_USAGE = Object.freeze({ COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 });
 const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64 });
 const SHADER_STAGE = Object.freeze({ VERTEX: 1, FRAGMENT: 2 });
-const DEPTH_INPUTS = Object.freeze({ "water-depth": new Set([0]), "volumetric-lighting": new Set([1, 2]) });
+const DEPTH_INPUTS = Object.freeze({ "water-depth": new Set([0]), "fog-composite": new Set([1]), "volumetric-lighting": new Set([1, 2]) });
 const FINITE = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => {
   const lower = Number(min);
@@ -78,7 +78,7 @@ function makeParams(frame = {}) {
   const near = Math.max(0.001, FINITE(frame.view?.near, 0.1));
   const far = Math.max(near + 0.01, FINITE(frame.view?.far, 10000));
   const fogDensity = FINITE(rawAtmosphere.fogDensity, 0.001);
-  const result = new Float32Array(48);
+  const result = new Float32Array(56);
   // Paired day-scene captures show the independent PBR/IBL path carries more
   // integrated radiance than the legacy Three.js scene. Keep r187's ACES curve
   // identical and compensate that measured energy before the RRT/ODT transform.
@@ -95,6 +95,11 @@ function makeParams(frame = {}) {
   result.set([atmosphere.skyRayleigh, atmosphere.skyMieCoefficient, atmosphere.sunAngularRadius, outputExposure], 36);
   result.set([...atmosphere.skyTopColor, 1], 40);
   result.set([...atmosphere.skyMidColor, atmosphere.skyPaletteId], 44);
+  result.set([...atmosphere.fogColor, atmosphere.fogNear], 48);
+  const projection = frame.view?.projectionMatrix;
+  const inverseProjectionX = 1 / Math.max(Math.abs(FINITE(projection?.[0], 1)), 0.00001);
+  const inverseProjectionY = 1 / Math.max(Math.abs(FINITE(projection?.[5], 1)), 0.00001);
+  result.set([atmosphere.fogFar, atmosphere.fogHeightFalloff, inverseProjectionX, inverseProjectionY], 52);
   return result;
 }
 const FULLSCREEN_VERTEX = `
@@ -270,6 +275,28 @@ function fullscreenFragment(stage, inputCount) {
         }
         return vec4<f32>(radianceSum / max(weightSum, 0.000001), 1.0);`;
       break;
+    case "fog-composite":
+      body = `
+        let baseColor = ${sample(0)}.rgb;
+        let deviceDepth = ${sample(1)};
+        // Clear depth belongs to the sky/background and must remain untouched.
+        if (deviceDepth >= 0.999999) { return vec4<f32>(baseColor, 1.0); }
+        let nearPlane = max(params.data[5].z, 0.001);
+        let farPlane = max(params.data[5].w, nearPlane + 0.01);
+        let depth = clamp(deviceDepth, 0.0, 1.0);
+        let viewDepth = (nearPlane * farPlane) / max(farPlane - depth * (farPlane - nearPlane), 0.0001);
+        let ndc = vec2<f32>(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
+        let rayScale = length(vec3<f32>(ndc.x * params.data[13].z, ndc.y * params.data[13].w, 1.0));
+        let distanceToSurface = viewDepth * rayScale;
+        let fogNear = max(params.data[12].w, 0.0);
+        let fogFar = max(params.data[13].x, fogNear + 0.01);
+        let heightDensity = max(params.data[6].w, 0.0) * exp(-max(params.data[4].x, 0.0) * max(params.data[13].y, 0.0));
+        let fogDistance = max(distanceToSurface - fogNear, 0.0);
+        let distanceGate = smoothstep(fogNear, fogFar, distanceToSurface);
+        let transmittance = exp(-heightDensity * fogDistance);
+        let fogAmount = clamp((1.0 - transmittance) * distanceGate, 0.0, 1.0);
+        return vec4<f32>(mix(baseColor, params.data[12].xyz, fogAmount), 1.0);`;
+      break;
     case "water-depth":
       body = `
         let depth = ${sample(0)};
@@ -402,7 +429,7 @@ function fullscreenFragment(stage, inputCount) {
   const atmosphere = stage === "sky-atmosphere" ? PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL : "";
   return `
     ${atmosphere}
-    struct PassParams { data: array<vec4<f32>, 12> };
+    struct PassParams { data: array<vec4<f32>, 14> };
     @group(0) @binding(0) var<uniform> params: PassParams;
     @group(0) @binding(1) var linearSampler: sampler;
     ${inputs}
@@ -527,7 +554,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   function makeFullscreenPipeline(stage, targetFormat, inputNames) {
     const depthSlots = DEPTH_INPUTS[stage] || new Set();
     const layoutEntries = [
-      { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 192 } },
+      { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 224 } },
       { binding: 1, visibility: SHADER_STAGE.FRAGMENT, sampler: { type: "filtering" } },
       ...inputNames.map((_, index) => ({
         binding: index + 2, visibility: SHADER_STAGE.FRAGMENT,
@@ -547,7 +574,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       primitive: { topology: "triangle-list" }
     });
     const parameterBuffer = device.createBuffer({
-      label: "PStudio " + stage + " Parameters", size: 192,
+      label: "PStudio " + stage + " Parameters", size: 224,
       usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST")
     });
     const cached = { layout, pipeline, parameterBuffer, inputNames, depthSlots };
@@ -910,6 +937,10 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       device.queue.submit([encoder.finish()]);
       return Object.freeze({ executed: true, stage: "water-mask", drawCount: 0 });
     },
+    "fog-composite": context => {
+      const source = context.features.opaque ? "opaqueHdr" : "skyBackground";
+      return executeFullscreen("fog-composite", [source, "sceneDepth"], "fogHdr")(context);
+    },
     "water-depth": executeFullscreen("water-depth", ["sceneDepth"], "waterLinearDepth"),
     "mirror-reflection": async context => {
       const ids = resourceIds(context);
@@ -958,13 +989,27 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         getCurrentSurfaceView: () => viewOf(color)
       }, sceneRendererState);
     },
-    "water-surface": executeFullscreen("water-surface", ["opaqueHdr", "waterLinearDepth", "mirrorReflection", "skyBackground", "waterMask"], "waterHdr"),
-    "gi-probes": executeFullscreen("gi-probes", ["waterHdr", "sceneDepth", "skyBackground"], "giIrradiance"),
-    "volumetric-lighting": executeFullscreen("volumetric-lighting", ["waterHdr", "sceneDepth", "shadowDepth", "skyBackground"], "volumeHdr"),
-    "post-processing": executeFullscreen("post-processing", ["waterHdr", "giIrradiance", "volumeHdr"], "postHdr"),
-    "tone-map-present": executeFullscreen("tone-map-present", [
-      frame.features?.post === true ? "postHdr" : frame.features?.water === true ? "waterHdr" : frame.features?.opaque === false && frame.features?.atmosphere === true ? "skyBackground" : "opaqueHdr"
-    ], "outputSurface")
+    "water-surface": context => {
+      const source = context.features.fog ? "fogHdr" : context.features.opaque ? "opaqueHdr" : "skyBackground";
+      return executeFullscreen("water-surface", [source, "waterLinearDepth", "mirrorReflection", "skyBackground", "waterMask"], "waterHdr")(context);
+    },
+    "gi-probes": context => {
+      const source = context.features.water ? "waterHdr" : context.features.fog ? "fogHdr" : context.features.opaque ? "opaqueHdr" : "skyBackground";
+      return executeFullscreen("gi-probes", [source, "sceneDepth", "skyBackground"], "giIrradiance")(context);
+    },
+    "volumetric-lighting": context => {
+      const source = context.features.water ? "waterHdr" : context.features.fog ? "fogHdr" : context.features.opaque ? "opaqueHdr" : "skyBackground";
+      return executeFullscreen("volumetric-lighting", [source, "sceneDepth", "shadowDepth", "skyBackground"], "volumeHdr")(context);
+    },
+    "post-processing": context => {
+      const source = context.features.water ? "waterHdr" : context.features.fog ? "fogHdr" : context.features.opaque ? "opaqueHdr" : "skyBackground";
+      return executeFullscreen("post-processing", [source, "giIrradiance", "volumeHdr"], "postHdr")(context);
+    },
+    "tone-map-present": context => {
+      const features = context.features;
+      const source = features.post ? "postHdr" : features.volumetrics ? "volumeHdr" : features.water ? "waterHdr" : features.fog ? "fogHdr" : features.opaque ? "opaqueHdr" : "skyBackground";
+      return executeFullscreen("tone-map-present", [source], "outputSurface")(context);
+    }
   });
 
   const pvcsStageByHandler = Object.freeze({
@@ -976,6 +1021,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     "ibl-brdf": "pgei-ibl-brdf",
     "depth-prepass": "pgei-depth-prepass",
     "opaque-forward": "pgei-opaque-forward",
+    "fog-composite": "pgei-fog-composite",
     "water-mask": "pgei-water-mask",
     "water-depth": "pgei-water-depth",
     "mirror-reflection": "pgei-mirror-reflection",
