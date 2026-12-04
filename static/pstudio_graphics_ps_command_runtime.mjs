@@ -346,7 +346,7 @@ function getEnvironmentCommand(commandMap) {
 }
 function unsupportedCommand(command) {
   const type = String(command?.type || '');
-  const unsupported = new Set(['particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation_blend','animation_layer','ik','locomotion','material_custom','model_material','model_mesh_collider']);
+  const unsupported = new Set(['particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation_blend','animation_layer','ik','locomotion','material_custom','model_mesh_collider']);
   if (unsupported.has(type)) return type;
   if (type === 'material' && (command.shader === 'custom' || command.shader === 'normal' || command.shader === 'wireframe')) return 'material:' + String(command.shader);
   return null;
@@ -410,6 +410,15 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
         }
         continue;
       }
+      if (type === 'model_material' && (
+        command.diffuseRoughness != null ||
+        command.recomputeNormals === true ||
+        command.toon?.enabled === true
+      )) {
+        add('unsupported-material-override', 'This PGEI model-material override requests diffuse roughness, normal regeneration or the legacy Toon stack, which has not passed material parity validation.', {
+          ownerId: String(ownerId), index, commandType: 'model_material'
+        });
+      }
       const unsupported = unsupportedCommand(command);
       if (unsupported) {
         add('unsupported-command', 'PGEI does not yet execute this PS command: ' + unsupported + '.', {
@@ -452,7 +461,7 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
             model: name, feature: String(unsupportedFeature.feature || 'unknown')
           });
         }
-      } else if (type && !['camera','environment','light','material','toon_material','animation'].includes(type) && !SUPPORTED_PRIMITIVES.has(type)) {
+      } else if (type && !['camera','environment','light','material','model_material','toon_material','animation'].includes(type) && !SUPPORTED_PRIMITIVES.has(type)) {
         add('unsupported-command', 'PGEI does not recognize this PS draw command: ' + type + '.', {
           ownerId: String(ownerId), index, commandType: type
         });
@@ -620,10 +629,38 @@ function collectCommandData(commandMap, options = {}) {
           const id = textureMap.get(texture.id);
           if (!textureIds.has(id)) { textureIds.add(id); textures.push({ ...texture, id }); }
         }
+        const materialOverrides = list.filter(item => item?.type === 'model_material');
         for (const material of loaded.asset.materials) {
           const id = materialMap.get(material.id);
           const textureIdsMapped = Object.fromEntries(Object.entries(material.textureIds || {}).map(([slot, textureId]) => [slot, textureId ? textureMap.get(textureId) : null]));
-          if (!materialIds.has(id)) { materialIds.add(id); materials.push({ ...material, id, textureIds: textureIdsMapped, baseColorTextureId: textureIdsMapped.baseColor || null }); }
+          let resolvedMaterial = { ...material };
+          const materialNames = new Set([
+            String(material.name || ''),
+            String(material.metadata?.sourceName || ''),
+            String(material.metadata?.name || ''),
+            String(material.id || '')
+          ]);
+          for (const override of materialOverrides) {
+            const selector = String(override.name ?? '*');
+            if (selector !== '*' && !materialNames.has(selector)) continue;
+            if (override.roughness != null) resolvedMaterial.roughness = clamp(finite(override.roughness, resolvedMaterial.roughness), 0, 1);
+            if (override.metalness != null) resolvedMaterial.metallic = clamp(finite(override.metalness, resolvedMaterial.metallic), 0, 1);
+            if (override.color != null) {
+              const color = colorLinear(override.color, [...(resolvedMaterial.baseColor || [1,1,1,1]).slice(0,3), 1]);
+              resolvedMaterial.baseColor = [...color.slice(0,3), finite(resolvedMaterial.baseColor?.[3], 1)];
+            }
+            if (override.doubleSide != null) resolvedMaterial.doubleSided = override.doubleSide === true;
+            if (override.emissive != null) resolvedMaterial.emissive = colorLinear(override.emissive, resolvedMaterial.emissive || [0,0,0,1]).slice(0,3);
+            if (override.emissiveIntensity != null) resolvedMaterial.emissiveStrength = Math.max(0, finite(override.emissiveIntensity, resolvedMaterial.emissiveStrength ?? 1));
+          }
+          if (!materialIds.has(id)) {
+            materialIds.add(id);
+            materials.push({
+              ...resolvedMaterial, id, textureIds: textureIdsMapped,
+              baseColorTextureId: textureIdsMapped.baseColor || null,
+              metadata: { ...(resolvedMaterial.metadata || {}), sourceName: String(material.metadata?.sourceName || material.name || material.id) }
+            });
+          }
         }
         for (const node of loaded.asset.nodes) nodes.push({ ...node, id: nodeMap.get(node.id), parentId: node.parentId ? nodeMap.get(node.parentId) : null,
           matrix: node.matrix, worldMatrix: multiply4(transform, node.worldMatrix) });
