@@ -117,7 +117,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
   assert.ok(params[42] > params[40], 'the imported day panorama top color preserves its blue channel');
   assert.ok(params[46] > params[44], 'the imported day panorama middle color preserves its blue channel');
   assert.equal(params[47], 0, 'the day preset selects the production panorama palette');
-  assert.ok(Math.abs(params[39] - 1.12) < 1e-5, 'PGEI output exposure matches the preserved Three.js renderer exposure');
+  assert.ok(Math.abs(params[39] - 0.8) < 1e-5, 'PGEI ACES exposure compensates its measured integrated scene/IBL radiance while preserving the r187 tone curve');
   const backgroundParams = writes[1];
   assert.equal(backgroundParams.length, 40);
   assert.ok(Math.abs(backgroundParams[0] - 1.6) < 1e-6);
