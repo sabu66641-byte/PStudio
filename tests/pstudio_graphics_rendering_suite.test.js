@@ -91,7 +91,7 @@ test('water Render Graph declares every resource edge required by mask, depth, r
  for(const name of ['waterLinearDepth','mirrorReflection','skyBackground','waterMask']) {
    assert.ok(surface.reads.some(item=>item.resource===suite.resources[name]),'water composite must read '+name);
  }
- assert.ok(surface.reads.some(item=>item.resource===suite.resources.opaqueHdr),'water composite must start from the opaque HDR scene when fog is disabled');
+ assert.ok(surface.reads.some(item=>item.resource===suite.resources.fogHdr),'water composite must consume the fogged HDR scene when fog is enabled');
  const positions=['water-mask','water-depth','mirror-reflection','water-surface'].map(id=>suite.passes.indexOf('pstudio.rendering.'+id));
  assert.ok(positions.every(i=>i>=0));
  assert.ok(positions.every((i,index)=>index===0||i>positions[index-1]),'water passes must execute in mask/depth/reflection/composite order');
