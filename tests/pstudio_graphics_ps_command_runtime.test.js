@@ -113,7 +113,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
     descriptor.addressModeU === 'repeat' && descriptor.addressModeV === 'clamp-to-edge'),
   'environment-map passes must wrap longitude and clamp latitude');
   const params = writes[0];
-  assert.equal(params.length, 48, 'the sky shader receives twelve aligned vec4 parameter blocks');
+  assert.equal(params.length, 56, 'the shared fullscreen shader receives fourteen aligned vec4 parameter blocks, including depth-aware fog controls');
   assert.ok(params[42] > params[40], 'the imported day panorama top color preserves its blue channel');
   assert.ok(params[46] > params[44], 'the imported day panorama middle color preserves its blue channel');
   assert.equal(params[47], 0, 'the day preset selects the production panorama palette');
