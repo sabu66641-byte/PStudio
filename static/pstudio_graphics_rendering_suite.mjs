@@ -43,7 +43,7 @@ function readsForPass(definition, features) {
         features.ibl ? "iblBrdfLut" : null
       );
     case "water-depth":
-      return sourceList(features.depth ? "sceneDepth" : null);
+      return sourceList(features.depth || features.water ? "sceneDepth" : null);
     case "ibl-diffuse":
       return sourceList("skyRadiance");
     case "ibl-prefilter":
@@ -166,7 +166,8 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
       registeredResources.push(descriptor.id);
     }
     for (const definition of PASS_DEFINITIONS) {
-      if (!features[definition.feature]) continue;
+      const dependencyEnabled = definition.id === "depth-prepass" && features.water;
+      if (!features[definition.feature] && !dependencyEnabled) continue;
       const reads=readsForPass(definition,features).map(([resource,access])=>({resource:resourceNameMap[resource],access}));
       const writes=definition.writes.map(([resource,access])=>({resource:resourceNameMap[resource],access}));
       const passId=prefix+"."+definition.id;
