@@ -290,10 +290,55 @@ test('PS terrain, cylinder and capsule commands produce valid indexed PGEI geome
   }
 });
 
+test('PGEI water commands build a separate mask scene and keep the opaque scene water-free', () => {
+  const converted = buildPStudioGraphicsSceneFromCommands(new Map([
+    ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8 }]],
+    ['world', [{ type: 'cube', size: 1, color: '#8dbde8' }, {
+      type: 'mirror_water', x: 0, y: -0.8, z: 0, width: 12, depth: 10,
+      reflectivity: 0.94, waveStrength: 0.12
+    }]]
+  ]), {
+    revision: 4,
+    environmentProfile: { waterWaveSpeed: 1.2, waterReflectivity: 0.9, windDirection: [0.8, 0.6] }
+  });
+  assert.equal(converted.scene.entities.length, 1, 'water must not be drawn in the opaque PBR pass');
+  assert.equal(converted.waterScene.entities.length, 1, 'water must have a dedicated mask draw');
+  assert.equal(converted.water.planeY, -0.8);
+  assert.equal(converted.water.waveAmplitude, 0.12);
+  assert.equal(converted.water.reflectivity, 0.94);
+  assert.deepEqual(converted.water.windDirection, [0.8, 0.6]);
+  const waterEntity = converted.waterScene.entities[0];
+  const waterGeometry = converted.waterScene.geometries.find(item => item.id === waterEntity.geometryId);
+  assert.ok(waterGeometry.positions.length > 0);
+  assert.ok(waterGeometry.indices.length > 0);
+  assert.equal(converted.waterScene.materials[0].model, 'unlit');
+  assert.equal(converted.waterScene.materials[0].doubleSided, true);
+});
+
+test('PGEI water compatibility is limited to one horizontal surface and requires its Render Graph path', () => {
+  const waterCommands = list => new Map([['water-owner', list]]);
+  const valid = inspectPStudioPGEICompatibility(waterCommands([
+    { type: 'water', x: 0, y: 0, z: 0, width: 8, depth: 8 }
+  ]), { graphFeatures: { water: true }, renderGraphAvailable: true });
+  assert.equal(valid.compatible, true);
+  assert.equal(valid.waterCount, 1);
+  const multiple = inspectPStudioPGEICompatibility(waterCommands([
+    { type: 'water', width: 8, depth: 8 },
+    { type: 'mirror_water', width: 4, depth: 4 }
+  ]), { graphFeatures: { water: true }, renderGraphAvailable: true });
+  assert.ok(multiple.blockers.some(item => item.code === 'water-reflector-limit'));
+  const tilted = inspectPStudioPGEICompatibility(waterCommands([
+    { type: 'water', width: 8, depth: 8, rotationX: 0.2 }
+  ]), { graphFeatures: { water: true }, renderGraphAvailable: true });
+  assert.ok(tilted.blockers.some(item => item.code === 'water-plane-orientation'));
+  const noGraph = inspectPStudioPGEICompatibility(waterCommands([
+    { type: 'water', width: 8, depth: 8 }
+  ]), { graphFeatures: { water: true }, renderGraphAvailable: false });
+  assert.ok(noGraph.blockers.some(item => item.code === 'water-render-graph-unavailable'));
+});
+
 test('unsupported PS rendering commands are surfaced instead of silently approximated', () => {
   for (const command of [
-    { type: 'mirror_water', width: 10, depth: 10 },
-    { type: 'water', width: 10, depth: 10 },
     { type: 'particle_emitter', enabled: true },
     { type: 'postfx', bloom: true },
     { type: 'material', shader: 'custom', fragmentShader: 'void main() {}' }
