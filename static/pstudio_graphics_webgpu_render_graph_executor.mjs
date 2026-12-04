@@ -77,7 +77,7 @@ function makeParams(frame = {}) {
     : atmosphere.sunIntensity;
   const near = Math.max(0.001, FINITE(frame.view?.near, 0.1));
   const far = Math.max(near + 0.01, FINITE(frame.view?.far, 10000));
-  const fogDensity = FINITE(rawAtmosphere.fogDensity, 0.001);
+  const fogDensity = atmosphere.fogDensity;
   const result = new Float32Array(56);
   // Paired day-scene captures show the independent PBR/IBL path carries more
   // integrated radiance than the legacy Three.js scene. Keep r187's ACES curve
