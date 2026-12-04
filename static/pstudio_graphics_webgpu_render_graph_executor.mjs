@@ -79,7 +79,10 @@ function makeParams(frame = {}) {
   const far = Math.max(near + 0.01, FINITE(frame.view?.far, 10000));
   const fogDensity = FINITE(rawAtmosphere.fogDensity, 0.001);
   const result = new Float32Array(48);
-  const outputExposure = clamp(FINITE(rawAtmosphere.toneMappingExposure, 1.12), 0.25, 4.0);
+  // Paired day-scene captures show the independent PBR/IBL path carries more
+  // integrated radiance than the legacy Three.js scene. Keep r187's ACES curve
+  // identical and compensate that measured energy before the RRT/ODT transform.
+  const outputExposure = clamp(FINITE(rawAtmosphere.toneMappingExposure, 1.12) * (0.8 / 1.12), 0.25, 4.0);
   result.set([FINITE(sun[0]), FINITE(sun[1]), FINITE(sun[2]), skySunIntensity], 0);
   result.set([...atmosphere.moonDirection, atmosphere.moonIntensity], 4);
   result.set([...atmosphere.sunColor, atmosphere.turbidity], 8);
