@@ -275,6 +275,10 @@ export function normalizePStudioAtmosphereState(input = {}) {
       input.skyPaletteGround ?? input.groundColor ?? (presetPalette ? presetPalette.ground : input.ground ?? input.skyGround),
       [0.03, 0.04, 0.04]
     )),
+    fogColor: Object.freeze(colorToLinear(
+      input.fogColor ?? input.fog ?? input.horizonColor ?? input.horizon ?? input.skyHorizon,
+      [0.62, 0.76, 0.82]
+    )),
     horizonColor: Object.freeze(colorToLinear(
       input.skyPaletteHorizon ?? input.horizonColor ?? (presetPalette ? presetPalette.horizon : input.horizon ?? input.skyHorizon),
       [0.62, 0.76, 0.82]
@@ -300,6 +304,8 @@ export function normalizePStudioAtmosphereState(input = {}) {
     cloudCoverage: clamp(input.cloudCoverage, 0, 1),
     cloudDensity: clamp(input.cloudDensity, 0, 2),
     fogDensity: clamp(input.fogDensity, 0, 0.08),
+    fogNear: clamp(input.fogNear, 0, 100000, 82),
+    fogFar: clamp(input.fogFar, 1, 100000, 1900),
     fogHeightFalloff: clamp(input.fogHeightFalloff, 0, 0.1),
     turbidity: clamp(input.skyTurbidity ?? input.turbidity, 1, 12, 2),
     skyExposure: clamp(input.skyExposure, 0.1, 1, 0.56),
