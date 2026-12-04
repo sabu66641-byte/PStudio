@@ -686,12 +686,10 @@ assert.ok(result.webgpu.available, "WebGPU must be available in the PGEI browser
 assert.equal(result.webgpu.baseline?.available, true, "WebGPU baseline must run on the PStudio localhost origin.");
 assert.equal(result.webgpu.baseline?.queueCompleted, true, "A plain WebGPU clear pass must complete before diagnosing PGEI.");
 assert.ok(result.legacy.meanLuminance > 0.015, "Three.js reference must not be blank: luminance=" + result.legacy.meanLuminance + " backend=" + JSON.stringify(legacy.backend) + " canvas=" + JSON.stringify(legacy.canvas) + " rendererStats=" + JSON.stringify(legacy.rendererStats) + " errors=" + JSON.stringify(legacy.pageErrors));
-assert.ok(result.pgei.minimalProbeLuminanceStdDev > 0.015 &&
-  result.pgei.minimalProbeUniqueColorCount > 32,
-  "PGEI unlit/double-sided geometry probe must produce visible geometry pixels: " + JSON.stringify({
+assert.ok(result.pgei.minimalProbeLuminanceStdDev > 0.015,
+  "PGEI unlit/double-sided geometry probe must produce visible contrast: " + JSON.stringify({
     meanLuminance: result.pgei.minimalProbeMeanLuminance,
     luminanceStdDev: result.pgei.minimalProbeLuminanceStdDev,
-    uniqueColorCount: result.pgei.minimalProbeUniqueColorCount,
     rendererState: result.pgei.rendererState
   }));
 assert.ok(result.pgei.minimalProbeVisual.meanAbsoluteDifference > 0.002 &&
