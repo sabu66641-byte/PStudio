@@ -6,7 +6,7 @@ import { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, normalizePStudioAtmosphereState } fro
 const TEXTURE_USAGE = Object.freeze({ COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING: 4, STORAGE_BINDING: 8, RENDER_ATTACHMENT: 16 });
 const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64 });
 const SHADER_STAGE = Object.freeze({ VERTEX: 1, FRAGMENT: 2 });
-const DEPTH_INPUTS = Object.freeze({ "water-depth": new Set([0]), "fog-composite": new Set([1]), "volumetric-lighting": new Set([1, 2]) });
+const DEPTH_INPUTS = Object.freeze({ "water-depth": new Set([0]), "fog-composite": new Set([1]), "gi-probes": new Set([1]), "volumetric-lighting": new Set([1, 2]) });
 const FINITE = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => {
   const lower = Number(min);
@@ -352,7 +352,7 @@ function fullscreenFragment(stage, inputCount) {
       body = `
         let dimensions = vec2<f32>(textureDimensions(input0));
         let texel = 1.0 / max(dimensions, vec2<f32>(1.0));
-        let centerDepth = textureSample(input1, linearSampler, input.uv).r;
+        let centerDepth = textureSample(input1, linearSampler, input.uv);
         let radius = i32(clamp(params.data[5].z, 1.0, 4.0));
         let depthFalloff = max(params.data[5].x, 0.0001);
         var irradiance = vec3<f32>(0.0);
@@ -362,7 +362,7 @@ function fullscreenFragment(stage, inputCount) {
             if (abs(x) > radius || abs(y) > radius) { continue; }
             let offset = vec2<f32>(f32(x), f32(y));
             let sampleUv = clamp(input.uv + offset * texel, vec2<f32>(0.001), vec2<f32>(0.999));
-            let neighborDepth = textureSample(input1, linearSampler, sampleUv).r;
+            let neighborDepth = textureSample(input1, linearSampler, sampleUv);
             let spatialWeight = exp(-dot(offset, offset) / max(f32(radius * radius), 1.0));
             let depthWeight = exp(-abs(neighborDepth - centerDepth) * depthFalloff);
             let weight = spatialWeight * depthWeight;
