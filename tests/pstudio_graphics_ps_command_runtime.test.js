@@ -353,6 +353,57 @@ test('unsupported PS rendering commands are surfaced instead of silently approxi
   }
 });
 
+test('PGEI applies supported named PBR GLTF material overrides from the Editor/Inspector command stream', () => {
+  const identity = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
+  const asset = createPStudioGraphicsSceneAsset({
+    id: 'model.hero-materials',
+    geometries: [{
+      id: 'geometry.body',
+      positions: [-1,0,0, 1,0,0, 0,1,0],
+      indices: [0,1,2]
+    }],
+    materials: [{
+      id: 'material.body',
+      baseColor: [1,1,1,1],
+      metallic: 0.05,
+      roughness: 0.82,
+      metadata: { sourceName: 'Body' }
+    }],
+    textures: [],
+    entities: [{
+      id: 'entity.body', geometryId: 'geometry.body',
+      materialIds: ['material.body'], matrixWorld: identity
+    }],
+    nodes: [], skins: [], animations: []
+  });
+  const models = new Map([['hero', { asset, revision: 7, report: { unsupported: [] } }]]);
+  const commands = new Map([['hero-owner', [
+    { type: 'model_material', name: 'Body', roughness: 0.24, metalness: 0.68,
+      color: '#80a0ff', doubleSide: true, emissive: '#204080', emissiveIntensity: 1.8 },
+    { type: 'model', name: 'hero' }
+  ]]]);
+  const compatibility = inspectPStudioPGEICompatibility(commands, { models });
+  assert.equal(compatibility.compatible, true);
+  const converted = buildPStudioGraphicsSceneFromCommands(commands, { models }).scene;
+  const material = converted.materials.find(item => item.metadata?.sourceName === 'Body');
+  assert.ok(material, 'the imported GLTF material identity must survive scene conversion');
+  assert.equal(material.roughness, 0.24);
+  assert.equal(material.metallic, 0.68);
+  assert.equal(material.doubleSided, true);
+  assert.equal(material.emissiveStrength, 1.8);
+  assert.ok(material.baseColor[2] > material.baseColor[0], 'Inspector color is decoded and applied as linear-light PBR base color');
+});
+
+test('PGEI keeps unsupported advanced Inspector material operations fail-closed', () => {
+  const commands = new Map([['hero-owner', [
+    { type: 'model_material', name: '*', diffuseRoughness: 0.4 },
+    { type: 'model', name: 'hero' }
+  ]]]);
+  const result = inspectPStudioPGEICompatibility(commands);
+  assert.equal(result.compatible, false);
+  assert.ok(result.blockers.some(item => item.code === 'unsupported-material-override'));
+});
+
 test('PGEI production preflight accepts only implemented command paths', () => {
   const compatible = inspectPStudioPGEICompatibility(new Map([
     ['__scene__', [{ type: 'camera', x: 6, y: 5, z: 8 }]],
