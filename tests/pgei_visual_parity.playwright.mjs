@@ -217,7 +217,7 @@ async function capturePGEIAlternative() {
       window.PStudioFeatureFlags = {
         ...(window.PStudioFeatureFlags || {}),
         pgeiRenderGraph: true,
-        pgeiGraphFeatures: { shadows: true, depth: false }
+        pgeiGraphFeatures: { shadows: true, depth: false, water: true }
       };
       window.__pgeiDeviceLosses = [];
       window.__pgeiGpuErrors = [];
@@ -565,6 +565,48 @@ async function capturePGEIAlternative() {
       const pgeiNextCapture = await capturePGEI();
       await waitFrames(5);
 
+      currentStage = "water-preview";
+      const waterCommands = new Map(commands);
+      waterCommands.set("pgei-parity-materials", [
+        ...commands.get("pgei-parity-materials"),
+        { type: "water", x: 0, y: -0.8, z: 0, width: 8, depth: 8 }
+      ]);
+      const waterCompatibility = pgei.inspect(waterCommands);
+      if (!waterCompatibility?.compatible) {
+        throw new Error("The explicitly enabled planar-water preview was rejected before execution: " + JSON.stringify(waterCompatibility?.blockers || []));
+      }
+      const waterAccepted = pgei.render(waterCommands, { timeSeconds: 0.31, deltaSeconds: 1 / 60 });
+      if (!waterAccepted) {
+        throw new Error("PGEI failed to accept its opt-in water frame: " + JSON.stringify(pgei.getState?.() || null));
+      }
+      const waterFrameSequence = Number(pgei.getState?.().frameSequence) || 0;
+      await waitForCompletedFrame(pgei, waterFrameSequence, "PGEI planar-water preview frame");
+      const waterCapture = await capturePGEI();
+      const waterVisual = (() => {
+        let absolute = 0, changed = 0;
+        const pixels = waterCapture.width * waterCapture.height;
+        for (let offset = 0; offset < waterCapture.data.length; offset += 4) {
+          let maximum = 0;
+          for (let channel = 0; channel < 3; channel += 1) {
+            const delta = Math.abs(waterCapture.data[offset + channel] - pgeiNextCapture.data[offset + channel]);
+            absolute += delta;
+            maximum = Math.max(maximum, delta);
+          }
+          if (maximum >= 4) changed += 1;
+        }
+        return { meanAbsoluteDifference: absolute / (pixels * 3), changedPixelRatio: changed / pixels };
+      })();
+      const waterState = pgei.getState?.() || null;
+      if (!pgei.isActive()) {
+        throw new Error("PGEI left the active state during its opt-in planar-water preview: " + JSON.stringify(waterState));
+      }
+      // Keep the production/default behavior fail-closed after the experimental
+      // frame: incompatible water must still restore the preserved renderer.
+      window.PStudioFeatureFlags.pgeiGraphFeatures = {
+        ...(window.PStudioFeatureFlags.pgeiGraphFeatures || {}),
+        water: false
+      };
+
       currentStage = "rollback";
       const rollbackCommands = new Map(commands);
       rollbackCommands.set("pgei-parity-materials", [
@@ -612,6 +654,18 @@ async function capturePGEIAlternative() {
           overrideApplied: override?.applied === true,
           scaledWidth, originalWidth, restoredWidth, rollbackApplied,
           originalGraphWidth, scaledGraphWidth, restoredGraphWidth
+        },
+        waterPreview: {
+          compatible: waterCompatibility.compatible,
+          accepted: waterAccepted,
+          meanLuminance: waterCapture.meanLuminance,
+          luminanceStdDev: waterCapture.luminanceStdDev,
+          uniqueColorCount: waterCapture.uniqueColorCount,
+          visual: waterVisual,
+          frameSequence: waterFrameSequence,
+          rendererState: waterState,
+          gpuErrors: window.__pgeiGpuErrors || [],
+          deviceLosses: window.__pgeiDeviceLosses || []
         },
         temporal: {
           frameCount: 2,
@@ -716,6 +770,21 @@ assert.ok(result.pgei.uniqueColorCount > 32,
   "PGEI readback does not contain enough distinct scene colors: " + result.pgei.uniqueColorCount);
 assert.deepEqual(result.pgei.gpuErrors, [],
   "PGEI must not submit invalid WebGPU pipelines or commands: " + JSON.stringify(result.pgei.gpuErrors));
+assert.equal(alternative.waterPreview.compatible, true,
+  "The explicit single-planar-water scene must pass PGEI feature preflight.");
+assert.equal(alternative.waterPreview.accepted, true,
+  "The enabled water Render Graph must accept a real water scene.");
+assert.ok(alternative.waterPreview.meanLuminance > 0.015 &&
+  alternative.waterPreview.luminanceStdDev > 0.015 &&
+  alternative.waterPreview.uniqueColorCount > 32,
+  "The opt-in water frame must contain visible scene information: " + JSON.stringify(alternative.waterPreview));
+assert.ok(alternative.waterPreview.visual.meanAbsoluteDifference > 0.01 &&
+  alternative.waterPreview.visual.changedPixelRatio > 0.005,
+  "The water mask and surface composite must visibly affect the frame: " + JSON.stringify(alternative.waterPreview.visual));
+assert.deepEqual(alternative.waterPreview.gpuErrors, [],
+  "The water Render Graph must not produce uncaptured WebGPU validation errors: " + JSON.stringify(alternative.waterPreview.gpuErrors));
+assert.equal(alternative.waterPreview.deviceLosses.length, 0,
+  "The water preview must not lose the WebGPU device: " + JSON.stringify(alternative.waterPreview.deviceLosses));
 assert.equal(result.pgei.deviceLosses.length, 0,
   "PGEI must preserve the WebGPU device throughout the visual and PVCS checks: " + JSON.stringify(result.pgei.deviceLosses));
 assert.ok(result.pvcs.opaqueStageCpuSubmitSamples > 0 &&
