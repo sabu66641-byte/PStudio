@@ -166,7 +166,10 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /pstudioAtmospherePresetPalette/);
   assert.equal(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL.includes('NaN'), false,
     'every compiled sky palette color channel must be a finite numeric constant');
-  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /cloudMask = clamp\(cloud \* smoothstep\(0\.02, 0\.2, ray\.y\), 0\.0, 0\.42\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /cloudZone = smoothstep\(0\.02, 0\.2, ray\.y\) \* \(1\.0 - smoothstep\(0\.82, 0\.96, ray\.y\)\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /cloudMask = clamp\(cloud \* cloudZone, 0\.0, 0\.84\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /sun \* 0\.88/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /moon \* 0\.42/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /array<f32, 13>/);
   assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /cloudLighting, clamp\(cloud \* smoothstep\(0\.02, 0\.2, ray\.y\), 0\.0, 0\.92\)/);
 });
