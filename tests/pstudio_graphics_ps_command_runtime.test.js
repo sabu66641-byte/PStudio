@@ -25,6 +25,20 @@ test('PGEI sky, IBL convolution and PBR lookup share the same vertical lat-long 
     'PBR material lookups must use the same sky orientation');
 });
 
+test('PGEI final presentation matches Three.js r187 ACES RRT/ODT and exposure transform', () => {
+  const executor = fs.readFileSync(path.join(root, 'static/pstudio_graphics_webgpu_render_graph_executor.mjs'), 'utf8');
+  assert.match(executor, /params\.data\[9\]\.w, 0\.0\) \/ 0\.6/);
+  assert.match(executor, /vec3<f32>\(0\.59719, 0\.07600, 0\.02840\)/);
+  assert.match(executor, /vec3<f32>\(0\.35458, 0\.90834, 0\.13383\)/);
+  assert.match(executor, /vec3<f32>\(0\.04823, 0\.01566, 0\.83777\)/);
+  assert.match(executor, /vec3<f32>\(1\.60475, -0\.10208, -0\.00327\)/);
+  assert.match(executor, /0\.0245786/);
+  assert.match(executor, /0\.983729/);
+  assert.match(executor, /0\.4329510/);
+  assert.doesNotMatch(executor, /2\.51 \* linear|2\.43 \* linear/,
+    'the previous Narkowicz curve must not replace the r187 renderer ACES transform');
+});
+
 test('PGEI atmospheric scattering stays within a tone-map-safe radiance range', async () => {
   const { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL } = await import('../static/pstudio_graphics_atmosphere.mjs');
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 2.5/);
