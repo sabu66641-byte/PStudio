@@ -6,6 +6,49 @@ export const PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL = String.raw`
 const PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 45.0;
 const PSTUDIO_ATMOSPHERE_PI: f32 = 3.141592653589793;
 
+fn pstudioRayleighPhase(cosTheta: f32) -> f32 {
+    return 3.0 * (1.0 + cosTheta * cosTheta) / (16.0 * PSTUDIO_ATMOSPHERE_PI);
+}
+fn pstudioMiePhase(cosTheta: f32, anisotropy: f32) -> f32 {
+    let g = clamp(anisotropy, -0.92, 0.92);
+    let g2 = g * g;
+    let denominator = max(1.0 + g2 - 2.0 * g * clamp(cosTheta, -1.0, 1.0), 0.0001);
+    return (1.0 - g2) / (4.0 * PSTUDIO_ATMOSPHERE_PI * denominator * sqrt(denominator));
+}
+fn pstudioAtmosphereDensity(height: f32, scaleHeight: f32) -> f32 {
+    return exp(-max(height, 0.0) / max(scaleHeight, 0.001));
+}
+fn pstudioAtmosphereHash3(p: vec3<f32>) -> f32 {
+    return fract(sin(dot(p, vec3<f32>(127.1, 311.7, 74.7))) * 43758.5453);
+}
+fn pstudioAtmosphereNoise3(p: vec3<f32>) -> f32 {
+    let cell = floor(p);
+    let local = fract(p);
+    let smoothLocal = local * local * (vec3<f32>(3.0) - 2.0 * local);
+    let c000 = pstudioAtmosphereHash3(cell + vec3<f32>(0.0, 0.0, 0.0));
+    let c100 = pstudioAtmosphereHash3(cell + vec3<f32>(1.0, 0.0, 0.0));
+    let c010 = pstudioAtmosphereHash3(cell + vec3<f32>(0.0, 1.0, 0.0));
+    let c110 = pstudioAtmosphereHash3(cell + vec3<f32>(1.0, 1.0, 0.0));
+    let c001 = pstudioAtmosphereHash3(cell + vec3<f32>(0.0, 0.0, 1.0));
+    let c101 = pstudioAtmosphereHash3(cell + vec3<f32>(1.0, 0.0, 1.0));
+    let c011 = pstudioAtmosphereHash3(cell + vec3<f32>(0.0, 1.0, 1.0));
+    let c111 = pstudioAtmosphereHash3(cell + vec3<f32>(1.0, 1.0, 1.0));
+    let x00 = mix(c000, c100, smoothLocal.x);
+    let x10 = mix(c010, c110, smoothLocal.x);
+    let x01 = mix(c001, c101, smoothLocal.x);
+    let x11 = mix(c011, c111, smoothLocal.x);
+    return mix(mix(x00, x10, smoothLocal.y), mix(x01, x11, smoothLocal.y), smoothLocal.z);
+}
+fn pstudioAtmosphereCloudDensity(worldPosition: vec3<f32>, wind: vec2<f32>, timeSeconds: f32, coverage: f32, density: f32) -> f32 {
+    let drift = vec3<f32>(wind.x * timeSeconds, 0.0, wind.y * timeSeconds);
+    let p = (worldPosition + drift) * 0.0018;
+    let base = pstudioAtmosphereNoise3(p) * 0.58
+        + pstudioAtmosphereNoise3(p * 2.03 + vec3<f32>(17.0, 3.0, 11.0)) * 0.28
+        + pstudioAtmosphereNoise3(p * 4.07 + vec3<f32>(5.0, 29.0, 7.0)) * 0.14;
+    let threshold = mix(0.88, 0.35, clamp(coverage, 0.0, 1.0));
+    return smoothstep(threshold, min(0.995, threshold + 0.22), base) * clamp(density, 0.0, 2.0);
+}
+
 fn pstudioAtmospherePresetPalette(
     latitudeY: f32, paletteId: f32, topColor: vec3<f32>, midColor: vec3<f32>,
     horizonColor: vec3<f32>, groundColor: vec3<f32>
