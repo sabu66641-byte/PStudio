@@ -910,11 +910,21 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       const shadowDepth = context.resources[ids.shadowDepth];
       const ibl = context.resources[ids.iblSpecular];
       const brdfLut = context.resources[ids.iblBrdfLut];
+      if (!frame.reflectionView?.viewMatrix || !frame.reflectionView?.projectionMatrix) {
+        throw new TypeError("Planar water reflection requires the full reflected camera view.");
+      }
+      const previousView = frame.view;
+      try {
+        frame.view = frame.reflectionView;
+        await executeFullscreen("sky-background", ["skyRadiance"], "mirrorReflection")(context);
+      } finally {
+        frame.view = previousView;
+      }
       return renderPStudioGraphicsSceneFrame({
         ...frame,
-        // Planar reflection is also an offscreen intermediate; read back only tone-map-present.
+        // Render the reflected sky first, then load it as the background for the mirrored geometry pass.
         readbackRequest: null,
-        view: { ...(frame.view || {}), viewProjectionMatrix: frame.reflectionViewProjection, cameraPosition: frame.reflectionCameraPosition || frame.view?.cameraPosition },
+        view: { ...frame.reflectionView, viewProjectionMatrix: frame.reflectionViewProjection, cameraPosition: frame.reflectionCameraPosition || frame.reflectionView.cameraPosition },
         renderTarget: {
           colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
           depthView: frame.features?.depth === false ? undefined : viewOf(depth), depthFormat: depth?.format || depth?.descriptor?.format || "depth32float",
@@ -923,7 +933,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
           iblView: viewOf(ibl), iblDiffuseView: context.resources[ids.iblDiffuse] ? viewOf(context.resources[ids.iblDiffuse]) : undefined,
           brdfLutView: brdfLut ? viewOf(brdfLut) : undefined,
           width: color.width, height: color.height,
-          loadOp: "clear", depthLoadOp: "clear", linearOutput: true
+          loadOp: "load", depthLoadOp: "clear", linearOutput: true
         }
       }, {
         ...api, device, canvas: { width: color.width, height: color.height },
