@@ -411,6 +411,10 @@ export async function loadPStudioGLB(input, options = {}) {
       alphaMode: alphaMode === "mask" ? "mask" : alphaMode === "blend" ? "blend" : "opaque",
       alphaCutoff: source.alphaCutoff ?? 0.5,
       doubleSided: source.doubleSided === true,
+      metadata: Object.freeze({
+        ...(source.extras && typeof source.extras === "object" ? source.extras : {}),
+        sourceName: String(source.name || id)
+      }),
       textureIds, textureTransforms,
       normalScale: source.normalTexture?.scale ?? 1,
       occlusionStrength: source.occlusionTexture?.strength ?? 1,
