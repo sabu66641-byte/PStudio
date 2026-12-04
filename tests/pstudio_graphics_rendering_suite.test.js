@@ -40,6 +40,9 @@ test('PStudio native GPU executor uses GGX mip prefilter, material roughness LOD
  assert.ok(suiteSource.includes('iblDiffuse'),'diffuse irradiance must be a distinct render-graph resource');
  assert.ok(executor.includes('baseMipLevel: mipLevel, mipLevelCount: 1'),'each roughness level must render into its own mip');
  assert.ok(executor.includes('mipParameterBuffers'),'each mip must have independent parameter storage');
+ assert.ok(executor.includes('minBindingSize: 224'),'fullscreen uniform layout must declare the full fourteen-vec4 ABI');
+ assert.ok(executor.includes('size: 224 }'),'fullscreen bind groups must expose the complete uniform range');
+ assert.doesNotMatch(executor, /(?:minBindingSize|size):\\s*192\\b/, 'no fullscreen uniform allocation or binding may retain the obsolete twelve-vec4 range');
  assert.ok(renderer.includes('textureSampleLevel(iblTexture, iblSampler'),'PBR specular IBL must select a roughness-dependent mip');
  assert.ok(executor.includes('textureLoad(input1'),'water surface must use depth-neighbour samples');
  assert.ok(executor.includes('refractedUv'),'water surface must use a depth-derived refractive UV');
