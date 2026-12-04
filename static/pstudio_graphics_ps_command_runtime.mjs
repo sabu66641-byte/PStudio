@@ -5,10 +5,10 @@ import { loadPStudioGLTF } from './pstudio_graphics_gltf_loader.mjs';
 import { createPStudioWebGPURenderGraphExecutor } from './pstudio_graphics_webgpu_render_graph_executor.mjs?v=20261202-pgei-sky-palette-v2';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-const SUPPORTED_PRIMITIVES = new Set(['cube', 'box', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'terrain', 'grid']);
+const SUPPORTED_PRIMITIVES = new Set(['cube', 'box', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'terrain', 'grid', 'water', 'mirror_water']);
 const PGEI_GRAPH_FEATURES = Object.freeze({
   atmosphere: true, ibl: true, shadows: true, depth: true, opaque: true,
-  water: false, gi: false, volumetrics: false, post: false, present: true
+  water: true, gi: false, volumetrics: false, post: false, present: true
 });
 
 function finite(value, fallback = 0) {
@@ -346,7 +346,7 @@ function getEnvironmentCommand(commandMap) {
 }
 function unsupportedCommand(command) {
   const type = String(command?.type || '');
-  const unsupported = new Set(['water','mirror_water','particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation_blend','animation_layer','ik','locomotion','material_custom','model_material','model_mesh_collider']);
+  const unsupported = new Set(['particles','particle_emitter','particle_emitter_stop','trail','camera_shake','camera_fx','postfx','animation_blend','animation_layer','ik','locomotion','material_custom','model_material','model_mesh_collider']);
   if (unsupported.has(type)) return type;
   if (type === 'material' && (command.shader === 'custom' || command.shader === 'normal' || command.shader === 'wireframe')) return 'material:' + String(command.shader);
   return null;
@@ -371,6 +371,7 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
   };
   let lightCount = 0;
   let animationCount = 0;
+  let waterCount = 0;
   for (const [ownerId, value] of commandMap.entries()) {
     const list = Array.isArray(value) ? value : value?.draw || [];
     for (let index = 0; index < list.length; index += 1) {
@@ -381,6 +382,12 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
       }
       const type = String(command.type || '');
       counts[type] = (counts[type] || 0) + 1;
+      if (type === 'water' || type === 'mirror_water') {
+        waterCount += 1;
+        if (Math.abs(finite(command.rotationX, 0)) > 0.001 || Math.abs(finite(command.rotationZ, 0)) > 0.001) {
+          add('water-plane-orientation', 'PGEI planar water currently requires a horizontal surface; tilted water remains on the preserved renderer.', { ownerId: String(ownerId), index });
+        }
+      }
       if (type === 'environment') {
         const preset = String(command.preset || 'day').toLowerCase();
         const protectedEnvironment = typeof options.isProtectedEnvironmentActive === 'function'
@@ -452,6 +459,9 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
       }
     }
   }
+  if (waterCount > 1) add('water-reflector-limit', 'The current PGEI production water slice supports one horizontal planar reflector per frame.', { maximum: 1, actual: waterCount });
+  if (waterCount > 0 && options.graphFeatures?.water !== true) add('water-graph-disabled', 'PGEI water requires the dedicated mask, depth, planar-reflection and composite Render Graph passes.', { waterCount });
+  if (waterCount > 0 && options.renderGraphAvailable === false) add('water-render-graph-unavailable', 'PGEI water cannot use the direct-scene fallback because its water Render Graph is unavailable.', { waterCount });
   if (animationCount > 1) add('animation-multiplex-limit', 'The current PGEI PS frame supports one active GLB animation clip at a time.', { maximum: 1, actual: animationCount });
   const orderedBlockers = Object.freeze(blockers);
   const pending = Object.freeze([...pendingAssets].sort());
@@ -462,13 +472,16 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
     pendingAssets: pending,
     lightCount,
     animationCount,
+    waterCount,
     commandCount: Object.values(counts).reduce((sum, count) => sum + count, 0),
     commandTypes: Object.freeze({ ...counts }),
     route: orderedBlockers.length === 0 ? 'pgei' : 'preserved-legacy'
   });
 }
 function collectCommandData(commandMap, options = {}) {
-  const geometries = [], materials = [], textures = [], entities = [], lights = [], nodes = [], skins = [], animations = [];
+  const geometries = [], materials = [], textures = [], entities = [], waterEntities = [], lights = [], nodes = [], skins = [], animations = [];
+  const waterGeometryIds = new Set();
+  let waterSettings = null;
   const animationSelections = [];
   const geometryIds = new Set(), materialIds = new Set(), textureIds = new Set(), loadedModels = options.models || new Map();
   const modelRequests = [];
@@ -646,14 +659,35 @@ function collectCommandData(commandMap, options = {}) {
       }
       const geometryId = 'ps.geometry.' + ownerId + '.' + list.indexOf(command);
       const materialId = 'ps.material.' + ownerId + '.' + list.indexOf(command);
-      addGeometry(geometryId, command);
+      const geometryCommand = command.type === 'mirror_water' ? { ...command, type: 'water' } : command;
+      addGeometry(geometryId, geometryCommand);
       addMaterial(materialId, { ...ownerMaterial, color: command.color ?? ownerMaterial.color });
       const position = [finite(command.x,0),finite(command.y,0),finite(command.z,0)];
       const rotation = [finite(command.rotationX,0),finite(command.rotationY,0),finite(command.rotationZ,0)];
       const scaleValue = Math.max(0.0001,finite(command.scale,1));
-      entities.push({ id: 'ps.entity.' + ownerId + '.' + list.indexOf(command), geometryId,
-        materialIds: [materialId], matrixWorld: composeMatrix(position, rotation, [scaleValue,scaleValue,scaleValue]),
-        visible: true, castShadow: options.shadows !== false && command.type !== 'grid', receiveShadow: options.shadows !== false && command.type !== 'grid', layers: 0 });
+      const matrixWorld = composeMatrix(position, rotation, [scaleValue,scaleValue,scaleValue]);
+      if (command.type === 'water' || command.type === 'mirror_water') {
+        const maskMaterialId = addMaterial('ps.material.water-mask', { shader: 'unlit', color: [1,1,1,1], roughness: 1, doubleSided: true });
+        waterGeometryIds.add(geometryId);
+        waterEntities.push({ id: 'ps.water.entity.' + ownerId + '.' + list.indexOf(command), geometryId,
+          materialIds: [maskMaterialId], matrixWorld, visible: true, castShadow: false, receiveShadow: false, layers: 0 });
+        waterSettings = Object.freeze({
+          planeY: position[1],
+          waveAmplitude: clamp(finite(command.waveStrength ?? command.waveAmplitude, finite(profile.waterWaveAmplitude, 0.08)), 0, 0.5),
+          waveSpeed: Math.max(0.05, finite(command.waveSpeed, finite(profile.waterWaveSpeed, 1))),
+          windDirection: Array.isArray(profile.windDirection) ? profile.windDirection.slice(0,2) : [finite(profile.windX, 1), finite(profile.windZ, 0)],
+          reflectivity: clamp(finite(command.reflectivity, finite(profile.waterReflectivity, 0.96)), 0, 1),
+          absorption: Array.isArray(profile.waterAbsorption) ? profile.waterAbsorption.slice(0,3) : [0.08,0.035,0.018],
+          scatteringColor: Array.isArray(profile.waterScatteringColor) ? profile.waterScatteringColor.slice(0,3) : [0.02,0.16,0.2],
+          refractionScale: Math.max(0, finite(command.refractionScale, 1.5)),
+          thicknessScale: Math.max(0, finite(command.thicknessScale, 0.002)),
+          foamDepth: Math.max(0.0001, finite(command.foamDepth, 0.05))
+        });
+      } else {
+        entities.push({ id: 'ps.entity.' + ownerId + '.' + list.indexOf(command), geometryId,
+          materialIds: [materialId], matrixWorld,
+          visible: true, castShadow: options.shadows !== false && command.type !== 'grid', receiveShadow: options.shadows !== false && command.type !== 'grid', layers: 0 });
+      }
     }
   }
   const scene = createPStudioGraphicsSceneAsset({
@@ -674,8 +708,16 @@ function collectCommandData(commandMap, options = {}) {
     },
     metadata: { source: 'PStudio PS command adapter', timeSeconds, environmentPreset: environment.preset || 'day' }
   });
+  const waterMaskMaterial = materials.find(item => item.id === 'ps.material.water-mask');
+  const waterScene = waterEntities.length ? createPStudioGraphicsSceneAsset({
+    id: 'pstudio.ps-water-mask-scene', revision: Math.max(1,Math.floor(finite(options.revision,1))),
+    geometries: geometries.filter(item => waterGeometryIds.has(item.id)),
+    materials: waterMaskMaterial ? [waterMaskMaterial] : [], textures: [], entities: waterEntities,
+    nodes: [], skins: [], animations: [], clearColor: [0,0,0,0], lighting: scene.lighting,
+    metadata: { source: 'PStudio PS water mask adapter', timeSeconds }
+  }) : null;
   if (animationSelections.length > 1) throw new Error('PGEI PS command rendering currently supports one active GLB animation clip per frame.');
-  return { scene, modelRequests: [...new Set(modelRequests)], cameraCommand: getCameraCommand(commandMap), environment, animation: animationSelections[0] || null };
+  return { scene, waterScene, water: waterSettings, modelRequests: [...new Set(modelRequests)], cameraCommand: getCameraCommand(commandMap), environment, animation: animationSelections[0] || null };
 }
 
 export function buildPStudioGraphicsSceneFromCommands(commands, options = {}) {
@@ -1321,7 +1363,9 @@ export function createPStudioPSCommandRenderer(options = {}) {
       lastCompatibility = inspectPStudioPGEICompatibility(commandMap, {
         models: modelAssets,
         allowStudioEnvironment: options.allowStudioEnvironment === true,
-        isProtectedEnvironmentActive: options.isProtectedEnvironmentActive
+        isProtectedEnvironmentActive: options.isProtectedEnvironmentActive,
+        graphFeatures: getGraphFeatures(),
+        renderGraphAvailable: options.enableRenderGraph !== false && !graphUnavailable
       });
       if (!lastCompatibility.compatible) {
         const messages = [...new Set(lastCompatibility.blockers.map(item => item.message))];
@@ -1334,7 +1378,7 @@ export function createPStudioPSCommandRenderer(options = {}) {
         return false;
       }
       const atmosphere = options.getAtmosphereState?.() || {};
-      const { scene, modelRequests, cameraCommand, environment, animation } = measurePVCSStage(pvcsFrameState, 'pgei-scene-conversion', () => collectCommandData(commandMap,{
+      const { scene, waterScene, water, modelRequests, cameraCommand, environment, animation } = measurePVCSStage(pvcsFrameState, 'pgei-scene-conversion', () => collectCommandData(commandMap,{
         revision:++revision,timeSeconds:frame.timeSeconds,models:modelAssets,
         shadows:getGraphFeatures().shadows,environmentProfile:atmosphere
       }));
@@ -1368,8 +1412,25 @@ export function createPStudioPSCommandRenderer(options = {}) {
         activeAnimationKey = '';
         animationEpochSeconds = nowSeconds;
       }
+      let reflectionViewProjection = null;
+      let reflectionCameraPosition = null;
+      if (water && view.camera) {
+        const reflectPoint = point => [finite(point[0],0), water.planeY * 2 - finite(point[1],0), finite(point[2],0)];
+        const sourcePosition = view.camera.position || view.cameraPosition || [6,5,8];
+        const sourceTarget = view.camera.target || [0,0,0];
+        const sourceUp = view.camera.up || [0,1,0];
+        const reflectionCamera = createPStudioGraphicsCamera({
+          id: 'pstudio-water-reflection-camera', position: reflectPoint(sourcePosition),
+          target: reflectPoint(sourceTarget), up: [finite(sourceUp[0],0), -finite(sourceUp[1],1), finite(sourceUp[2],0)],
+          viewport, near: Math.max(0.001, finite(view.near,0.1)), far: Math.max(10, finite(view.far,2400)), fov: 55
+        });
+        const reflectedView = reflectionCamera.getView(viewport);
+        reflectionViewProjection = multiply4(reflectedView.projectionMatrix, reflectedView.viewMatrix);
+        reflectionCameraPosition = reflectedView.cameraPosition;
+      }
       const graphFrame = {
-        scene,
+        scene, waterScene, water,
+        reflectionViewProjection, reflectionCameraPosition,
         animation: animationFrame,
         view: { ...view, viewProjectionMatrix },
         shadowViewProjection,
@@ -1479,7 +1540,9 @@ export function createPStudioPSCommandRenderer(options = {}) {
     inspect: commands => inspectPStudioPGEICompatibility(commands, {
       models: modelAssets,
       allowStudioEnvironment: options.allowStudioEnvironment === true,
-      isProtectedEnvironmentActive: options.isProtectedEnvironmentActive
+      isProtectedEnvironmentActive: options.isProtectedEnvironmentActive,
+      graphFeatures: getGraphFeatures(),
+      renderGraphAvailable: options.enableRenderGraph !== false && !graphUnavailable
     }),
     invalidateAsset,retryModelAsset,getModelStatus,
     getMetrics:()=>Object.freeze({ ...(runtime?.getMetrics?.() || {}), ...getPerformanceStats() }),
