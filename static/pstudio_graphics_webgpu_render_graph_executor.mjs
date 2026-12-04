@@ -634,7 +634,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
           if (!parameterBuffer) {
             parameterBuffer = device.createBuffer({
               label: "PStudio Render Graph " + stage + " Mip " + mipLevel + " Parameters",
-              size: 192,
+              size: 224,
               usage: bufferFlag("UNIFORM") | bufferFlag("COPY_DST")
             });
             pipeline.mipParameterBuffers[mipLevel - 1] = parameterBuffer;
@@ -648,7 +648,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         }
         device.queue.writeBuffer(parameterBuffer, 0, params);
         const entries = [
-          { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 192 } },
+          { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 224 } },
           { binding: 1, resource: stage === "ibl-diffuse" || stage === "ibl-prefilter" || stage === "sky-background" ? environmentSampler : sampler }
         ];
         inputViews.forEach((view, index) => entries.push({ binding: index + 2, resource: view }));
