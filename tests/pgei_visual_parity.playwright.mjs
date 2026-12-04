@@ -662,6 +662,7 @@ async function capturePGEIAlternative() {
           luminanceStdDev: waterCapture.luminanceStdDev,
           uniqueColorCount: waterCapture.uniqueColorCount,
           visual: waterVisual,
+          capture: waterCapture,
           frameSequence: waterFrameSequence,
           rendererState: waterState,
           gpuErrors: window.__pgeiGpuErrors || [],
@@ -729,7 +730,8 @@ for (const [name, frame] of Object.entries({
   pgeiProbe: alternative.minimalProbeCapture,
   pgeiEmptyProbe: alternative.emptyProbeCapture,
   pgei: alternative.captures.pgei,
-  pgeiNext: alternative.captures.pgeiNext
+  pgeiNext: alternative.captures.pgeiNext,
+  pgeiWaterPreview: alternative.waterPreview.capture
 })) {
   const base64 = frame.dataUrl.slice(frame.dataUrl.indexOf(",") + 1);
   await writeFile(outputDir + "/" + name + ".png", Buffer.from(base64, "base64"));
