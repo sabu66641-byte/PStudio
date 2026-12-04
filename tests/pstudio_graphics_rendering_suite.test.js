@@ -42,6 +42,17 @@ test('PStudio native GPU executor uses GGX mip prefilter, material roughness LOD
  assert.ok(executor.includes('pstudio'),'source file is PStudio-owned');
 });
 
+test('planar reflection declares the reflected sky, shadow and complete IBL inputs', () => {
+ const suite=createPStudioGraphicsRenderingSuite();
+ const pass=suite.plan.passes.find(item=>item.id==='pstudio.rendering.mirror-reflection');
+ assert.ok(pass, 'planar reflection pass must exist');
+ const reads=new Set(pass.reads.map(item=>item.resource));
+ for (const resource of ['shadowDepth','skyRadiance','iblSpecular','iblDiffuse','iblBrdfLut']) {
+   assert.ok(reads.has(suite.resources[resource]), 'mirror reflection must read ' + resource);
+ }
+ suite.dispose();
+});
+
 test('PStudio rendering suite refuses to execute unbound passes instead of silently dropping effects',async()=>{
  const suite=createPStudioGraphicsRenderingSuite();
  await assert.rejects(suite.execute({outputSurface:{id:'surface'}}),error=>error.code==='PSTUDIO_RENDER_PASS_EXECUTOR_MISSING');
