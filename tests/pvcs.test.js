@@ -114,6 +114,9 @@ test('PVCS routes measurements, frame capture and reversible budgets to active P
   assert.ok(node, 'PGEI scene conversion must be a first-class PVCS stage.');
   const skyBackgroundStage = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-sky-background');
   assert.ok(skyBackgroundStage, 'the camera-projected sky pass must be represented in PVCS.');
+  const fogCompositeStage = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-fog-composite');
+  assert.ok(fogCompositeStage, 'depth-aware fog composition must be represented in PVCS.');
+  assert.equal(fogCompositeStage.kind, 'cpu-stage', 'fog timing must remain labelled CPU submission, not GPU execution.');
   const waterMaskStage = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-water-mask');
   assert.ok(waterMaskStage, 'the dedicated water mask pass must be represented in PVCS.');
   assert.match(html, /const getPStudioPVCSRenderer = \(\) =>/);
