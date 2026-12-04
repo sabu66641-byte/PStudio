@@ -461,7 +461,7 @@ test('PGEI production preflight preserves legacy rendering for environment and u
   assert.equal(compatibility.route, 'preserved-legacy');
   assert.deepEqual(
     [...new Set(compatibility.blockers.map(item => item.code))].sort(),
-    ['environment-parity', 'unsupported-command']
+    ['environment-parity', 'unsupported-command', 'water-graph-disabled']
   );
   assert.ok(compatibility.blockers.some(item => item.code === 'environment-parity'));
   assert.equal(compatibility.waterCount, 1, 'water is supported by the new masked planar-water path; the environment parity guard still keeps this scene on legacy rendering');
