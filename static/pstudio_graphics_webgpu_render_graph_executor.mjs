@@ -907,8 +907,6 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         device.queue.submit([encoder.finish()]);
         return Object.freeze({ executed: true, stage: "mirror-reflection", drawCount: 0 });
       }
-      const ids = resourceIds(context);
-      const color = context.resources[ids.mirrorReflection], depth = context.resources[ids.mirrorDepth];
       const shadowDepth = context.resources[ids.shadowDepth];
       const ibl = context.resources[ids.iblSpecular];
       const brdfLut = context.resources[ids.iblBrdfLut];
