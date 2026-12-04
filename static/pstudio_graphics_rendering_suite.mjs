@@ -69,8 +69,8 @@ function readsForPass(definition, features) {
         features.fog ? "fogHdr" : features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null,
         "waterLinearDepth",
         "mirrorReflection",
-        "waterMask",
-        features.atmosphere ? "skyBackground" : null
+        features.atmosphere ? "skyBackground" : null,
+        "waterMask"
       );
     case "gi-probes":
       return sourceList(
@@ -121,6 +121,12 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
   const prefix = String(options.prefix || "pstudio.rendering");
   if (!prefix) throw new TypeError("Rendering suite prefix is required.");
   const features = enabledFeatures(options.features || {});
+  if (features.fog && !features.opaque && !features.atmosphere) {
+    throw new TypeError("Fog rendering requires an opaque scene or an atmosphere background.");
+  }
+  if (features.water && !features.atmosphere) {
+    throw new TypeError("Water rendering requires an atmosphere background for reflection and scattering.");
+  }
   const handlers = options.handlers || {};
   const graph = options.graph || createPStudioRenderGraph();
   const ownsGraph = !options.graph;
@@ -195,7 +201,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
             error.passId=passId;
             throw error;
           }
-          return handler(Object.freeze({...context,stageId:definition.stageId,feature:definition.feature,resourceIds:ids}));
+          return handler(Object.freeze({...context,stageId:definition.stageId,feature:definition.feature,resourceIds:ids,features}));
         }
       });
       registeredPasses.push(passId);
