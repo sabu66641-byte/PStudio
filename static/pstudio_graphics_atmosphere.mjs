@@ -3,7 +3,7 @@
  * The shared GENESIS environment state remains the authoritative frame input.
  */
 export const PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL = String.raw`
-const PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 45.0;
+const PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 2.5;
 const PSTUDIO_ATMOSPHERE_PI: f32 = 3.141592653589793;
 
 fn pstudioRayleighPhase(cosTheta: f32) -> f32 {
