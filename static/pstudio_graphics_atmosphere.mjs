@@ -45,8 +45,8 @@ fn pstudioAtmosphereCloudDensity(worldPosition: vec3<f32>, wind: vec2<f32>, time
     let base = pstudioAtmosphereNoise3(p) * 0.58
         + pstudioAtmosphereNoise3(p * 2.03 + vec3<f32>(17.0, 3.0, 11.0)) * 0.28
         + pstudioAtmosphereNoise3(p * 4.07 + vec3<f32>(5.0, 29.0, 7.0)) * 0.14;
-    let threshold = mix(0.88, 0.35, clamp(coverage, 0.0, 1.0));
-    return smoothstep(threshold, min(0.995, threshold + 0.22), base) * clamp(density, 0.0, 2.0);
+    let threshold = 0.78 - clamp(coverage, 0.0, 1.0) * 0.52;
+    return smoothstep(threshold - 0.13, threshold + 0.13, base) * clamp(density, 0.0, 2.0);
 }
 
 fn pstudioAtmospherePresetPalette(
@@ -205,10 +205,12 @@ fn pstudioAtmosphereSky(
     );
     let scatteringContribution = scattering * max(skyScatteringExposure, 0.0);
     let clearSky = authoredSky + scatteringContribution
-        + sunColor * (sun * 18.0) + moonColor * (moon * 1.4);
+        + sunColor * (sun * 0.88) + moonColor * (moon * 0.42)
+        + sunColor * (pow(max(dot(ray, normalize(sunDirection)), 0.0), 42.0) * max(sunIntensity, 0.0) * 0.12);
     let cloudBase = mix(skyMidColor, horizonColor, 0.35);
     let cloudLighting = mix(cloudBase, sunColor * 0.75 + vec3<f32>(0.12), max(ray.y, 0.0));
-    let cloudMask = clamp(cloud * smoothstep(0.02, 0.2, ray.y), 0.0, 0.42);
+    let cloudZone = smoothstep(0.02, 0.2, ray.y) * (1.0 - smoothstep(0.82, 0.96, ray.y));
+    let cloudMask = clamp(cloud * cloudZone, 0.0, 0.84);
     return mix(clearSky, cloudLighting, cloudMask) + vec3<f32>(horizon * 0.015);
 }
 fn pstudioAtmosphereAerialPerspective(
