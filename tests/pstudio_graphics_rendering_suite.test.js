@@ -73,6 +73,36 @@ test('PStudio rendering suite requires an explicit output and honors explicit fe
  assert.equal((await suite.execute({outputSurface:{id:'canvas'}})).success,true);
  suite.dispose();
 });
+test('water Render Graph declares every resource edge required by mask, depth, reflection and composite stages', () => {
+ const suite=createPStudioGraphicsRenderingSuite({features:{water:true,depth:false,shadows:true,atmosphere:true,ibl:true,opaque:true,fog:true,gi:false,volumetrics:false,post:false,present:true}});
+ const pass=id=>suite.plan.passes.find(item=>item.id==='pstudio.rendering.'+id);
+ const mask=pass('water-mask');
+ const waterDepth=pass('water-depth');
+ const reflection=pass('mirror-reflection');
+ const surface=pass('water-surface');
+ for(const [name,item] of [['water-mask',mask],['water-depth',waterDepth],['mirror-reflection',reflection],['water-surface',surface]]) assert.ok(item,name+' must be in the active water graph');
+ assert.ok(mask.writes.some(item=>item.resource===suite.resources.waterMask&&item.access==='color-attachment'));
+ assert.ok(mask.writes.some(item=>item.resource===suite.resources.waterMaskDepth&&item.access==='depth-attachment'));
+ assert.ok(waterDepth.reads.some(item=>item.resource===suite.resources.sceneDepth));
+ assert.ok(reflection.reads.some(item=>item.resource===suite.resources.skyRadiance));
+ assert.ok(reflection.reads.some(item=>item.resource===suite.resources.iblSpecular));
+ assert.ok(reflection.reads.some(item=>item.resource===suite.resources.iblDiffuse));
+ assert.ok(reflection.reads.some(item=>item.resource===suite.resources.iblBrdfLut));
+ for(const name of ['waterLinearDepth','mirrorReflection','skyBackground','waterMask']) {
+   assert.ok(surface.reads.some(item=>item.resource===suite.resources[name]),'water composite must read '+name);
+ }
+ assert.ok(surface.reads.some(item=>item.resource===suite.resources.opaqueHdr),'water composite must start from the opaque HDR scene when fog is disabled');
+ const positions=['water-mask','water-depth','mirror-reflection','water-surface'].map(id=>suite.passes.indexOf('pstudio.rendering.'+id));
+ assert.ok(positions.every(i=>i>=0));
+ assert.ok(positions.every((i,index)=>index===0||i>positions[index-1]),'water passes must execute in mask/depth/reflection/composite order');
+ const formats=Object.fromEntries(suite.plan.resources.map(item=>[item.id,item.format]));
+ assert.equal(formats[suite.resources.waterMask],'rgba16float');
+ assert.equal(formats[suite.resources.waterMaskDepth],'depth32float');
+ assert.equal(formats[suite.resources.waterLinearDepth],'r32float');
+ assert.equal(formats[suite.resources.mirrorDepth],'depth32float');
+ suite.dispose();
+});
+
 test('water automatically retains the opaque scene-depth dependency when depth effects are otherwise disabled', () => {
  const suite=createPStudioGraphicsRenderingSuite({features:{water:true,depth:false,shadows:false,gi:false,volumetrics:false,post:false}});
  assert.ok(suite.passes.includes('pstudio.rendering.depth-prepass'));
