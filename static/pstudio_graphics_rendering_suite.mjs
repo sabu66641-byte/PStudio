@@ -52,7 +52,9 @@ function readsForPass(definition, features) {
       return [];
     case "mirror-reflection":
       return sourceList(
-        features.depth ? "sceneDepth" : null,
+        features.shadows ? "shadowDepth" : null,
+        features.atmosphere ? "skyRadiance" : null,
+        features.ibl ? "iblSpecular" : null,
         features.ibl ? "iblBrdfLut" : null,
         features.ibl ? "iblDiffuse" : null
       );
