@@ -144,3 +144,23 @@ These GLB improvements increase data-path coverage but do not close all GLTF ext
 - Browser CI verifies the PGEI opaque-pass PVCS sample. The latest observed run at this note, [#46847447594](https://github.com/sabu66641-byte/PStudio/actions/runs/46847447594), passed the repository tests, PGEI standalone tests, and Windows adapter compile, but the real-browser Three.js/PGEI image gate still failed (mean absolute difference 73.998; changed-pixel ratio 0.999757). The macOS compile was still pending at that observation.
 
 **Promotion remains blocked.** The environment/lighting/material image mismatch, protected Nov 24 sky parity, IDE/Inspector ownership, water/GI/volumetrics, production post/VFX, full GLTF codec coverage, temporal stability and device-loss rollback gates must pass before default-renderer promotion. This PR remains Draft; no main merge is authorized by these partial results.
+
+
+## Follow-up: graphics migration work (2026-12-04)
+
+The current Draft PR adds the following bounded implementation slices without changing the default renderer:
+
+- Restored the missing Rayleigh/Mie phase, atmospheric density and cloud-noise WGSL helper definitions. The atmosphere regression now checks actual function declarations rather than symbol-name occurrence. The sky scattering scale, cloud coverage response and solar/lunar contribution have been recalibrated against the protected authored palette; this remains a candidate adjustment until paired image and temporal evidence passes.
+- Added a dedicated water-mask color/depth target and Render Graph stage. The PS adapter can build a separate water mask scene, keep water out of the opaque PBR scene, carry water parameters and construct a reflected camera. The water shader composites only pixels covered by the water mask. One horizontal planar surface is supported by this experimental slice; multiple or tilted surfaces fail closed.
+- Declared the reflected sky-radiance, shadow and IBL inputs for the planar-reflection pass. The reflected camera now drives the sky projection before reflected geometry is drawn.
+- Added the PGEI water-mask stage to PVCS so its CPU encoding/submission time is separately observable. These samples are not GPU execution time.
+- Preserved GLTF source material names and added bounded Inspector/PS-command PBR overrides for base color, roughness, metalness, double-sided state and emissive response. Diffuse roughness, normal regeneration and the legacy Toon stack remain explicit compatibility blockers.
+- Water remains opt-in in the PGEI Render Graph by default. PS scenes containing water stay on the preserved renderer unless the experimental water feature is explicitly enabled. This prevents an unvalidated water path from changing ordinary PGEI scenes.
+
+### Verification boundary at this snapshot
+
+- The PGEI standalone test job passed on commit `1975590cd4308c4e71fdb4250c0f363b325c9ad5`.
+- The latest Actions run for that commit was still in progress when this note was written; its real-browser visual comparison had not completed.
+- The immediately preceding browser run produced a black PGEI probe frame, so image parity is **not accepted**. The subsequent changes address missing graph inputs and keep the unvalidated water path disabled by default; a fresh paired browser capture is still required.
+- The protected GENESIS / Nov 24 sky remains behind the legacy compatibility gate. VFX, advanced post-processing, full Inspector/Scene Core ownership, full GLTF codec coverage, CSM/contact shadows, GI/volumetric parity and device-loss/long-run behavior remain outstanding.
+- No default renderer cutover or main-branch merge is authorized by these partial changes.
