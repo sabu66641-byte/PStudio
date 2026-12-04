@@ -10,6 +10,7 @@ const PASS_DEFINITIONS = Object.freeze([
   { id:"ibl-brdf", reads:[], writes:[["iblBrdfLut","color-attachment"]], feature:"ibl", stageId:"ibl-brdf" },
   { id:"depth-prepass", reads:[], writes:[["sceneDepth","depth-attachment"]], feature:"depth", stageId:"depth-prepass" },
   { id:"opaque-forward", reads:[["sceneDepth","sampled"],["shadowDepth","sampled"],["skyRadiance","sampled"],["iblSpecular","sampled"]], writes:[["opaqueHdr","color-attachment"]], feature:"opaque", stageId:"opaque-forward" },
+  { id:"fog-composite", reads:[["opaqueHdr","sampled"],["sceneDepth","sampled"]], writes:[["fogHdr","color-attachment"]], feature:"fog", stageId:"fog-composite" },
   { id:"water-mask", reads:[], writes:[["waterMask","color-attachment"],["waterMaskDepth","depth-attachment"]], feature:"water", stageId:"water-mask" },
   { id:"water-depth", reads:[["sceneDepth","sampled"]], writes:[["waterLinearDepth","color-attachment"]], feature:"water", stageId:"water-depth" },
   { id:"mirror-reflection", reads:[["sceneDepth","sampled"],["skyRadiance","sampled"],["iblSpecular","sampled"]], writes:[["mirrorReflection","color-attachment"],["mirrorDepth","depth-attachment"]], feature:"water", stageId:"mirror-reflection" },
@@ -19,7 +20,7 @@ const PASS_DEFINITIONS = Object.freeze([
   { id:"post-processing", reads:[["waterHdr","sampled"],["giIrradiance","sampled"],["volumeHdr","sampled"]], writes:[["postHdr","color-attachment"]], feature:"post", stageId:"post-processing" },
   { id:"tone-map-present", reads:[["postHdr","sampled"]], writes:[["outputSurface","color-attachment"]], feature:"present", stageId:"tone-map-present" }
 ]);
-const FEATURES = Object.freeze(["atmosphere","ibl","shadows","depth","opaque","water","gi","volumetrics","post","present"]);
+const FEATURES = Object.freeze(["atmosphere","ibl","shadows","depth","opaque","fog","water","gi","volumetrics","post","present"]);
 function enabledFeatures(input) {
   const result = {};
   for (const feature of FEATURES) {
@@ -30,20 +31,25 @@ function enabledFeatures(input) {
   return Object.freeze(result);
 }
 function readsForPass(definition, features) {
-  const base = features.water ? "waterHdr" : features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null;
+  const base = features.water ? "waterHdr" : features.fog ? "fogHdr" : features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null;
   const sourceList = (...names) => [...new Set(names.filter(Boolean))].map(name => [name, "sampled"]);
   switch (definition.id) {
     case "opaque-forward":
       return sourceList(
-        features.depth ? "sceneDepth" : null,
+        features.depth || features.fog || features.water ? "sceneDepth" : null,
         features.shadows ? "shadowDepth" : null,
         features.atmosphere ? "skyBackground" : null,
         features.atmosphere ? "iblSpecular" : null,
         features.ibl ? "iblDiffuse" : null,
         features.ibl ? "iblBrdfLut" : null
       );
+    case "fog-composite":
+      return sourceList(
+        features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null,
+        features.depth || features.fog ? "sceneDepth" : null
+      );
     case "water-depth":
-      return sourceList(features.depth || features.water ? "sceneDepth" : null);
+      return sourceList(features.depth || features.water || features.fog ? "sceneDepth" : null);
     case "ibl-diffuse":
       return sourceList("skyRadiance");
     case "ibl-prefilter":
@@ -60,7 +66,7 @@ function readsForPass(definition, features) {
       );
     case "water-surface":
       return sourceList(
-        features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null,
+        features.fog ? "fogHdr" : features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null,
         "waterLinearDepth",
         "mirrorReflection",
         "waterMask",
@@ -90,6 +96,7 @@ function readsForPass(definition, features) {
         features.post ? "postHdr"
           : features.volumetrics ? "volumeHdr"
           : features.water ? "waterHdr"
+          : features.fog ? "fogHdr"
           : features.opaque ? "opaqueHdr"
           : features.atmosphere ? "skyBackground"
           : null
@@ -126,6 +133,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     iblBrdfLut: prefix + ".ibl-brdf-lut",
     sceneDepth: prefix + ".scene-depth",
     opaqueHdr: prefix + ".opaque-hdr",
+    fogHdr: prefix + ".fog-hdr",
     waterLinearDepth: prefix + ".water-linear-depth",
     waterMask: prefix + ".water-mask",
     waterMaskDepth: prefix + ".water-mask-depth",
@@ -148,6 +156,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     resourceDescriptor(ids.iblDiffuse,128,64,"rgba16float"),
     resourceDescriptor(ids.sceneDepth,width,height,"depth32float"),
     resourceDescriptor(ids.opaqueHdr,width,height,"rgba16float"),
+    resourceDescriptor(ids.fogHdr,width,height,"rgba16float"),
     resourceDescriptor(ids.waterLinearDepth,width,height,"r32float"),
     resourceDescriptor(ids.waterMask,width,height,"rgba16float"),
     resourceDescriptor(ids.waterMaskDepth,width,height,"depth32float"),
@@ -168,7 +177,7 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
       registeredResources.push(descriptor.id);
     }
     for (const definition of PASS_DEFINITIONS) {
-      const dependencyEnabled = definition.id === "depth-prepass" && features.water;
+      const dependencyEnabled = definition.id === "depth-prepass" && (features.water || features.fog);
       if (!features[definition.feature] && !dependencyEnabled) continue;
       const reads=readsForPass(definition,features).map(([resource,access])=>({resource:resourceNameMap[resource],access}));
       const writes=definition.writes.map(([resource,access])=>({resource:resourceNameMap[resource],access}));
