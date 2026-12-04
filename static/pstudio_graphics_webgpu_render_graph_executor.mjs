@@ -373,10 +373,24 @@ function fullscreenFragment(stage, inputCount) {
       break;
     case "tone-map-present":
       body = `
-        let linear = max(${sample(0)}.rgb * max(params.data[9].w, 0.0), vec3<f32>(0.0));
-        let mapped = (linear * (2.51 * linear + 0.03)) / max(linear * (2.43 * linear + 0.59) + 0.14, vec3<f32>(0.000001));
-        let bounded = clamp(mapped, vec3<f32>(0.0), vec3<f32>(1.0));
-        let srgb = select(1.055 * pow(bounded, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), bounded * 12.92, bounded <= vec3<f32>(0.0031308));
+        // Match Three.js r187 ACESFilmicToneMapping, including its RRT/ODT
+        // color-space matrices and the renderer's exposure / 0.6 scale.
+        let exposed = max(${sample(0)}.rgb * (max(params.data[9].w, 0.0) / 0.6), vec3<f32>(0.0));
+        let acesInput = mat3x3<f32>(
+          vec3<f32>(0.59719, 0.07600, 0.02840),
+          vec3<f32>(0.35458, 0.90834, 0.13383),
+          vec3<f32>(0.04823, 0.01566, 0.83777)
+        );
+        let acesOutput = mat3x3<f32>(
+          vec3<f32>(1.60475, -0.10208, -0.00327),
+          vec3<f32>(-0.53108, 1.10813, -0.07276),
+          vec3<f32>(-0.07367, -0.00605, 1.07602)
+        );
+        let acesColor = acesInput * exposed;
+        let numerator = acesColor * (acesColor + vec3<f32>(0.0245786)) - vec3<f32>(0.000090537);
+        let denominator = acesColor * (acesColor * 0.983729 + vec3<f32>(0.4329510)) + vec3<f32>(0.238081);
+        let mapped = clamp(acesOutput * (numerator / max(denominator, vec3<f32>(0.000001))), vec3<f32>(0.0), vec3<f32>(1.0));
+        let srgb = select(1.055 * pow(mapped, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), mapped * 12.92, mapped <= vec3<f32>(0.0031308));
         return vec4<f32>(srgb, 1.0);`;
       break;
     default:
