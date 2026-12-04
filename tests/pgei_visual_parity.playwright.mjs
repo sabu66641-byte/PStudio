@@ -217,7 +217,7 @@ async function capturePGEIAlternative() {
       window.PStudioFeatureFlags = {
         ...(window.PStudioFeatureFlags || {}),
         pgeiRenderGraph: true,
-        pgeiGraphFeatures: { shadows: true, depth: false, water: true }
+        pgeiGraphFeatures: { shadows: true, depth: false }
       };
       window.__pgeiDeviceLosses = [];
       window.__pgeiGpuErrors = [];
@@ -383,8 +383,8 @@ async function capturePGEIAlternative() {
         throw new Error("The PGEI WebGPU renderer did not become ready. [stage=" + currentStage + "]");
       }
       const pgei = window.PStudioPGEI;
-      const capturePGEI = async () => {
-        const captured = await pgei.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
+      const capturePGEI = async (renderer = pgei) => {
+        const captured = await renderer.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
         const { width, height, data: pixels } = captured.frame;
         const image = new ImageData(new Uint8ClampedArray(pixels), width, height);
         const output = document.createElement('canvas');
@@ -565,48 +565,6 @@ async function capturePGEIAlternative() {
       const pgeiNextCapture = await capturePGEI();
       await waitFrames(5);
 
-      currentStage = "water-preview";
-      const waterCommands = new Map(commands);
-      waterCommands.set("pgei-parity-materials", [
-        ...commands.get("pgei-parity-materials"),
-        { type: "water", x: 0, y: -0.8, z: 0, width: 8, depth: 8 }
-      ]);
-      const waterCompatibility = pgei.inspect(waterCommands);
-      if (!waterCompatibility?.compatible) {
-        throw new Error("The explicitly enabled planar-water preview was rejected before execution: " + JSON.stringify(waterCompatibility?.blockers || []));
-      }
-      const waterAccepted = pgei.render(waterCommands, { timeSeconds: 0.31, deltaSeconds: 1 / 60 });
-      if (!waterAccepted) {
-        throw new Error("PGEI failed to accept its opt-in water frame: " + JSON.stringify(pgei.getState?.() || null));
-      }
-      const waterFrameSequence = Number(pgei.getState?.().frameSequence) || 0;
-      await waitForCompletedFrame(pgei, waterFrameSequence, "PGEI planar-water preview frame");
-      const waterCapture = await capturePGEI();
-      const waterVisual = (() => {
-        let absolute = 0, changed = 0;
-        const pixels = waterCapture.width * waterCapture.height;
-        for (let offset = 0; offset < waterCapture.data.length; offset += 4) {
-          let maximum = 0;
-          for (let channel = 0; channel < 3; channel += 1) {
-            const delta = Math.abs(waterCapture.data[offset + channel] - pgeiNextCapture.data[offset + channel]);
-            absolute += delta;
-            maximum = Math.max(maximum, delta);
-          }
-          if (maximum >= 4) changed += 1;
-        }
-        return { meanAbsoluteDifference: absolute / (pixels * 3), changedPixelRatio: changed / pixels };
-      })();
-      const waterState = pgei.getState?.() || null;
-      if (!pgei.isActive()) {
-        throw new Error("PGEI left the active state during its opt-in planar-water preview: " + JSON.stringify(waterState));
-      }
-      // Keep the production/default behavior fail-closed after the experimental
-      // frame: incompatible water must still restore the preserved renderer.
-      window.PStudioFeatureFlags.pgeiGraphFeatures = {
-        ...(window.PStudioFeatureFlags.pgeiGraphFeatures || {}),
-        water: false
-      };
-
       currentStage = "rollback";
       const rollbackCommands = new Map(commands);
       rollbackCommands.set("pgei-parity-materials", [
@@ -616,6 +574,83 @@ async function capturePGEIAlternative() {
       const rejected = pgei.render(rollbackCommands, { timeSeconds: 0.28, deltaSeconds: 1 / 60 });
       await waitFrames(3);
       const rolledBack = !pgei.isActive() && legacyCanvas.style.display !== "none";
+      const stateAfterRollback = pgei.getState?.() || null;
+
+      // Run water in an isolated renderer instance. The production preview keeps
+      // water disabled, and the existing fallback test above remains unchanged.
+      currentStage = "water-preview-isolated";
+      pgei.dispose();
+      const graphicsModule = await import("/static/pstudio_graphics_ps_command_runtime.mjs?v=20261202-pgei-sky-palette-v2");
+      const waterFallbacks = [];
+      const waterRenderer = graphicsModule.createPStudioPSCommandRenderer({
+        legacyCanvas,
+        enableRenderGraph: true,
+        enableTimestampQuery: true,
+        getPVCS: () => window.PStudioPVCS || null,
+        getGraphFeatures: () => ({ shadows: true, depth: false, water: true }),
+        allowStudioEnvironment: true,
+        isProtectedEnvironmentActive: false,
+        getAtmosphereState: () => ({}),
+        onFallback: detail => waterFallbacks.push({
+          reason: String(detail?.reason || "unknown"),
+          compatibility: detail?.compatibility || null
+        })
+      });
+      let waterPreview;
+      try {
+        const waterReady = await withTimeout(waterRenderer.initialize(), "isolated PGEI water renderer initialization");
+        if (!waterReady) throw new Error("The isolated PGEI water renderer did not initialize.");
+        const waterCommands = new Map(commands);
+        waterCommands.set("pgei-parity-materials", [
+          ...commands.get("pgei-parity-materials"),
+          { type: "water", x: 0, y: -0.8, z: 0, width: 8, depth: 8 }
+        ]);
+        const waterCompatibility = waterRenderer.inspect(waterCommands);
+        if (!waterCompatibility?.compatible) {
+          throw new Error("The explicitly enabled planar-water scene was rejected before execution: " + JSON.stringify(waterCompatibility?.blockers || []));
+        }
+        const waterAccepted = waterRenderer.render(waterCommands, { timeSeconds: 0.31, deltaSeconds: 1 / 60 });
+        if (!waterAccepted) {
+          throw new Error("PGEI failed to accept its isolated water frame: " + JSON.stringify(waterRenderer.getState?.() || null));
+        }
+        const waterFrameSequence = Number(waterRenderer.getState?.().frameSequence) || 0;
+        await waitForCompletedFrame(waterRenderer, waterFrameSequence, "isolated PGEI planar-water preview frame");
+        const waterCapture = await capturePGEI(waterRenderer);
+        const waterVisual = (() => {
+          let absolute = 0, changed = 0;
+          const pixels = waterCapture.width * waterCapture.height;
+          for (let offset = 0; offset < waterCapture.data.length; offset += 4) {
+            let maximum = 0;
+            for (let channel = 0; channel < 3; channel += 1) {
+              const delta = Math.abs(waterCapture.data[offset + channel] - pgeiNextCapture.data[offset + channel]);
+              absolute += delta;
+              maximum = Math.max(maximum, delta);
+            }
+            if (maximum >= 4) changed += 1;
+          }
+          return { meanAbsoluteDifference: absolute / (pixels * 3), changedPixelRatio: changed / pixels };
+        })();
+        const waterState = waterRenderer.getState?.() || null;
+        if (!waterRenderer.isActive()) {
+          throw new Error("Isolated PGEI water renderer did not remain active after the water frame: " + JSON.stringify(waterState));
+        }
+        waterPreview = {
+          compatible: waterCompatibility.compatible,
+          accepted: waterAccepted,
+          meanLuminance: waterCapture.meanLuminance,
+          luminanceStdDev: waterCapture.luminanceStdDev,
+          uniqueColorCount: waterCapture.uniqueColorCount,
+          visual: waterVisual,
+          capture: waterCapture,
+          frameSequence: waterFrameSequence,
+          rendererState: waterState,
+          gpuErrors: window.__pgeiGpuErrors || [],
+          deviceLosses: window.__pgeiDeviceLosses || [],
+          fallbacks: waterFallbacks
+        };
+      } finally {
+        waterRenderer.dispose();
+      }
 
       return {
         webgpu: { available: !!navigator.gpu, baseline: window.__pgeiWebgpuBaseline || null },
@@ -655,19 +690,7 @@ async function capturePGEIAlternative() {
           scaledWidth, originalWidth, restoredWidth, rollbackApplied,
           originalGraphWidth, scaledGraphWidth, restoredGraphWidth
         },
-        waterPreview: {
-          compatible: waterCompatibility.compatible,
-          accepted: waterAccepted,
-          meanLuminance: waterCapture.meanLuminance,
-          luminanceStdDev: waterCapture.luminanceStdDev,
-          uniqueColorCount: waterCapture.uniqueColorCount,
-          visual: waterVisual,
-          capture: waterCapture,
-          frameSequence: waterFrameSequence,
-          rendererState: waterState,
-          gpuErrors: window.__pgeiGpuErrors || [],
-          deviceLosses: window.__pgeiDeviceLosses || []
-        },
+        waterPreview,
         temporal: {
           frameCount: 2,
           meanAbsoluteDifference: (() => {
@@ -681,7 +704,7 @@ async function capturePGEIAlternative() {
         },
         rollback: { incompatibleFrameRejected: rejected === false, restoredLegacyCanvas: rolledBack },
         captures: { pgei: pgeiCapture, pgeiNext: pgeiNextCapture },
-        stateAfterRollback: pgei.getState?.() || null
+        stateAfterRollback
       };
     });
     return { ...result, pageErrors };
