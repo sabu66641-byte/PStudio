@@ -164,3 +164,11 @@ The current Draft PR adds the following bounded implementation slices without ch
 - The immediately preceding browser run produced a black PGEI probe frame, so image parity is **not accepted**. The subsequent changes address missing graph inputs and keep the unvalidated water path disabled by default; a fresh paired browser capture is still required.
 - The protected GENESIS / Nov 24 sky remains behind the legacy compatibility gate. VFX, advanced post-processing, full Inspector/Scene Core ownership, full GLTF codec coverage, CSM/contact shadows, GI/volumetric parity and device-loss/long-run behavior remain outstanding.
 - No default renderer cutover or main-branch merge is authorized by these partial changes.
+
+
+## Fog Render Graph follow-up — 2026-12-04
+
+- Added a dedicated PGEI `fog-composite` WebGPU executor stage. It samples the opaque scene color and the scene depth attachment, reconstructs perspective distance using camera near/far and projection scale, and applies distance- and height-aware exponential transmittance. Pixels at the cleared far plane retain the already-rendered sky, so the fog composite does not wash out the sky background.
+- Fog parameters (linear fog color, near/far range and height falloff) are included in the fullscreen parameter ABI. The graph now routes the fogged source into water, GI, volumetrics, post-processing and final presentation according to the active feature set. The water pass input order is aligned with its WGSL bindings.
+- PVCS now declares a distinct `pgei-fog-composite` CPU-stage node and causal links from the opaque/sky/depth prerequisites. It deliberately records CPU encoding/submission duration only; it does not represent GPU time.
+- This closes the missing-backend and missing-PVCS-node defects found by the real-browser CI path. It does not demonstrate final visual parity with Three.js, production GENESIS parity, fog tuning acceptance or a global renderer cutover; those remain separate gates.
