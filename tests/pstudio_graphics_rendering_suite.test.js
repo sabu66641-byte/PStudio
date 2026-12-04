@@ -54,6 +54,15 @@ test('PStudio rendering suite requires an explicit output and honors explicit fe
  assert.equal((await suite.execute({outputSurface:{id:'canvas'}})).success,true);
  suite.dispose();
 });
+test('water automatically retains the opaque scene-depth dependency when depth effects are otherwise disabled', () => {
+ const suite=createPStudioGraphicsRenderingSuite({features:{water:true,depth:false,shadows:false,gi:false,volumetrics:false,post:false}});
+ assert.ok(suite.passes.includes('pstudio.rendering.depth-prepass'));
+ assert.ok(suite.passes.includes('pstudio.rendering.water-depth'));
+ const waterDepth=suite.plan.passes.find(pass=>pass.id==='pstudio.rendering.water-depth');
+ assert.ok(waterDepth.reads.some(item=>item.resource===suite.resources.sceneDepth));
+ suite.dispose();
+});
+
 test('PStudio rendering suite uses explicit executor for each active stage',async()=>{
  const calls=[];
  const handlers=Object.fromEntries(getPStudioGraphicsRenderingPassOrder().map(x=>[x.id,async()=>{calls.push(x.id);return true;}]));
