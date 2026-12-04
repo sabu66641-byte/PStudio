@@ -85,6 +85,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
     skyTurbidity: 2.05, skyExposure: 0.56, skyRayleigh: 2.6,
     skyMieCoefficient: 0.0042, skyMieDirectionalG: 0.82, sunAngularRadius: 0.28,
     ground: '#313B3D', horizon: '#CDE5EF',
+    fogColor: '#7A8A99', fogDensity: 0.015, fogNear: 100, fogFar: 1200, fogHeightFalloff: 0.025,
     atmosphereSunColor: '#FFF7E5', moonColor: '#C7DCFF'
   };
   const viewMatrix = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1];
@@ -117,6 +118,13 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
   assert.ok(params[42] > params[40], 'the imported day panorama top color preserves its blue channel');
   assert.ok(params[46] > params[44], 'the imported day panorama middle color preserves its blue channel');
   assert.equal(params[47], 0, 'the day preset selects the production panorama palette');
+  assert.ok(params[48] > 0 && params[49] > 0 && params[50] > 0, 'fog color is converted into finite positive linear-light values');
+  assert.equal(params[51], 100, 'fog near distance is passed to the fullscreen ABI');
+  assert.equal(params[52], 1200, 'fog far distance is passed to the fullscreen ABI');
+  assert.equal(params[53], 0.025, 'fog height falloff is passed to the fullscreen ABI');
+  assert.equal(params[54], 1 / 1.6, 'fog reconstructs horizontal perspective rays from the active projection');
+  assert.equal(params[55], 1 / 1.8, 'fog reconstructs vertical perspective rays from the active projection');
+  assert.equal(params[27], 0.015, 'fog density uses the normalized and clamped atmosphere state');
   assert.ok(Math.abs(params[39] - 0.8) < 1e-5, 'PGEI ACES exposure compensates its measured integrated scene/IBL radiance while preserving the r187 tone curve');
   const backgroundParams = writes[1];
   assert.equal(backgroundParams.length, 40);
