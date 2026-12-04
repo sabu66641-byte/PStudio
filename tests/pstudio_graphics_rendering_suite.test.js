@@ -7,7 +7,7 @@ const {createPStudioGraphicsRenderingSuite,getPStudioGraphicsRenderingPassOrder}
 
 test('PStudio rendering suite defines canonical atmosphere-to-present graph order',()=>{
  const suite=createPStudioGraphicsRenderingSuite({width:1920,height:1080});
- assert.equal(suite.plan.passes.length,16);
+ assert.equal(suite.plan.passes.length,17);
  assert.equal(suite.passes[0],'pstudio.rendering.shadow-map');
  assert.equal(suite.passes.at(-1),'pstudio.rendering.tone-map-present');
  assert.ok(suite.shaderLibraries.atmosphere.includes('pstudioRayleighPhase'));
@@ -29,6 +29,9 @@ test('PStudio native GPU executor uses GGX mip prefilter, material roughness LOD
  assert.ok(suiteSource.includes('{mipLevelCount:5}'),'IBL resource must allocate a complete roughness mip chain');
  assert.ok(executor.includes('sampleIndex < 128u'),'GGX prefilter must importance-sample the environment');
  assert.ok(executor.includes('case "sky-background":'),'a camera-projected sky background stage must exist');
+ assert.ok(executor.includes('case "fog-composite":'),'depth-aware fog must execute as a real WebGPU composite stage');
+ assert.ok(executor.includes('"fog-composite": new Set([1])'),'fog composite must bind scene depth as a depth texture');
+ assert.ok(executor.includes('"fog-composite": "pgei-fog-composite"'),'fog composite must be included in PVCS stage attribution');
  assert.ok(executor.includes('let longitude = atan2(worldDirection.z, worldDirection.x);'),'screen background must reproject view rays into the equirectangular environment');
  assert.ok(executor.includes('let latitude = (0.5 - input.uv.y) * 3.14159265359;'),'atmosphere must render environment radiance in equirectangular coordinates');
  assert.ok(executor.includes('irradiance * (3.14159265359 / 128.0)'),'diffuse IBL must use cosine-weighted hemisphere integration');
@@ -59,7 +62,7 @@ test('PStudio rendering suite refuses to execute unbound passes instead of silen
  suite.dispose();
 });
 test('PStudio rendering suite requires an explicit output and honors explicit feature switches',async()=>{
- const suite=createPStudioGraphicsRenderingSuite({features:{water:false,gi:false,volumetrics:false,shadows:false,post:false,atmosphere:false,ibl:false,opaque:false,depth:false,present:true},handlers:{'tone-map-present':async()=>true}});
+ const suite=createPStudioGraphicsRenderingSuite({features:{water:false,gi:false,volumetrics:false,shadows:false,post:false,fog:false,atmosphere:false,ibl:false,opaque:false,depth:false,present:true},handlers:{'tone-map-present':async()=>true}});
  assert.equal(suite.passes.length,1);
  await assert.rejects(suite.execute(),/explicit outputSurface/);
  assert.equal((await suite.execute({outputSurface:{id:'canvas'}})).success,true);
@@ -80,6 +83,6 @@ test('PStudio rendering suite uses explicit executor for each active stage',asyn
  const suite=createPStudioGraphicsRenderingSuite({handlers});
  const result=await suite.execute({outputSurface:{id:'canvas'}});
  assert.equal(result.success,true);
- assert.equal(calls.length,16);
+ assert.equal(calls.length,17);
  suite.dispose();
 });
