@@ -27,7 +27,7 @@ test('PGEI sky, IBL convolution and PBR lookup share the same vertical lat-long 
 
 test('PGEI atmospheric scattering stays within a tone-map-safe radiance range', async () => {
   const { PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL } = await import('../static/pstudio_graphics_atmosphere.mjs');
-  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 45\.0/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /PSTUDIO_ATMOSPHERE_RADIANCE_SCALE: f32 = 2.5/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /localScatter \* \(1\.0 - extinction\) \* PSTUDIO_ATMOSPHERE_RADIANCE_SCALE/);
   assert.doesNotMatch(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /18000\.0/);
 });
