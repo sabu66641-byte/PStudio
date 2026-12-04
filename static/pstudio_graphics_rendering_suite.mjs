@@ -10,6 +10,7 @@ const PASS_DEFINITIONS = Object.freeze([
   { id:"ibl-brdf", reads:[], writes:[["iblBrdfLut","color-attachment"]], feature:"ibl", stageId:"ibl-brdf" },
   { id:"depth-prepass", reads:[], writes:[["sceneDepth","depth-attachment"]], feature:"depth", stageId:"depth-prepass" },
   { id:"opaque-forward", reads:[["sceneDepth","sampled"],["shadowDepth","sampled"],["skyRadiance","sampled"],["iblSpecular","sampled"]], writes:[["opaqueHdr","color-attachment"]], feature:"opaque", stageId:"opaque-forward" },
+  { id:"water-mask", reads:[], writes:[["waterMask","color-attachment"],["waterMaskDepth","depth-attachment"]], feature:"water", stageId:"water-mask" },
   { id:"water-depth", reads:[["sceneDepth","sampled"]], writes:[["waterLinearDepth","color-attachment"]], feature:"water", stageId:"water-depth" },
   { id:"mirror-reflection", reads:[["sceneDepth","sampled"],["skyRadiance","sampled"],["iblSpecular","sampled"]], writes:[["mirrorReflection","color-attachment"],["mirrorDepth","depth-attachment"]], feature:"water", stageId:"mirror-reflection" },
   { id:"water-surface", reads:[["opaqueHdr","sampled"],["waterLinearDepth","sampled"],["mirrorReflection","sampled"],["skyRadiance","sampled"]], writes:[["waterHdr","color-attachment"]], feature:"water", stageId:"water-surface" },
@@ -60,6 +61,7 @@ function readsForPass(definition, features) {
         features.opaque ? "opaqueHdr" : features.atmosphere ? "skyBackground" : null,
         "waterLinearDepth",
         "mirrorReflection",
+        "waterMask",
         features.atmosphere ? "skyBackground" : null
       );
     case "gi-probes":
@@ -123,6 +125,8 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     sceneDepth: prefix + ".scene-depth",
     opaqueHdr: prefix + ".opaque-hdr",
     waterLinearDepth: prefix + ".water-linear-depth",
+    waterMask: prefix + ".water-mask",
+    waterMaskDepth: prefix + ".water-mask-depth",
     mirrorReflection: prefix + ".mirror-reflection",
     mirrorDepth: prefix + ".mirror-depth",
     waterHdr: prefix + ".water-hdr",
@@ -143,6 +147,8 @@ export function createPStudioGraphicsRenderingSuite(options = {}) {
     resourceDescriptor(ids.sceneDepth,width,height,"depth32float"),
     resourceDescriptor(ids.opaqueHdr,width,height,"rgba16float"),
     resourceDescriptor(ids.waterLinearDepth,width,height,"r32float"),
+    resourceDescriptor(ids.waterMask,width,height,"rgba16float"),
+    resourceDescriptor(ids.waterMaskDepth,width,height,"depth32float"),
     resourceDescriptor(ids.mirrorReflection,Math.max(16,Math.floor(width/2)),Math.max(16,Math.floor(height/2)),"rgba16float"),
     resourceDescriptor(ids.mirrorDepth,Math.max(16,Math.floor(width/2)),Math.max(16,Math.floor(height/2)),"depth32float"),
     resourceDescriptor(ids.waterHdr,width,height,"rgba16float"),
