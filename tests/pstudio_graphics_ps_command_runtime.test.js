@@ -413,7 +413,7 @@ test('PGEI production preflight preserves legacy rendering for environment and u
     ['environment-parity', 'unsupported-command']
   );
   assert.ok(compatibility.blockers.some(item => item.code === 'environment-parity'));
-  assert.ok(compatibility.blockers.some(item => item.commandType === 'water'));
+  assert.equal(compatibility.waterCount, 1, 'water is supported by the new masked planar-water path; the environment parity guard still keeps this scene on legacy rendering');
 });
 
 test('PGEI production preflight enforces the light budget and allows morphs handled by the deformation evaluator', () => {
