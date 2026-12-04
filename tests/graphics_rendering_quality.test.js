@@ -74,7 +74,7 @@ test('atmosphere shader library defines every helper used by the production sky 
     'pstudioAtmosphereHash3', 'pstudioAtmosphereNoise3', 'pstudioAtmosphereCloudDensity',
     'pstudioAtmosphereIntegrate', 'pstudioAtmosphereSunDisk', 'pstudioAtmosphereMoonDisk',
     'pstudioAtmosphereSky', 'pstudioAtmosphereAerialPerspective']) {
-    assert.match(source, new RegExp('\\\\bfn\\\\s+' + symbol + '\\\\s*\\\\('), 'missing WGSL function definition ' + symbol);
+    assert.ok(source.includes('fn ' + symbol + '('), 'missing WGSL function definition ' + symbol);
   }
 });
 
