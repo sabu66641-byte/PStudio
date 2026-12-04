@@ -277,6 +277,9 @@ function fullscreenFragment(stage, inputCount) {
       break;
     case "water-surface":
       body = `
+        let waterCoverage = ${sample(4)}.r;
+        let opaqueColor = ${sample(0)}.rgb;
+        if (waterCoverage <= 0.001) { return vec4<f32>(opaqueColor, 1.0); }
         let sceneDepth = ${sample(1)}.r;
         let dimensions = vec2<i32>(textureDimensions(input1));
         let pixel = vec2<i32>(input.position.xy);
@@ -299,7 +302,8 @@ function fullscreenFragment(stage, inputCount) {
         let viewCosine = clamp(normal.z, 0.0, 1.0);
         let ior = clamp(params.data[4].z, 1.01, 2.5);
         let f0 = pow((ior - 1.0) / (ior + 1.0), 2.0);
-        let fresnel = f0 + (1.0 - f0) * pow(1.0 - viewCosine, 5.0);
+        let reflectivity = clamp(params.data[7].x, 0.0, 1.0);
+        let fresnel = (f0 + (1.0 - f0) * pow(1.0 - viewCosine, 5.0)) * reflectivity;
         let refractionScale = max(params.data[5].z, 0.0);
         let refractedUv = clamp(input.uv + normal.xy * texel * refractionScale * (1.0 - viewCosine), vec2<f32>(0.001), vec2<f32>(0.999));
         let refracted = textureSample(input0, linearSampler, refractedUv).rgb;
@@ -558,6 +562,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
       data[25] = Math.max(0, FINITE(absorption[1], 0.035));
       data[26] = Math.max(0, FINITE(absorption[2], 0.018));
       data[27] = Math.max(0.0001, FINITE(water.foamDepth, 0.05));
+      data[28] = clamp(Number(water.reflectivity ?? 0.96), 0, 1);
     }
     if (stage === "volumetric-lighting") data[27] = Math.max(0.00001, FINITE(frame.atmosphere?.fogDensity, 0.001));
     return data;
@@ -862,9 +867,46 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         getCurrentSurfaceView: () => viewOf(color)
       }, sceneRendererState);
     },
+    "water-mask": async context => {
+      const ids = resourceIds(context);
+      const color = context.resources[ids.waterMask], depth = context.resources[ids.waterMaskDepth];
+      if (frame.waterScene?.kind === "pstudio-graphics-scene-asset" && frame.waterScene.entities?.length) {
+        return renderPStudioGraphicsSceneFrame({
+          ...frame, scene: frame.waterScene, animation: null, readbackRequest: null,
+          renderTarget: {
+            colorView: viewOf(color), colorFormat: color.format || color.descriptor?.format || "rgba16float",
+            depthView: viewOf(depth), depthFormat: depth.format || depth.descriptor?.format || "depth32float",
+            width: color.width, height: color.height, loadOp: "clear", depthLoadOp: "clear", linearOutput: true
+          }
+        }, {
+          ...api, device, canvas: { width: color.width, height: color.height },
+          getCapabilities: () => ({ format: color.format || color.descriptor?.format || "rgba16float" }),
+          getCurrentSurfaceView: () => viewOf(color)
+        }, sceneRendererState);
+      }
+      const encoder = device.createCommandEncoder({ label: "PStudio Water Mask Clear" });
+      const pass = encoder.beginRenderPass({
+        colorAttachments: [{ view: viewOf(color), clearValue: { r: 0, g: 0, b: 0, a: 0 }, loadOp: "clear", storeOp: "store" }],
+        depthStencilAttachment: { view: viewOf(depth), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" }
+      });
+      pass.end();
+      device.queue.submit([encoder.finish()]);
+      return Object.freeze({ executed: true, stage: "water-mask", drawCount: 0 });
+    },
     "water-depth": executeFullscreen("water-depth", ["sceneDepth"], "waterLinearDepth"),
     "mirror-reflection": async context => {
-      if (!frame.reflectionViewProjection) throw new TypeError("Planar water reflection requires frame.reflectionViewProjection.");
+      const ids = resourceIds(context);
+      const color = context.resources[ids.mirrorReflection], depth = context.resources[ids.mirrorDepth];
+      if (!frame.waterScene || !frame.reflectionViewProjection) {
+        const encoder = device.createCommandEncoder({ label: "PStudio Water Reflection Clear" });
+        const pass = encoder.beginRenderPass({
+          colorAttachments: [{ view: viewOf(color), clearValue: { r: 0, g: 0, b: 0, a: 1 }, loadOp: "clear", storeOp: "store" }],
+          depthStencilAttachment: { view: viewOf(depth), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" }
+        });
+        pass.end();
+        device.queue.submit([encoder.finish()]);
+        return Object.freeze({ executed: true, stage: "mirror-reflection", drawCount: 0 });
+      }
       const ids = resourceIds(context);
       const color = context.resources[ids.mirrorReflection], depth = context.resources[ids.mirrorDepth];
       const shadowDepth = context.resources[ids.shadowDepth];
@@ -891,7 +933,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         getCurrentSurfaceView: () => viewOf(color)
       }, sceneRendererState);
     },
-    "water-surface": executeFullscreen("water-surface", ["opaqueHdr", "waterLinearDepth", "mirrorReflection", "skyBackground"], "waterHdr"),
+    "water-surface": executeFullscreen("water-surface", ["opaqueHdr", "waterLinearDepth", "mirrorReflection", "skyBackground", "waterMask"], "waterHdr"),
     "gi-probes": executeFullscreen("gi-probes", ["waterHdr", "sceneDepth", "skyBackground"], "giIrradiance"),
     "volumetric-lighting": executeFullscreen("volumetric-lighting", ["waterHdr", "sceneDepth", "shadowDepth", "skyBackground"], "volumeHdr"),
     "post-processing": executeFullscreen("post-processing", ["waterHdr", "giIrradiance", "volumeHdr"], "postHdr"),
