@@ -8,7 +8,7 @@ const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
 const SUPPORTED_PRIMITIVES = new Set(['cube', 'box', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'terrain', 'grid', 'water', 'mirror_water']);
 const PGEI_GRAPH_FEATURES = Object.freeze({
   atmosphere: true, ibl: true, shadows: true, depth: true, opaque: true,
-  water: true, gi: false, volumetrics: false, post: false, present: true
+  water: false, gi: false, volumetrics: false, post: false, present: true
 });
 
 function finite(value, fallback = 0) {
