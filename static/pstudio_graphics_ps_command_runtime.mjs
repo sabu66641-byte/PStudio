@@ -460,7 +460,7 @@ export function inspectPStudioPGEICompatibility(commands, options = {}) {
     }
   }
   if (waterCount > 1) add('water-reflector-limit', 'The current PGEI production water slice supports one horizontal planar reflector per frame.', { maximum: 1, actual: waterCount });
-  if (waterCount > 0 && options.graphFeatures?.water !== true) add('water-graph-disabled', 'PGEI water requires the dedicated mask, depth, planar-reflection and composite Render Graph passes.', { waterCount });
+  if (waterCount > 0 && (options.graphFeatures?.water ?? PGEI_GRAPH_FEATURES.water) !== true) add('water-graph-disabled', 'PGEI water requires the dedicated mask, depth, planar-reflection and composite Render Graph passes.', { waterCount });
   if (waterCount > 0 && options.renderGraphAvailable === false) add('water-render-graph-unavailable', 'PGEI water cannot use the direct-scene fallback because its water Render Graph is unavailable.', { waterCount });
   if (animationCount > 1) add('animation-multiplex-limit', 'The current PGEI PS frame supports one active GLB animation clip at a time.', { maximum: 1, actual: animationCount });
   const orderedBlockers = Object.freeze(blockers);
