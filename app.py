@@ -3114,8 +3114,8 @@ def list_languages():
 
 def _ps_diagnostic_from_exception(error):
     message = str(error) or "PS source analysis failed."
-    line_match = re.search(r"(?:行|line)\\s*(\\d+)", message, re.IGNORECASE)
-    column_match = re.search(r"(?:列|column)\\s*(\\d+)", message, re.IGNORECASE)
+    line_match = re.search(r"(?:行|line)\s*(\d+)", message, re.IGNORECASE)
+    column_match = re.search(r"(?:列|column)\s*(\d+)", message, re.IGNORECASE)
     line = max(1, int(line_match.group(1))) if line_match else 1
     column = max(1, int(column_match.group(1))) if column_match else 1
     if "意味エラー" in message:
