@@ -3305,6 +3305,70 @@ def analyze_ps_source():
         })
 
 
+@app.route("/complete", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def complete_source():
+    data = request.get_json(silent=True) or {}
+    source = data.get("code", "")
+    language_id = data.get("language", "ps")
+    offset = data.get("offset", 0)
+    if not isinstance(source, str) or not isinstance(language_id, str):
+        return jsonify({"success": False, "error": "code と language は文字列で指定してください。"}), 400
+    if language_id not in ("ps", "python"):
+        return jsonify({"success": False, "error": "未対応の補完言語です。"}), 422
+    if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
+        return jsonify({"success": False, "error": "ソースコードの上限を超えています。"}), 413
+    try:
+        offset = max(0, min(len(source.encode("utf-16-le")) // 2, int(offset)))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "offset は整数で指定してください。"}), 400
+    prefix_text = source.encode("utf-16-le")[:offset * 2].decode("utf-16-le", errors="ignore")
+    match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)$", prefix_text)
+    prefix = match.group(1) if match else ""
+    start = offset - (len(prefix.encode("utf-16-le")) // 2)
+    if language_id == "ps":
+        candidates = {
+            **{name: "PS built-in" for name in BUILTIN_FUNCTIONS},
+            **{name: "PStudio 2D / game API" for name in GAME_FUNCTIONS},
+            **{name: "PS keyword" for name in ("if", "elif", "else", "while", "for", "in", "func", "return", "break", "continue", "let")},
+            **{name: "PS type" for name in ("int", "float", "bool", "string")},
+        }
+        for name in re.findall(r"\bfunc\s+([A-Za-z_]\w*)\s*\(", source):
+            candidates[name] = "Project function"
+        for name in re.findall(r"^\s*([A-Za-z_]\w*)\s*(?::\s*(?:int|float|bool|string))?\s*(?:=|\+=|-=)", source, re.MULTILINE):
+            candidates.setdefault(name, "Project variable")
+    else:
+        python_names = (
+            "False True None and as assert async await break class continue def del elif else "
+            "except finally for from global if import in is lambda nonlocal not or pass raise "
+            "return try while with yield"
+        ).split()
+        python_builtins = (
+            "abs all any ascii bin bool bytearray bytes callable chr classmethod compile complex "
+            "dict dir divmod enumerate eval filter float format frozenset getattr hasattr hash help "
+            "hex id input int isinstance issubclass iter len list map max min next object oct open "
+            "ord pow print property range repr reversed round set setattr slice sorted staticmethod "
+            "str sum super tuple type vars zip"
+        ).split()
+        candidates = {name: "Python keyword" for name in python_names}
+        candidates.update({name: "Python built-in" for name in python_builtins})
+        for name in re.findall(r"^\s*def\s+([A-Za-z_]\w*)\s*\(", source, re.MULTILINE):
+            candidates[name] = "Project function"
+    items = [
+        {"label": name, "kind": detail, "insertText": name}
+        for name, detail in sorted(candidates.items())
+        if name.startswith(prefix) and name != prefix
+    ][:50]
+    return jsonify({
+        "success": True,
+        "language": language_id,
+        "prefix": prefix,
+        "replaceRange": {"start": start, "end": offset},
+        "items": items,
+    })
+
+
 @app.route("/compile", methods=["POST"])
 @limit_source_processing_rate
 @limit_source_processing_concurrency
