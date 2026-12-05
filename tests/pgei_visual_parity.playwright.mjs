@@ -116,9 +116,28 @@ async function captureLegacyReference() {
           { type: "plane", x: 0, y: -0.92, z: 0, width: 10, depth: 10, color: "#536271" }
         ]]
       ]);
+      const legacyGl = legacyCanvas.getContext("webgl2");
+      const legacyTimerExtension = legacyGl?.getExtension("EXT_disjoint_timer_query_webgl2") || null;
+      const legacyTimerQuery = legacyTimerExtension ? legacyGl.createQuery() : null;
       const legacyCpuStart = performance.now();
+      if (legacyTimerQuery) legacyGl.beginQuery(legacyTimerExtension.TIME_ELAPSED_EXT, legacyTimerQuery);
       const renderResult = window.PStudio3D.render(commands);
+      if (legacyTimerQuery) legacyGl.endQuery(legacyTimerExtension.TIME_ELAPSED_EXT);
       const legacyCpuSubmitMs = performance.now() - legacyCpuStart;
+      let legacyGpuTiming = { available: false, reason: legacyTimerExtension ? "timer query result unavailable" : "EXT_disjoint_timer_query_webgl2 unavailable" };
+      if (legacyTimerQuery) {
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+          await new Promise(resolve => requestAnimationFrame(resolve));
+          if (legacyGl.getQueryParameter(legacyTimerQuery, legacyGl.QUERY_RESULT_AVAILABLE)) {
+            const disjoint = legacyGl.getParameter(legacyTimerExtension.GPU_DISJOINT_EXT) === true;
+            legacyGpuTiming = disjoint
+              ? { available: false, reason: "GPU_DISJOINT_EXT invalidated the timer sample" }
+              : { available: true, source: "EXT_disjoint_timer_query_webgl2", gpuRenderMs: legacyGl.getQueryParameter(legacyTimerQuery, legacyGl.QUERY_RESULT) / 1e6 };
+            break;
+          }
+        }
+        legacyGl.deleteQuery(legacyTimerQuery);
+      }
       if (typeof window.PStudio3D.capturePVCSFrame !== "function") {
         throw new Error("The Three.js renderer does not expose its calibrated PVCS frame-capture path.");
       }
@@ -163,6 +182,7 @@ async function captureLegacyReference() {
           rendererStats: window.PStudio3D.getPerformanceStats?.() || null
         },
         cpuSubmitMs: legacyCpuSubmitMs,
+        gpuTiming: legacyGpuTiming,
         memory: performance.memory ? { usedJSHeapSize: performance.memory.usedJSHeapSize, totalJSHeapSize: performance.memory.totalJSHeapSize, jsHeapSizeLimit: performance.memory.jsHeapSizeLimit, source: "performance.memory" } : { available: false, reason: "performance.memory unavailable" },
         rendererStats: window.PStudio3D.getPerformanceStats?.() || null,
         captureContext: rendererCapture.context || null
@@ -734,7 +754,7 @@ const visual = compareFrames(legacy.frame, alternative.captures.pgei);
 const result = {
   threeRevision: legacy.revision,
   comparisonContract,
-  legacy: { meanLuminance: legacy.frame.meanLuminance, canvas: legacy.canvas, rendererIdentity: legacy.rendererIdentity, cpuSubmitMs: legacy.cpuSubmitMs, memory: legacy.memory, rendererStats: legacy.rendererStats },
+  legacy: { meanLuminance: legacy.frame.meanLuminance, canvas: legacy.canvas, rendererIdentity: legacy.rendererIdentity, cpuSubmitMs: legacy.cpuSubmitMs, gpuTiming: legacy.gpuTiming, memory: legacy.memory, rendererStats: legacy.rendererStats },
   pgei: {
     meanLuminance: alternative.captures.pgei.meanLuminance,
     luminanceStdDev: alternative.captures.pgei.luminanceStdDev,
@@ -747,6 +767,7 @@ const result = {
     minimalProbeImmediateCanvas: alternative.minimalProbeImmediateCanvas,
     canvas: alternative.canvas,
     cpuSubmitMs: alternative.cpuSubmitMs,
+    gpuTiming: { available: alternative.pvcs?.gpuTiming === true, source: alternative.pvcs?.gpuTimingSource || "unavailable", gpuRenderMs: alternative.pvcs?.gpuRenderMs ?? null },
     memory: alternative.memory,
     gpuQueueSubmits: alternative.gpuQueueSubmits,
     gpuErrors: alternative.gpuErrors,
