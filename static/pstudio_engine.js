@@ -650,8 +650,11 @@ function callBuiltin(c, name, a) {
     ctx.save();
     camera2D?.apply?.(ctx);
     ctx.strokeStyle='#28313d';ctx.lineWidth=1;
-    for(let x=0;x<canvas.width;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
-    for(let y=0;y<canvas.height;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
+    const visibleGridBounds=camera2D?.visibleBounds?.()||{minX:0,minY:0,maxX:canvas.width,maxY:canvas.height};
+    const gridStepX=Math.max(40,Math.ceil((visibleGridBounds.maxX-visibleGridBounds.minX)/(40*512))*40);
+    const gridStepY=Math.max(40,Math.ceil((visibleGridBounds.maxY-visibleGridBounds.minY)/(40*512))*40);
+    for(let x=Math.floor(visibleGridBounds.minX/gridStepX)*gridStepX;x<=visibleGridBounds.maxX;x+=gridStepX){ctx.beginPath();ctx.moveTo(x,visibleGridBounds.minY);ctx.lineTo(x,visibleGridBounds.maxY);ctx.stroke();}
+    for(let y=Math.floor(visibleGridBounds.minY/gridStepY)*gridStepY;y<=visibleGridBounds.maxY;y+=gridStepY){ctx.beginPath();ctx.moveTo(visibleGridBounds.minX,y);ctx.lineTo(visibleGridBounds.maxX,y);ctx.stroke();}
     const orderedObjects=(sceneObjects||[])
       .map((object,index)=>({object,index,sprite:sceneSpriteConfig(object)}))
       .sort((a,b)=>
