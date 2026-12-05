@@ -155,6 +155,16 @@ class CompilerScopeRegressionTests(unittest.TestCase):
                         + compiled.stderr + "\\n--- C++ ---\\n" + cpp,
                 )
 
+    def test_generated_cpp_uses_safe_ps_source_basename(self):
+        tree = app.parse(app.tokenize("ps 1\\n"))
+
+        cpp = app.generate_cpp(tree, "Scripts\\\\player.ps")
+        self.assertIn('#line 1 "player.ps"', cpp)
+
+        sanitized = app.generate_cpp(tree, '../../bad".ps')
+        self.assertIn('#line 1 "bad_.ps"', sanitized)
+        self.assertNotIn('../../', sanitized)
+
     def test_cpp_compiler_diagnostic_points_to_original_ps_line(self):
         if not self.compiler:
             self.skipTest("g++ is not installed; C++ diagnostic mapping test skipped.")
