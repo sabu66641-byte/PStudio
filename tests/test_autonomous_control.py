@@ -51,6 +51,13 @@ class PucmMergeGateTests(unittest.TestCase):
         ]
         self.assertTrue(check_files(files))
 
+    def test_rejects_sensitive_files_even_inside_allowed_roots(self):
+        files = [
+            {"filename": "docs/deploy-token.txt", "additions": 1, "deletions": 0},
+            {"filename": "static/signing.key", "additions": 1, "deletions": 0},
+        ]
+        self.assertTrue(check_files(files))
+
     def test_accepts_small_source_change(self):
         files = [
             {"filename": "static/runtime.js", "additions": 12, "deletions": 3},
