@@ -12,6 +12,7 @@ import tempfile
 from functools import wraps
 
 from flask import Flask, request, jsonify, render_template, send_file
+from pstudio_language_registry import LanguageAdapter, LanguageDescriptor, LanguageRegistry, LanguageRegistryError
 
 MAX_PROCESS_STDOUT_BYTES = 1024 * 1024
 MAX_PROCESS_STDERR_BYTES = 256 * 1024
@@ -3014,6 +3015,40 @@ def native_ecs_export():
         return jsonify({"success": False, "error": str(exc)}), 400
 
 
+PSTUDIO_LANGUAGES = LanguageRegistry()
+
+
+def _compile_ps_source(source, source_name):
+    tree = parse(tokenize(source))
+    validate_ast(tree)
+    return {
+        "success": True,
+        "cpp": generate_cpp(tree, source_name),
+        "mode": "cpp17",
+    }
+
+
+PSTUDIO_LANGUAGES.register(LanguageAdapter(
+    LanguageDescriptor(
+        language_id="ps",
+        display_name="PS",
+        extensions=(".ps",),
+        primary=True,
+        capabilities=("analyze", "compile-cpp17", "source-map", "native-backend"),
+    ),
+    compile_source=_compile_ps_source,
+))
+
+
+@app.route("/languages", methods=["GET"])
+def list_languages():
+    return jsonify({
+        "success": True,
+        "primary": "ps",
+        "languages": PSTUDIO_LANGUAGES.public_descriptors(),
+    })
+
+
 @app.route("/compile", methods=["POST"])
 @limit_source_processing_rate
 @limit_source_processing_concurrency
@@ -3021,10 +3056,13 @@ def compile_code():
     data = request.get_json(silent=True) or {}
     source = data.get("code", "")
     source_name = data.get("filename", "main.ps")
+    language_id = data.get("language")
     if not isinstance(source, str):
         return jsonify({"success": False, "error": "code は文字列で指定してください。"}), 400
     if not isinstance(source_name, str):
         return jsonify({"success": False, "error": "filename は文字列で指定してください。"}), 400
+    if language_id is not None and not isinstance(language_id, str):
+        return jsonify({"success": False, "error": "language は文字列で指定してください。"}), 400
     if not source.strip():
         return jsonify({"success": False, "error": "コードが空です。"}), 400
     if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
@@ -3033,9 +3071,17 @@ def compile_code():
             "error": "ソースコードの上限は512KBです。"
         }), 413
     try:
-        tree = parse(tokenize(source))
-        validate_ast(tree)
-        return jsonify({"success": True, "cpp": generate_cpp(tree, source_name), "mode": "cpp17"})
+        adapter, result = PSTUDIO_LANGUAGES.compile(
+            source, source_name, language_id=language_id
+        )
+        result["language"] = adapter.descriptor.language_id
+        return jsonify(result)
+    except LanguageRegistryError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+            "available_languages": PSTUDIO_LANGUAGES.public_descriptors(),
+        }), 422
     except Exception as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
 
