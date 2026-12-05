@@ -898,7 +898,7 @@ function renderEditorDiagnostics(diagnostics){
  for(const diagnostic of items){
   const button=document.createElement("button");button.type="button";button.className="editor-diagnostic";
   const code=document.createElement("span");code.className="editor-diagnostic-code";code.textContent=String(diagnostic.code||"PS");
-  const position=diagnostic.range?.start||{};const line=Math.max(1,Number(position.line)||0+1);const column=Math.max(1,Number(position.character)||0+1);
+  const position=diagnostic.range?.start||{};const line=Math.max(1,(Number(position.line)||0)+1);const column=Math.max(1,(Number(position.character)||0)+1);
   const location=document.createElement("span");location.className="editor-diagnostic-location";location.textContent="Ln "+line+", Col "+column;
   const message=document.createElement("span");message.className="editor-diagnostic-message";message.textContent=String(diagnostic.message||"PS analysis error");
   button.append(code,location,message);button.addEventListener("click",()=>focusEditorDiagnostic(line,column));panel.appendChild(button);
