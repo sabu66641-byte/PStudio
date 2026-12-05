@@ -3090,7 +3090,7 @@ PSTUDIO_LANGUAGES.register(LanguageAdapter(
         display_name="PS",
         extensions=(".ps",),
         primary=True,
-        capabilities=("analyze", "compile-cpp17", "source-map", "native-backend"),
+        capabilities=("parse-validate", "emit-cpp17", "source-map"),
     ),
     compile_source=_compile_ps_source,
 ))
