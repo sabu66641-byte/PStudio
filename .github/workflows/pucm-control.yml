@@ -112,6 +112,7 @@ jobs:
           PR_NUMBER: ${{ steps.find_pr.outputs.number }}
           CI_HEAD_SHA: ${{ steps.find_pr.outputs.head_sha }}
           CI_RUN_ID: ${{ github.event.workflow_run.id }}
+          REVIEW_FILE: pucm-review.json
         run: |
           gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
           python scripts/pucm/merge_gate.py
