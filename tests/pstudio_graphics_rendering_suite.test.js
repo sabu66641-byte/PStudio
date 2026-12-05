@@ -112,6 +112,27 @@ test('water automatically retains the opaque scene-depth dependency when depth e
  suite.dispose();
 });
 
+
+test('GI and volumetric passes retain scene depth when water or fog requires the depth prepass', () => {
+ const suite=createPStudioGraphicsRenderingSuite({features:{
+  shadows:true,depth:false,water:true,fog:true,gi:true,volumetrics:true,post:true,
+  atmosphere:true,ibl:true,opaque:true,present:true
+ }});
+ const pass=id=>suite.plan.passes.find(item=>item.id==='pstudio.rendering.'+id);
+ assert.ok(pass('depth-prepass'),'water/fog must retain the shared scene-depth producer');
+ for(const id of ['water-depth','fog-composite','gi-probes','volumetric-lighting']) {
+  assert.ok(pass(id)?.reads.some(item=>item.resource===suite.resources.sceneDepth),
+   id+' must declare its scene-depth read even when the standalone depth feature is disabled');
+ }
+ assert.ok(pass('volumetric-lighting').reads.some(item=>item.resource===suite.resources.shadowDepth));
+ assert.ok(pass('gi-probes').reads.some(item=>item.resource===suite.resources.waterHdr));
+ assert.ok(pass('volumetric-lighting').reads.some(item=>item.resource===suite.resources.waterHdr));
+ assert.ok(pass('post-processing').reads.some(item=>item.resource===suite.resources.giIrradiance));
+ assert.ok(pass('post-processing').reads.some(item=>item.resource===suite.resources.volumeHdr));
+ assert.ok(pass('tone-map-present').reads.some(item=>item.resource===suite.resources.postHdr));
+ suite.dispose();
+});
+
 test('PStudio rendering suite uses explicit executor for each active stage',async()=>{
  const calls=[];
  const handlers=Object.fromEntries(getPStudioGraphicsRenderingPassOrder().map(x=>[x.id,async()=>{calls.push(x.id);return true;}]));
