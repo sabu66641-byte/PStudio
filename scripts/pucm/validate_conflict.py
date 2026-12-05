@@ -20,6 +20,19 @@ def git_names(*args: str) -> set[str]:
     return {line for line in output.splitlines() if line}
 
 
+def allowed_conflict_path(name: str) -> bool:
+    path = PurePosixPath(name)
+    return (
+        bool(path.parts)
+        and (path.parts[0] in ALLOWED_ROOTS or name in ALLOWED_ROOT_FILES)
+        and not path.name.lower().endswith(BLOCKED_SUFFIXES)
+    )
+
+
+def has_conflict_markers(content: str) -> bool:
+    return any(marker in content for marker in ("<<<<<<<", "=======", ">>>>>>>"))
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print("usage: validate_conflict.py CONFLICT_PATHS_FILE", file=sys.stderr)
@@ -50,10 +63,7 @@ def main() -> int:
 
     for name in expected:
         path = PurePosixPath(name)
-        if path.parts[0] not in ALLOWED_ROOTS and name not in ALLOWED_ROOT_FILES:
-            print(f"reject: conflict path outside remediation allowlist: {name}", file=sys.stderr)
-            return 1
-        if path.name.lower().endswith(BLOCKED_SUFFIXES):
+        if not allowed_conflict_path(name):
             print(f"reject: sensitive conflict path: {name}", file=sys.stderr)
             return 1
         file_path = Path(name)
@@ -65,7 +75,7 @@ def main() -> int:
         except (OSError, UnicodeError):
             print(f"reject: binary or unreadable conflict file: {name}", file=sys.stderr)
             return 1
-        if any(marker in content for marker in ("<<<<<<<", "=======", ">>>>>>>")):
+        if has_conflict_markers(content):
             print(f"reject: conflict markers remain in {name}", file=sys.stderr)
             return 1
 
