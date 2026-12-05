@@ -115,7 +115,7 @@ class LanguageRegistryTests(unittest.TestCase):
 
         response = app.app.test_client().post(
             "/compile",
-            json={"code": "print('not executed')", "filename": "main.py"},
+            json={"code": "print('not executed')", "filename": "main.rs"},
         )
         self.assertEqual(response.status_code, 422)
         self.assertFalse(response.get_json()["success"])
