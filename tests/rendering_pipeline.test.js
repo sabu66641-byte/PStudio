@@ -2462,6 +2462,16 @@ test('TileMap state participates in project save, backup validation, import and 
   assert.ok(html.includes('TILEMAPS'));
 });
 
+test('2D preview supports pointer-centered zoom and middle-button camera panning', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('function install2DPreviewCameraControls()'));
+  assert.ok(html.includes("canvas.addEventListener('wheel'"));
+  assert.ok(html.includes('camera.screenToWorld(point)'));
+  assert.ok(html.includes("event.button!==1"));
+  assert.ok(html.includes('camera.setPosition(pan.cameraX-dx/pan.zoom'));
+  assert.ok(html.includes('visibleGridBounds=camera2D?.visibleBounds?.()'));
+});
+
 test('2D core is loaded before runtime and the editor preview shares the same camera transform', () => {
   const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
   const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
