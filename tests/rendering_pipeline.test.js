@@ -2366,3 +2366,18 @@ test('PS compile diagnostics focus the corresponding source line in the editor',
   assert.ok(html.includes('const location=message.match(/(?:行|line)\\s*([0-9]+)/i)'));
   assert.ok(html.includes('if(location)focusEditorLine(Number(location[1]))'));
 });
+
+test('PS editor consumes structured UTF-16 diagnostics and supports live analysis', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  assert.ok(html.includes('id="editor-diagnostics"'));
+  assert.ok(html.includes('function schedulePsAnalysis()'));
+  assert.ok(html.includes('fetch("/analyze"'));
+  assert.ok(html.includes('function focusEditorDiagnostic(line,column)'));
+  assert.ok(html.includes('(Number(position.line)||0)+1'));
+  assert.ok(appSource.includes('@app.route("/analyze", methods=["POST"])'));
+  assert.ok(appSource.includes('"start_column": start_column'));
+  assert.ok(appSource.includes('"end_column": end_column'));
+  assert.ok(appSource.includes('"character": column - 1'));
+});
+
