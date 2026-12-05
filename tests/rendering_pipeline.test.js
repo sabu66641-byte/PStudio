@@ -2444,6 +2444,8 @@ test('PS exposes tilemap, sprite animation and 2D lighting APIs through semantic
   const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
   assert.ok(appSource.includes('"tilemap_set": 4'));
   assert.ok(appSource.includes('"tilemap_draw": 3'));
+  assert.ok(appSource.includes('"find_path_2d": 5'));
+  assert.ok(engine.includes("case 'find_path_2d': if(a.length===5)"));
   assert.ok(appSource.includes('"play_sprite_animation": 2'));
   assert.ok(appSource.includes('"set_2d_light": 5'));
   assert.ok(engine.includes("case 'tilemap_draw': if(a.length===3)"));
