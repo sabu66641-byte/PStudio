@@ -62,6 +62,13 @@ class NativeEcsExportTests(unittest.TestCase):
             readme = archive.read("README.md").decode("utf-8")
             self.assertIn("not yet a complete PStudio game port", readme)
 
+    def test_export_hides_server_paths_on_file_io_failure(self):
+        with patch("builtins.open", side_effect=OSError("/opt/render/private/native/ecs.hpp")):
+            response = self.export()
+        self.assertEqual(response.status_code, 500)
+        self.assertNotIn("/opt/render/private", response.get_data(as_text=True))
+        self.assertIn("サーバー内部エラー", response.get_json()["error"])
+
     def test_exported_native_cpp17_project_compiles_and_runs(self):
         compiler = shutil.which("g++")
         if not compiler:
