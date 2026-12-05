@@ -1,6 +1,6 @@
 import unittest
 
-from scripts.pucm.merge_gate import check_files, check_pr
+from scripts.pucm.merge_gate import check_files, check_pr, check_review_coverage
 from scripts.pucm.validate_review import validate_review
 
 
@@ -64,6 +64,22 @@ class PucmMergeGateTests(unittest.TestCase):
             {"filename": "tests/runtime.test.js", "additions": 8, "deletions": 0},
         ]
         self.assertEqual(check_files(files), [])
+
+    def test_review_must_cover_exact_changed_file_set(self):
+        files = [
+            {"filename": "static/runtime.js"},
+            {"filename": "tests/runtime.test.js"},
+        ]
+        self.assertEqual(
+            check_review_coverage(
+                {"reviewed_files": ["static/runtime.js", "tests/runtime.test.js"]},
+                files,
+            ),
+            [],
+        )
+        self.assertTrue(
+            check_review_coverage({"reviewed_files": ["static/runtime.js"]}, files)
+        )
 
     def test_review_requires_explicit_clean_approval(self):
         review = {
