@@ -565,7 +565,7 @@ test('independent WebGPU PBR evaluates a validated spatial SH probe volume', asy
   assert.equal(state.frameBindGroup.entries.find(entry => entry.binding === 5).resource.buffer, state.shProbeBuffer);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /evaluateSHProbeIrradiance/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /shField\.gridDims/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /albedo \* spatialIrradiance/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let diffuseAmbient = albedo .*spatialIrradiance/);
   assert.equal(stats.drawCalls, 1);
   assert.equal(renderPStudioGraphicsSceneFrame({
     scene,
