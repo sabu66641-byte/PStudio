@@ -307,8 +307,13 @@ function fullscreenFragment(stage, inputCount) {
       break;
     case "water-surface":
       body = `
+        // Sample every implicit-derivative texture before the potentially
+        // non-uniform coverage branch. WebGPU forbids textureSample after
+        // control flow that depends on a sampled value.
         let waterCoverage = ${sample(4)}.r;
         let opaqueColor = ${sample(0)}.rgb;
+        let reflection = ${sample(2)}.rgb;
+        let sky = ${sample(3)}.rgb;
         if (waterCoverage <= 0.001) { return vec4<f32>(opaqueColor, 1.0); }
         let sceneDepth = ${sample(1)}.r;
         let dimensions = vec2<i32>(textureDimensions(input1));
@@ -336,9 +341,7 @@ function fullscreenFragment(stage, inputCount) {
         let fresnel = (f0 + (1.0 - f0) * pow(1.0 - viewCosine, 5.0)) * reflectivity;
         let refractionScale = max(params.data[5].z, 0.0);
         let refractedUv = clamp(input.uv + normal.xy * texel * refractionScale * (1.0 - viewCosine), vec2<f32>(0.001), vec2<f32>(0.999));
-        let refracted = textureSample(input0, linearSampler, refractedUv).rgb;
-        let reflection = ${sample(2)}.rgb;
-        let sky = ${sample(3)}.rgb;
+        let refracted = textureSampleLevel(input0, linearSampler, refractedUv, 0.0).rgb;
         let absorption = exp(-max(params.data[6].rgb, vec3<f32>(0.0)) * max(sceneDepth, 0.0) * max(params.data[5].w, 0.0));
         let scattering = mix(vec3<f32>(0.015, 0.12, 0.16), sky, 0.18);
         let transmitted = refracted * absorption + scattering * (vec3<f32>(1.0) - absorption);
