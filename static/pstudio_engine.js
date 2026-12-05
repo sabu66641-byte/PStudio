@@ -382,8 +382,8 @@ function callBuiltin(c, name, a) {
         break;
       }
       case 'is_touched': if (!a.length) return touchActive; break;
-      case 'get_touch_x': if (!a.length) return pointerPosition.x; break;
-      case 'get_touch_y': if (!a.length) return pointerPosition.y; break;
+      case 'get_touch_x': if (!a.length) return window.PStudio2D?.getCamera?.()?.screenToWorld?.(pointerPosition)?.x ?? pointerPosition.x; break;
+      case 'get_touch_y': if (!a.length) return window.PStudio2D?.getCamera?.()?.screenToWorld?.(pointerPosition)?.y ?? pointerPosition.y; break;
       case 'play_sound': if(a.length===3)return playOwnerSound(o.id,String(a[0]),a[1],a[2]); break;
       case 'stop_sound': if(a.length===1)return stopOwnerSound(o.id,String(a[0])); break;
       case 'is_touched': if (!a.length) return window.PStudioECSInput?.isTouched?.()??touchActive; break;
@@ -563,6 +563,7 @@ function callBuiltin(c, name, a) {
         c.draw.push({type:'camera_fx'});
         return result;
       } break;
+      case 'set_camera_2d': if(a.length===3){window.PStudio2D?.getCamera?.()?.setView?.(a[0],a[1],a[2]);return null;} break;
       case 'set_camera': if (a.length===6) { c.draw.push({type:'camera',x:finite(a[0]),y:finite(a[1]),z:finite(a[2]),targetX:finite(a[3]),targetY:finite(a[4]),targetZ:finite(a[5]),smoothing:0,dt:c.dt,cameraOwnerId:o.id}); return null; } break;
       case 'set_camera_follow': if (a.length===7) { c.draw.push({type:'camera',x:finite(a[0]),y:finite(a[1]),z:finite(a[2]),targetX:finite(a[3]),targetY:finite(a[4]),targetZ:finite(a[5]),smoothing:Math.max(0,Math.min(30,finite(a[6]))),dt:c.dt,cameraOwnerId:o.id}); return null; } break;
       case 'ps': c.output.push(String(a[0] ?? '')); return null;
@@ -633,6 +634,10 @@ function callBuiltin(c, name, a) {
   function drawScene(commandsByObject) {
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.fillStyle='#171d26';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const camera2D=window.PStudio2D?.getCamera?.();
+    camera2D?.resize?.(canvas.width,canvas.height);
+    ctx.save();
+    camera2D?.apply?.(ctx);
     ctx.strokeStyle='#28313d';ctx.lineWidth=1;
     for(let x=0;x<canvas.width;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
     for(let y=0;y<canvas.height;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
@@ -675,6 +680,7 @@ function callBuiltin(c, name, a) {
       else ctx.strokeRect(selected.x-4,selected.y-4,sprite.width+8,sprite.height+8);
       ctx.setLineDash([]);
     }
+    ctx.restore();
   }
   function collides(a,b) {
     const left=sceneObjectBounds2D(a),right=sceneObjectBounds2D(b);
