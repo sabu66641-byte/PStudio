@@ -123,7 +123,9 @@ async function captureLegacyReference() {
         ["__scene__", [
           { type: "camera", ...comparisonContract.camera, dt: comparisonContract.simulation.legacyDeltaSeconds },
           { type: "light", kind: "point", x: -4, y: 7, z: 5, targetX: 0, targetY: 0, targetZ: 0, color: "#fff1d8", intensity: 2.1 },
-          { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 }
+          { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 },
+          // Near-field metallic highlight: exercises inverse-square attenuation below one world unit.
+          { type: "light", kind: "point", x: 1.65, y: 0.65, z: 0.75, targetX: 1.65, targetY: 0, targetZ: 0, color: "#f3d6ff", intensity: 0.8, distance: 4 }
         ]],
         ["pgei-parity-materials", [
           { type: "material", metalness: 0.08, roughness: 0.2 },
@@ -504,7 +506,9 @@ async function capturePGEIAlternative() {
         ["__scene__", [
           { type: "camera", ...comparisonContract.camera, dt: comparisonContract.simulation.legacyDeltaSeconds },
           { type: "light", kind: "point", x: -4, y: 7, z: 5, targetX: 0, targetY: 0, targetZ: 0, color: "#fff1d8", intensity: 2.1 },
-          { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 }
+          { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 },
+          // Near-field metallic highlight: exercises inverse-square attenuation below one world unit.
+          { type: "light", kind: "point", x: 1.65, y: 0.65, z: 0.75, targetX: 1.65, targetY: 0, targetZ: 0, color: "#f3d6ff", intensity: 0.8, distance: 4 }
         ]],
         ["pgei-parity-materials", [
           // Match the legacy reference exactly: material config controls PBR
