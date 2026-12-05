@@ -29,6 +29,16 @@ Improve PStudio through one small, evidence-based, independently verifiable engi
 - Preserve PS language compatibility. Any change to PS semantics requires tests covering both interpreter/compiler or runtime paths as applicable.
 - Stop without a code change if no sufficiently evidenced, safe task is available.
 
+## Priority policy
+Choose work in this order:
+1. P0 security, data-loss, corruption, or reproducible release-blocking failures.
+2. Current main/PR CI regressions and reproducible correctness defects.
+3. P1 reliability, resource leaks, compatibility, and performance regressions.
+4. Missing capabilities that block a concrete, already represented workflow.
+5. Refactoring or speculative feature work only when stronger priorities are absent.
+
+A severity label is evidence to inspect, not proof of the underlying defect. Confirm the root cause before editing.
+
 ## Scope and quality gates
 - Keep the diff focused: at most 12 files and 1,000 changed lines.
 - Include regression tests for behavior changes.
