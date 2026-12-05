@@ -41,6 +41,26 @@ def api_get(path: str, token: str) -> Any:
         return json.loads(response.read().decode("utf-8"))
 
 
+def api_merge(path: str, token: str, expected_sha: str) -> Any:
+    payload = json.dumps({
+        "sha": expected_sha,
+        "merge_method": "squash",
+    }).encode("utf-8")
+    request = urllib.request.Request(
+        API + path,
+        data=payload,
+        method="PUT",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=20) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
 def check_pr(pr: dict[str, Any], repository: str, expected_sha: str) -> list[str]:
     errors: list[str] = []
     head = pr.get("head") or {}
@@ -131,7 +151,19 @@ def main() -> int:
             print(f"reject: {error}", file=sys.stderr)
         return 1
 
-    print(f"approved for merge: PR #{pr_number}, head {expected_sha}")
+    try:
+        result = api_merge(
+            f"/repos/{repository}/pulls/{pr_number}/merge",
+            token,
+            expected_sha,
+        )
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError) as exc:
+        print(f"merge rejected or failed: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 2
+    if result.get("merged") is not True:
+        print("merge endpoint did not confirm integration", file=sys.stderr)
+        return 1
+    print(f"merged PR #{pr_number} at verified head {expected_sha}")
     return 0
 
 
