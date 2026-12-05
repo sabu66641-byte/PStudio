@@ -60,7 +60,8 @@ test('TileMap2D bounds visible queries and rejects malformed serialization', () 
   const { TileMap2D } = load2D();
   const map = new TileMap2D();
   map.setTile(0, 0, 1);
-  assert.throws(() => map.queryVisible({ minX: 0, minY: 0, maxX: 1000000, maxY: 1000000 }), /budget/);
+  map.setTile(1, 0, 2);
+  assert.throws(() => map.queryVisible({ minX: 0, minY: 0, maxX: 31, maxY: 16 }, 1), /budget/);
   assert.throws(() => TileMap2D.deserialize({ version: 1, tiles: [{ x: 0, y: 0, id: -1 }] }), /Invalid TileMap cell/);
 });
 
