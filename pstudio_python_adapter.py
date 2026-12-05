@@ -10,7 +10,7 @@ import sys
 
 
 MAX_PYTHON_SOURCE_BYTES = 128 * 1024
-MAX_PYTHON_AST_NODES = 50000
+MAX_PYTHON_AST_NODES = 25000
 MAX_PYTHON_AST_DEPTH = 128
 
 
@@ -44,7 +44,7 @@ def analyze_python_source(source, filename="main.py"):
             node, depth = pending.pop()
             count += 1
             if count > MAX_PYTHON_AST_NODES:
-                raise ValueError("Python AST node count exceeds the 50000 node limit.")
+                raise ValueError("Python AST node count exceeds the 25000 node limit.")
             if depth > MAX_PYTHON_AST_DEPTH:
                 raise ValueError("Python AST nesting exceeds the 128 level limit.")
             pending.extend((child, depth + 1) for child in ast.iter_child_nodes(node))
