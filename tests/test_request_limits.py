@@ -5,9 +5,21 @@ import app as pstudio_app
 
 class RequestLimitRegressionTests(unittest.TestCase):
     def setUp(self):
-        pstudio_app.app.config.update(TESTING=True)
+        self.previous_rate_limit_test_mode = pstudio_app.app.config.get(
+            "ENFORCE_SOURCE_RATE_LIMITS_IN_TESTS", False
+        )
+        pstudio_app.app.config.update(
+            TESTING=True,
+            ENFORCE_SOURCE_RATE_LIMITS_IN_TESTS=True,
+        )
         pstudio_app.source_rate_limit_state.clear()
         self.client = pstudio_app.app.test_client()
+
+    def tearDown(self):
+        pstudio_app.app.config["ENFORCE_SOURCE_RATE_LIMITS_IN_TESTS"] = (
+            self.previous_rate_limit_test_mode
+        )
+        pstudio_app.source_rate_limit_state.clear()
 
     def test_compile_rejects_source_above_512_kib(self):
         source = ("ps 1" + chr(10)) * (pstudio_app.MAX_PS_SOURCE_BYTES // 4 + 1)
