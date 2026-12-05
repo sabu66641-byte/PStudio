@@ -1508,6 +1508,7 @@ function openTileMapEditor(name){
   const option=document.createElement('option');option.value=asset.name;option.textContent=asset.name;assetSelect.appendChild(option);
  }
  document.getElementById('tilemap-editor-modal').hidden=false;
+ for(const id of ['tilemap-editor-width','tilemap-editor-height']){const input=document.getElementById(id);if(input.dataset.bound!=='1'){input.dataset.bound='1';input.addEventListener('change',renderTileMapGrid)}}
  renderTileMapGrid();
 }
 function closeTileMapEditor(){document.getElementById('tilemap-editor-modal').hidden=true;activeTileMapName='';}
