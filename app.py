@@ -384,16 +384,21 @@ class ExpressionParser:
     def __init__(self, tokens):
         self.tokens = tokens
         self.pos = 0
-        nesting = 0
+        # Track matching delimiters, not just a counter. A mismatched closer
+        # must not reduce the measured depth and let malformed input bypass the
+        # recursion guard before the parser reports its syntax error.
+        expected_closers = []
+        matching_closers = {"LPAREN": "RPAREN", "LBRACK": "RBRACK"}
         for token in tokens:
-            if token["type"] in ("LPAREN", "LBRACK"):
-                nesting += 1
-                if nesting > MAX_PS_EXPRESSION_NESTING:
+            token_type = token["type"]
+            if token_type in matching_closers:
+                expected_closers.append(matching_closers[token_type])
+                if len(expected_closers) > MAX_PS_EXPRESSION_NESTING:
                     raise Exception(
                         f"式のネスト上限エラー: 括弧の深さは最大{MAX_PS_EXPRESSION_NESTING}段です。"
                     )
-            elif token["type"] in ("RPAREN", "RBRACK"):
-                nesting = max(0, nesting - 1)
+            elif expected_closers and token_type == expected_closers[-1]:
+                expected_closers.pop()
 
     def peek(self):
         if self.pos < len(self.tokens) and self.tokens[self.pos]["type"] != "NL":
