@@ -1,0 +1,52 @@
+import unittest
+
+import app
+
+
+class ParserResourceLimitTests(unittest.TestCase):
+    def test_total_token_count_is_bounded(self):
+        source = "x = 1\n" * 12501
+        with self.assertRaisesRegex(Exception, "トークン上限"):
+            app.tokenize(source)
+
+    def test_tokens_per_line_are_bounded(self):
+        source = "x = " + " + ".join(["1"] * 256)
+        with self.assertRaisesRegex(Exception, "1行は最大"):
+            app.tokenize(source)
+
+    def test_indentation_nesting_is_bounded(self):
+        source = "".join(
+            (" " * (level * 4)) + "if true\n"
+            for level in range(app.MAX_PS_INDENT_LEVEL + 2)
+        )
+        with self.assertRaisesRegex(Exception, "インデント上限"):
+            app.tokenize(source)
+
+    def test_expression_parenthesis_nesting_is_bounded(self):
+        depth = app.MAX_PS_EXPRESSION_NESTING + 1
+        source = "value = " + ("(" * depth) + "1" + (")" * depth) + "\n"
+        with self.assertRaisesRegex(Exception, "式のネスト上限"):
+            app.parse(app.tokenize(source))
+
+    def test_power_operator_remains_right_associative(self):
+        tree = app.parse(app.tokenize("value = 2 ** 3 ** 2\n"))
+        expression = tree["body"][0]["value"]
+        self.assertEqual(expression["type"], "BinaryExpr")
+        self.assertEqual(expression["op"], "**")
+        self.assertEqual(expression["right"]["type"], "BinaryExpr")
+        self.assertEqual(expression["right"]["op"], "**")
+
+    def test_chained_unary_operators_are_parsed_without_recursive_descent(self):
+        source = "value = " + ("-" * 200) + "1\n"
+        tree = app.parse(app.tokenize(source))
+        expression = tree["body"][0]["value"]
+        depth = 0
+        while expression["type"] == "UnaryExpr":
+            depth += 1
+            expression = expression["right"]
+        self.assertEqual(depth, 200)
+        self.assertEqual(expression["type"], "Literal")
+
+
+if __name__ == "__main__":
+    unittest.main()
