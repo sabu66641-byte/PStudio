@@ -1,6 +1,6 @@
 # PStudio Language Adapter API
 
-Status: adapter contract v1 (PS is the only built-in compiler adapter today).
+Status: adapter contract v1. PS is the primary language; Python is additionally available as a bounded build-tool language.
 
 ## Product rule
 
@@ -22,7 +22,7 @@ A trusted adapter registers these fields during application startup:
 
 The callback returns a JSON-serializable result dictionary. Compiler errors should
 be reported as structured diagnostics in a later diagnostics-contract revision,
-not exposed as raw host exceptions.
+not exposed as raw host exceptions. The current adapters return structured diagnostics for supported syntax failures.
 
 ## Integration boundary
 
@@ -54,3 +54,15 @@ An extension/ID mismatch is rejected before compiler dispatch.
 - PS continues to compile to C++17 through PStudio's own compiler pipeline.
 - Additional language adapters must not bypass PS's validation, source mapping,
   resource limits, or public execution restrictions.
+
+## Built-in Python build-tool adapter
+
+PStudio currently includes two built-in language adapters:
+
+- **PS** — primary game/application language; .ps projects use the PStudio parser, semantic validator, browser preview path, and C++17 native-code generator.
+- **Python** — secondary build-tool language; .py files are stored in projects, analyzed in the editor, and compiled to standard hash-based CPython .pyc artifacts. The artifact is tied to the CPython minor version reported by the build result.
+
+Python source is parsed and compiled but never executed by the public PStudio service. This adapter is intended for local asset/build automation and external Python tooling, not as a replacement for PS game scripts or the browser game runtime. The editor provides Python file creation, diagnostics, build, and .pyc download. Existing scene ScriptAttachment continues to accept PS files only.
+
+The Python compiler enforces a 128 KiB source limit and a 25,000-node AST limit. Syntax diagnostics use zero-based UTF-16 ranges. It does not import project code, install packages, or execute user-defined functions.
+
