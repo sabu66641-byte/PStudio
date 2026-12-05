@@ -1398,7 +1398,29 @@ function renderProjectTree(){
    row.append(open,menu);host.appendChild(row);
   }
  }
+ const tileMaps=window.PStudio2D?.serializeTileMaps?.()||[];
+ const tileHeading=document.createElement('div');tileHeading.className='tree-folder';tileHeading.textContent='TILEMAPS';host.appendChild(tileHeading);
+ for(const item of tileMaps){
+  const row=document.createElement('div');row.className='tree-file';
+  const open=document.createElement('button');open.type='button';open.className='file-open';open.onclick=()=>inspectTileMap(item.id);
+  const icon=document.createElement('span');icon.className='file-icon';icon.textContent='2D';
+  const title=document.createElement('span');title.className='file-label';title.textContent=item.id;open.append(icon,title);row.appendChild(open);host.appendChild(row);
+ }
  renderAssetList();
+}
+async function createTileMapProject(){
+ const entered=await showPStudioInput('Create TileMap','TileMap name (letters, numbers, _ and -).','overworld','Create');
+ const name=String(entered||'').trim();
+ if(!name)return;
+ if(!/^[A-Za-z0-9_-]{1,64}$/.test(name)){toast('TileMap name must use letters, numbers, _ or -.');return;}
+ if(window.PStudio2D?.getTileMap?.(name)){toast('TileMap already exists: '+name);return;}
+ window.PStudio2D?.createTileMap?.(name,{tileWidth:16,tileHeight:16,chunkSize:32});
+ persistProject();renderProjectTree();toast('Created TileMap: '+name);
+}
+function inspectTileMap(name){
+ const map=window.PStudio2D?.getTileMap?.(name);if(!map)return;
+ const data=map.serialize();
+ setOutput(JSON.stringify({name,tileWidth:map.tileWidth,tileHeight:map.tileHeight,chunkCount:map.chunkCount,occupiedTiles:data.tiles.length,tiles:data.tiles.slice(0,200)},null,2),'normal');
 }
 function ensureModelScript(asset){
  if(!asset||!(asset.kind==='model'||/\.(?:glb|gltf)$/i.test(asset.name)))return '';
