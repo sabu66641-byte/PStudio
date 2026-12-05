@@ -2405,6 +2405,25 @@ test('PS editor consumes structured UTF-16 diagnostics and supports live analysi
 });
 
 
+test('Editor exposes rate-limited diagnostics and Ctrl-Space completion for both languages', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  assert.ok(html.includes('id="editor-completions"'));
+  assert.ok(html.includes('function requestEditorCompletions()'));
+  assert.ok(html.includes('fetch("/complete"'));
+  assert.ok(html.includes('event.code==="Space"'));
+  assert.ok(html.includes(' },2200);'));
+  assert.ok(appSource.includes('@app.route("/complete", methods=["POST"])'));
+});
+
+test('In-product PS guide documents typed declarations and the new 2D runtime APIs', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('let score: int = 10'));
+  assert.ok(html.includes('tilemap_set("world", 2, 3, 1)'));
+  assert.ok(html.includes('play_sprite_animation'));
+  assert.ok(html.includes('Python Build Tool'));
+});
+
 test('Python is exposed as a secondary project build-tool language without changing PS runtime attachment', () => {
   const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
   const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
