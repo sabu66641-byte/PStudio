@@ -283,14 +283,18 @@ test('PGEI disables primitive and imported-asset shadow flags when the graph sha
 test('PGEI builds a finite scene-fitted directional shadow matrix and assigns shadow flags', () => {
   const scene = buildPStudioGraphicsSceneFromCommands(new Map([
     ['__scene__', [{ type: 'grid', size: 20, divisions: 10 }]],
-    ['crate', [{ type: 'box', x: 2, y: 1, z: -3, width: 2, height: 3, depth: 4 }]]
+    ['crate', [{ type: 'box', x: 2, y: 1, z: -3, width: 2, height: 3, depth: 4 }]],
+    ['ground', [{ type: 'plane', width: 8, depth: 8 }]]
   ])).scene;
   const crate = scene.entities.find(entity => entity.id.includes('crate'));
   const grid = scene.entities.find(entity => entity.id.includes('__scene__'));
+  const ground = scene.entities.find(entity => entity.id.includes('ground'));
   assert.equal(crate.castShadow, true);
   assert.equal(crate.receiveShadow, true);
   assert.equal(grid.castShadow, false);
   assert.equal(grid.receiveShadow, false);
+  assert.equal(ground.castShadow, false, 'A coplanar ground plane must not cast self-shadow acne.');
+  assert.equal(ground.receiveShadow, true, 'The ground plane must still receive shadows from scene objects.');
   const shadow = computePStudioPGEIShadowViewProjection(scene);
   assert.equal(shadow.length, 16);
   assert.ok(shadow.every(Number.isFinite));
