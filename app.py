@@ -1442,23 +1442,22 @@ def generate_cpp(ast, source_name="main.ps"):
         "#include <stdexcept>",
         "#include <utility>",
         "#include <iterator>",
-        "using namespace std;",
         "",
         "template<typename T> bool ps_truthy(const T& v) { return static_cast<bool>(v); }",
-        "bool ps_truthy(const string& v) { return !v.empty(); }",
-        "template<typename T> bool ps_truthy(const vector<T>& v) { return !v.empty(); }",
+        "bool ps_truthy(const std::string& v) { return !v.empty(); }",
+        "template<typename T> bool ps_truthy(const std::vector<T>& v) { return !v.empty(); }",
         "template<typename A, typename B> auto ps_pow(A a, B b) { return std::pow(a, b); }",
         "template<typename A, typename B> double ps_div(A a, B b) { if (b == 0) throw std::runtime_error(\"division by zero\"); return static_cast<double>(a) / static_cast<double>(b); }",
         "template<typename A, typename B> auto ps_mod(A a, B b) { if constexpr (std::is_floating_point_v<A> || std::is_floating_point_v<B>) { if (b == 0) throw std::runtime_error(\"modulo by zero\"); return std::fmod(static_cast<double>(a), static_cast<double>(b)); } else { if (b == 0) throw std::runtime_error(\"modulo by zero\"); return a % b; } }",
         "template<typename T> T& ps_get(std::optional<T>& slot, const char* name) { if (!slot.has_value()) throw std::runtime_error(std::string(\"未定義の変数: \") + name); return *slot; }",
         "template<typename T, typename U> void ps_set(std::optional<T>& slot, U&& value, const char* name) { (void)name; slot = std::forward<U>(value); }",
         "",
-        "template<typename T> int len(const vector<T>& v) { return static_cast<int>(v.size()); }",
-        "int len(const string& s) { return static_cast<int>(s.length()); }",
-        "string input() { string s; getline(cin, s); return s; }",
-        "vector<int> range(int stop) { vector<int> r; for (int i = 0; i < stop; ++i) r.push_back(i); return r; }",
-        "vector<int> range(int start, int stop) { vector<int> r; for (int i = start; i < stop; ++i) r.push_back(i); return r; }",
-        "vector<int> range(int start, int stop, int step) { vector<int> r; if (step == 0) return r; if (step > 0) for (int i = start; i < stop; i += step) r.push_back(i); else for (int i = start; i > stop; i += step) r.push_back(i); return r; }",
+        "template<typename T> int len(const std::vector<T>& v) { return static_cast<int>(v.size()); }",
+        "int len(const std::string& s) { return static_cast<int>(s.length()); }",
+        "std::string input() { std::string s; std::getline(std::cin, s); return s; }",
+        "std::vector<int> range(int stop) { std::vector<int> r; for (int i = 0; i < stop; ++i) r.push_back(i); return r; }",
+        "std::vector<int> range(int start, int stop) { std::vector<int> r; for (int i = start; i < stop; ++i) r.push_back(i); return r; }",
+        "std::vector<int> range(int start, int stop, int step) { std::vector<int> r; if (step == 0) return r; if (step > 0) for (int i = start; i < stop; i += step) r.push_back(i); else for (int i = start; i > stop; i += step) r.push_back(i); return r; }",
         ""
     ]
 
@@ -1467,17 +1466,17 @@ def generate_cpp(ast, source_name="main.ps"):
     def array_type(node):
         elements = node.get("elements", [])
         if not elements:
-            return "vector<int>"
+            return "std::vector<int>"
         first = elements[0]
         if first.get("type") == "Literal":
             raw = first.get("value", "")
             if raw.startswith('"'):
-                return "vector<string>"
+                return "std::vector<std::string>"
             if raw in ("true", "false"):
-                return "vector<bool>"
+                return "std::vector<bool>"
             if "." in raw:
-                return "vector<double>"
-        return "vector<int>"
+                return "std::vector<double>"
+        return "std::vector<int>"
 
     def to_cpp_expr(node, scoped_vars=None, parameter_names=None):
         if not node:
@@ -1513,9 +1512,9 @@ def generate_cpp(ast, source_name="main.ps"):
                 or (right_node.get("type") == "Literal" and right_node.get("value", "").startswith('"'))
             ):
                 if left_node.get("type") == "Literal" and left_node.get("value", "").startswith('"'):
-                    left_str = f"string({left_str})"
+                    left_str = f"std::string({left_str})"
                 if right_node.get("type") == "Literal" and right_node.get("value", "").startswith('"'):
-                    right_str = f"string({right_str})"
+                    right_str = f"std::string({right_str})"
             if op == "**":
                 return f"ps_pow({left_str}, {right_str})"
             if op == "/":
@@ -1544,18 +1543,18 @@ def generate_cpp(ast, source_name="main.ps"):
             if raw in ("true", "false"):
                 return "bool"
             if raw.startswith('"'):
-                return "string"
+                return "std::string"
             return "double" if "." in raw else "int"
         if node and node.get("type") == "ArrayLiteral":
             return array_type(node)
         if node and node.get("type") == "CallExpr":
             name = node.get("name")
             if name == "input":
-                return "string"
+                return "std::string"
             if name == "len":
                 return "int"
             if name == "range":
-                return "vector<int>"
+                return "std::vector<int>"
         if node and node.get("type") == "BinaryExpr":
             op = node.get("op")
             if op in ("&&", "||", "==", "!=", "<", ">", "<=", ">="):
@@ -1685,7 +1684,7 @@ def generate_cpp(ast, source_name="main.ps"):
 
             elif typ == "PrintStatement":
                 value = to_cpp_expr(node["value"], scoped_vars, parameter_names)
-                lines.append(f"{indent_str}cout << {value} << endl;")
+                lines.append(f"{indent_str}std::cout << {value} << std::endl;")
 
             elif typ in ("IfStatement", "ElifStatement"):
                 prefix = "if" if typ == "IfStatement" else "else if"
