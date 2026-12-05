@@ -275,6 +275,8 @@ class CompilerScopeRegressionTests(unittest.TestCase):
         self.assertEqual(collision.status_code, 409)
         invalid = client.post("/rename", json={**payload, "new_name": "not-valid"})
         self.assertEqual(invalid.status_code, 400)
+        reserved = client.post("/rename", json={**payload, "new_name": "if"})
+        self.assertEqual(reserved.status_code, 400)
 
     def test_2d_physics_apis_validate_inside_game_lifecycle_functions(self):
         source = (
