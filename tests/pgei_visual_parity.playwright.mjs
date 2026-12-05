@@ -473,8 +473,11 @@ async function capturePGEIAlternative() {
       const graphicsModule = await import("/static/pstudio_graphics_ps_command_runtime.mjs?v=20261202-pgei-sky-palette-v2");
       const studioProfile = window.PStudioSceneEnvironment?.getPreset?.(comparisonContract.environmentPreset);
       if (!studioProfile) throw new Error("The shared Studio environment profile is unavailable.");
+      // Shadow-ablation control: the paired capture below measures lighting
+      // without the PGEI shadow pass so its ground-plane banding can be isolated.
+      // The separate extended-feature test still exercises the shadow pass.
       const benchmarkGraphFeatures = Object.freeze({
-        shadows: true, depth: false, water: false, fog: false,
+        shadows: false, depth: false, water: false, fog: false,
         gi: false, volumetrics: false, post: false
       });
       const pgei = graphicsModule.createPStudioPSCommandRenderer({
