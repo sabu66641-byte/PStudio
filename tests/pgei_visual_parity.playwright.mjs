@@ -13,6 +13,7 @@ const comparisonContract = Object.freeze({
   capture: { width: 320, height: 180 },
   camera: { x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
   simulation: { timeSeconds: 0, deltaSeconds: 0, legacyDeltaSeconds: 0 },
+  environmentPreset: "day",
   colorMetric: "CIE76 (sRGB -> D65 Lab)",
   captureColorSpace: "RGBA8 browser canvas readback (sRGB-encoded)",
   legacyToneMapping: { mode: "ACESFilmicToneMapping", exposure: 1.12 },
@@ -121,6 +122,7 @@ async function captureLegacyReference() {
       }
       const commands = new Map([
         ["__scene__", [
+          { type: "environment", preset: comparisonContract.environmentPreset },
           { type: "camera", ...comparisonContract.camera, dt: comparisonContract.simulation.legacyDeltaSeconds },
           { type: "light", kind: "point", x: -4, y: 7, z: 5, targetX: 0, targetY: 0, targetZ: 0, color: "#fff1d8", intensity: 2.1 },
           { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 },
@@ -504,6 +506,7 @@ async function capturePGEIAlternative() {
       }
       const commands = new Map([
         ["__scene__", [
+          { type: "environment", preset: comparisonContract.environmentPreset },
           { type: "camera", ...comparisonContract.camera, dt: comparisonContract.simulation.legacyDeltaSeconds },
           { type: "light", kind: "point", x: -4, y: 7, z: 5, targetX: 0, targetY: 0, targetZ: 0, color: "#fff1d8", intensity: 2.1 },
           { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 },
