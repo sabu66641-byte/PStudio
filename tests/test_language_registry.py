@@ -108,6 +108,8 @@ class LanguageRegistryTests(unittest.TestCase):
         compiled = client.post("/compile", json={"code": "ps 42\n"})
         self.assertEqual(compiled.status_code, 200)
         self.assertEqual(compiled.get_json()["language"], "ps")
+        self.assertEqual(compiled.get_json()["ir_version"], 1)
+        self.assertGreater(compiled.get_json()["symbol_count"], 0)
         self.assertIn("cpp", compiled.get_json())
 
     def test_compile_api_rejects_unregistered_language_before_dispatch(self):
