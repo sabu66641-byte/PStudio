@@ -401,6 +401,11 @@ function callBuiltin(c, name, a) {
       case 'play_sprite_animation': if(a.length===2&&Array.isArray(a[0])){const Animation=window.PStudio2D?.SpriteAnimation2D;if(!Animation)throw new PsRuntimeError('PStudio 2D animation module is unavailable.');const frames=a[0].map(sprite=>({sprite:String(sprite),duration:Math.max(0.001,finite(a[1]))}));spriteAnimations.set(String(o.id),new Animation(frames,{loop:true}));return true;} break;
       case 'play_sprite_animation_once': if(a.length===2&&Array.isArray(a[0])){const Animation=window.PStudio2D?.SpriteAnimation2D;if(!Animation)throw new PsRuntimeError('PStudio 2D animation module is unavailable.');const frames=a[0].map(sprite=>({sprite:String(sprite),duration:Math.max(0.001,finite(a[1]))}));spriteAnimations.set(String(o.id),new Animation(frames,{loop:false}));return true;} break;
       case 'stop_sprite_animation': if(!a.length)return spriteAnimations.delete(String(o.id)); break;
+      case 'tilemap_set': if(a.length===4){const map=window.PStudio2D?.createTileMap?.(String(a[0]));if(!map)throw new PsRuntimeError('PStudio TileMap module is unavailable.');map.setTile(a[1],a[2],a[3]);return true;} break;
+      case 'tilemap_get': if(a.length===3){return window.PStudio2D?.getTileMap?.(String(a[0]))?.getTile(a[1],a[2])??0;} break;
+      case 'tilemap_clear': if(a.length===1){window.PStudio2D?.getTileMap?.(String(a[0]))?.clear?.();return true;} break;
+      case 'tilemap_define_tile': if(a.length===3){return window.PStudio2D?.setTileAsset?.(String(a[0]),a[1],String(a[2]))??false;} break;
+      case 'tilemap_draw': if(a.length===3){if(!window.PStudio2D?.getTileMap?.(String(a[0])))throw new PsRuntimeError('TileMapが存在しません: '+String(a[0]));c.draw.push({type:'tilemap',mapName:String(a[0]),x:finite(a[1]),y:finite(a[2])});return true;} break;
       case 'set_2d_light': if(a.length===5){c.draw.push({type:'light2d',x:finite(a[0]),y:finite(a[1]),radius:Math.max(1,finite(a[2])),color:String(a[3]),intensity:Math.max(0,Math.min(4,finite(a[4])))});return true;} break;
       case 'draw_rect': if (a.length===4) { c.draw.push({type:'rect',x:finite(a[0]),y:finite(a[1]),w:finite(a[2]),h:finite(a[3]),color:sprite.color||'#d1d5db'}); return null; } break;
       case 'draw_hud_text': if(a.length===5){c.draw.push({type:'hud_text',text:String(a[0]),x:finite(a[1]),y:finite(a[2]),size:Math.max(8,Math.min(96,finite(a[3]))),color:String(a[4])});return null;} break;
@@ -659,6 +664,19 @@ function callBuiltin(c, name, a) {
       if(draw.type==='rect'){ctx.fillStyle=draw.color;ctx.fillRect(draw.x,draw.y,draw.w,draw.h);}
       else if(draw.type==='circle'){ctx.fillStyle=draw.color;ctx.beginPath();ctx.arc(draw.x,draw.y,draw.r,0,Math.PI*2);ctx.fill();}
       else if(draw.type==='sprite'){const image=imageByName(draw.name);if(image)ctx.drawImage(image,draw.x,draw.y);}
+      else if(draw.type==='tilemap'){
+        const map=window.PStudio2D?.getTileMap?.(draw.mapName);
+        if(map){
+          const bounds=camera2D?.visibleBounds?.()||{minX:0,minY:0,maxX:canvas.width,maxY:canvas.height};
+          const tiles=map.queryVisible({minX:bounds.minX-draw.x,minY:bounds.minY-draw.y,maxX:bounds.maxX-draw.x,maxY:bounds.maxY-draw.y},100000);
+          for(const tile of tiles){
+            const x=draw.x+tile.x*map.tileWidth,y=draw.y+tile.y*map.tileHeight;
+            const assetName=window.PStudio2D.getTileAsset(draw.mapName,tile.id),image=assetName?imageByName(assetName):null;
+            if(image)ctx.drawImage(image,x,y,map.tileWidth,map.tileHeight);
+            else{ctx.fillStyle='hsl('+((tile.id*47)%360)+' 28% 48%)';ctx.fillRect(x,y,map.tileWidth,map.tileHeight);}
+          }
+        }
+      }
     };
     // Scene sprites and PS draw commands share one owner-ordered stream.
     // Commands from an owner are emitted immediately after that owner's sprite,
