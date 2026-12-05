@@ -17,6 +17,7 @@
   let joystickPointer = null;
   let jumpPointer = null;
   let runtime = null;
+  const spriteAnimations = new Map();
   let pgeiRenderer = null;
   let pgeiBootPromise = null;
   const requestFrame = window.PStudioPlatform?.requestFrame?.bind(window.PStudioPlatform) || window.requestAnimationFrame.bind(window);
@@ -397,6 +398,9 @@ function callBuiltin(c, name, a) {
       case 'get_height': if (!a.length) return Number(o.h)||0; break;
       case 'get_width': if (!a.length) return Number(sprite.width)||0; break;
       case 'get_height': if (!a.length) return Number(sprite.height)||0; break;
+      case 'play_sprite_animation': if(a.length===2&&Array.isArray(a[0])){const Animation=window.PStudio2D?.SpriteAnimation2D;if(!Animation)throw new PsRuntimeError('PStudio 2D animation module is unavailable.');const frames=a[0].map(sprite=>({sprite:String(sprite),duration:Math.max(0.001,finite(a[1]))}));spriteAnimations.set(String(o.id),new Animation(frames,{loop:true}));return true;} break;
+      case 'play_sprite_animation_once': if(a.length===2&&Array.isArray(a[0])){const Animation=window.PStudio2D?.SpriteAnimation2D;if(!Animation)throw new PsRuntimeError('PStudio 2D animation module is unavailable.');const frames=a[0].map(sprite=>({sprite:String(sprite),duration:Math.max(0.001,finite(a[1]))}));spriteAnimations.set(String(o.id),new Animation(frames,{loop:false}));return true;} break;
+      case 'stop_sprite_animation': if(!a.length)return spriteAnimations.delete(String(o.id)); break;
       case 'draw_rect': if (a.length===4) { c.draw.push({type:'rect',x:finite(a[0]),y:finite(a[1]),w:finite(a[2]),h:finite(a[3]),color:sprite.color||'#d1d5db'}); return null; } break;
       case 'draw_hud_text': if(a.length===5){c.draw.push({type:'hud_text',text:String(a[0]),x:finite(a[1]),y:finite(a[2]),size:Math.max(8,Math.min(96,finite(a[3]))),color:String(a[4])});return null;} break;
       case 'draw_hud_bar': if(a.length===7){c.draw.push({type:'hud_bar',value:finite(a[0]),max:Math.max(0.001,finite(a[1])),x:finite(a[2]),y:finite(a[3]),w:Math.max(1,finite(a[4])),h:Math.max(1,finite(a[5])),color:String(a[6])});return null;} break;
@@ -658,7 +662,8 @@ function callBuiltin(c, name, a) {
     // preserving stable layer/order semantics instead of forcing all script draws on top.
     for(const entry of orderedObjects){
       const object=entry.object;
-      const sprite=entry.sprite;
+      const animation=spriteAnimations.get(String(object.id));
+      const sprite=animation?{...entry.sprite,spriteAsset:animation.current?.sprite||entry.sprite.spriteAsset}:entry.sprite;
       if(sprite.enabled!==false){
         const img=sprite.spriteAsset?imageByName(sprite.spriteAsset):null;
         if(img)ctx.drawImage(img,object.x,object.y,sprite.width,sprite.height);
@@ -953,6 +958,8 @@ function callBuiltin(c, name, a) {
         if(c.output.length)setOutput?.(c.output.join('\n'),'normal');
       }
 
+      for(const animation of spriteAnimations.values())animation.update(dt);
+
       // Persistent Renderable/Visual FX Components are collected for every Entity below.
       const ecsAfterScripts = window.PStudioECS;
       if (ecsAfterScripts?.hasActiveSystems?.()) {
@@ -1238,7 +1245,7 @@ function callBuiltin(c, name, a) {
       if(!window.PStudioECSScript)throw new PsRuntimeError('PStudio ECS Script Runtime bridge is unavailable.');
       window.PStudioECS?.syncSceneObjects?.(sceneObjects || []);
       window.syncEcsSceneMaterials?.();
-      runtime={running:true,asts:data.scripts,contexts:new Map(),nextLandSequence:0,requires3D:needs3D,ecsSystemIds:[],ecsComponentTypes:[]};collisionPairs=new Set();collision3DPairs=new Set();window.PStudioECSCollision?.clear?.();window.PStudioECSAudio?.clear?.();lastTime=0;
+      spriteAnimations.clear();runtime={running:true,asts:data.scripts,contexts:new Map(),nextLandSequence:0,requires3D:needs3D,ecsSystemIds:[],ecsComponentTypes:[]};collisionPairs=new Set();collision3DPairs=new Set();window.PStudioECSCollision?.clear?.();window.PStudioECSAudio?.clear?.();lastTime=0;
       if(typeof window.PStudioECSTime?.start!=='function')throw new PsRuntimeError('PStudio ECS Time bridge is unavailable.');
       window.PStudioECSTime.start();
       window.PStudioECSScript.sync(sceneObjects || []);
