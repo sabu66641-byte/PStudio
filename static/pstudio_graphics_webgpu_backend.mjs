@@ -72,8 +72,14 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
         ...(contextOptions.requiredFeatures || []),
         ...(options.requiredFeatures || [])
       ];
+      // rgba16float is unfilterable on WebGPU devices unless the optional
+      // float16-filterable feature is requested. PGEI's HDR render graph uses
+      // linear filtering for HDR intermediates, so enable it when supported.
       const optionalTimestampQuery = options.enableTimestampQuery === true ? ['timestamp-query'] : [];
-      const requiredFeatures = [...new Set([...requestedFeatures, ...optionalTimestampQuery])]
+      const optionalFloat16Filtering = adapter.features?.has?.('float16-filterable')
+        ? ['float16-filterable']
+        : [];
+      const requiredFeatures = [...new Set([...requestedFeatures, ...optionalTimestampQuery, ...optionalFloat16Filtering])]
         .filter(feature => adapter.features?.has?.(feature));
       device = await adapter.requestDevice({ requiredFeatures, requiredLimits: options.requiredLimits || {} });
     }
