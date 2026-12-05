@@ -1006,6 +1006,11 @@ test('runtime and Editor preview use ECS Scene Components for scripts, sprite bo
   assert.ok(engine.includes('sceneRenderableAsset(object)'));
   assert.ok(engine.includes('window.PStudioECSMaterials?.collectCommands?.(commands, sceneObjects || [])'));
   assert.ok(html.includes('getSceneSpriteRenderer(object)'));
+  assert.ok(html.includes('id="obj-layer"'));
+  assert.ok(html.includes('id="obj-sort-order"'));
+  assert.ok(html.includes("config.layer=Math.max(-32768"));
+  assert.ok(html.includes("config.sortOrder=Math.max(-1000000"));
+  assert.ok(html.includes('const orderedObjects=sceneObjects.map((object,index)'));
   assert.ok(html.includes('getSceneScriptFile(object)'));
   assert.ok(html.includes('setSceneScriptFile(object,fileName)'));
   assert.ok(html.includes('setSceneRenderableAsset(object,asset)'));
