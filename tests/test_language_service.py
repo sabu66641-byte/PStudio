@@ -67,7 +67,7 @@ class PsLanguageServiceTests(unittest.TestCase):
     def test_analyze_endpoint_rejects_non_ps_language_explicitly(self):
         response = app.app.test_client().post(
             "/analyze",
-            json={"code": "print(1)", "language": "python"},
+            json={"code": "fn main() {}", "language": "rust"},
         )
         self.assertEqual(response.status_code, 422)
 
