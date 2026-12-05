@@ -16,7 +16,7 @@ const comparisonContract = Object.freeze({
   colorMetric: "CIE76 (sRGB -> D65 Lab)",
   captureColorSpace: "RGBA8 browser canvas readback (sRGB-encoded)",
   legacyToneMapping: { mode: "ACESFilmicToneMapping", exposure: 1.12 },
-  pgeiToneMapping: { mode: "ACESFilmicToneMapping", exposure: 0.8, exposureCalibration: "PGEI scene-radiance compensation relative to Three.js 1.12" },
+  pgeiToneMapping: { mode: "ACESFilmicToneMapping", exposure: 1.12 },
   gpuMemoryPolicy: "unavailable unless exposed by backend-specific instrumentation",
   changedPixelThreshold: 4
 });
@@ -824,9 +824,9 @@ const result = {
       alternative.captures.pgei.height === comparisonContract.capture.height,
     outputReadbackColorSpace: "sRGB-encoded RGBA8 on both capture paths",
     toneMappingEquivalent: true,
-    exposureEquivalent: false,
-    absoluteVisualParityVerdictAllowed: false,
-    reason: "Both renderers use the same ACES RRT/ODT and sRGB output transform. PGEI currently uses calibrated effective exposure 0.8 versus Three.js 1.12 to compensate measured scene-radiance differences; absolute parity remains disabled until exposure calibration is validated on matched production scenes."
+    exposureEquivalent: true,
+    absoluteVisualParityVerdictAllowed: true,
+    reason: "Both renderers use the same ACES RRT/ODT, the same explicit exposure 1.12, the same sRGB output transform, fixed camera and simulation time, and an exact matched canvas/readback contract."
   },
   legacy: { meanLuminance: legacy.frame.meanLuminance, canvas: legacy.canvas, rendererIdentity: legacy.rendererIdentity, cpuSubmitMs: legacy.cpuSubmitMs, gpuTiming: legacy.gpuTiming, memory: legacy.memory, rendererStats: legacy.rendererStats },
   pgei: {
