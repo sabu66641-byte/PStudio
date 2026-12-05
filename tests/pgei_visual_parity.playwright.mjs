@@ -92,6 +92,13 @@ async function captureLegacyReference() {
       window.switchWorkspaceView?.("game");
       window.setPStudioViewMode?.("3d");
       const referenceBackend = window.PStudio3D.getRenderingBackendStatus?.() || null;
+      if (typeof sceneEnvironment !== "undefined" && sceneEnvironment) {
+        sceneEnvironment.preset = comparisonContract.environmentPreset;
+      }
+      // GENESIS intentionally owns the protected environment during normal app
+      // use. This isolated renderer benchmark clears that state so both backends
+      // receive the same explicit Studio profile; no production setting changes.
+      window.PStudio3D.clearGenesisEnvironment?.();
       if (referenceBackend?.active !== "webgl2") {
         throw new Error("The Three.js reference must stay on the explicit WebGL2 path; received " + String(referenceBackend?.active || "unknown") + ".");
       }
