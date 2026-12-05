@@ -320,7 +320,7 @@ def tokenize(source_code):
 
         if indent_len % 4 != 0:
             raise Exception(
-                f"インデントエラー (行 {line_num}): "
+                f"インデントエラー (行 {line_num}, 列 1): "
                 "半角スペース4つ単位で字下げしてください。"
             )
 
@@ -339,8 +339,9 @@ def tokenize(source_code):
                 continue
 
             if kind == "MISMATCH":
+                column = len(line[:mo.start()].encode("utf-16-le")) // 2 + 1
                 raise Exception(
-                    f"構文エラー (行 {line_num}): "
+                    f"構文エラー (行 {line_num}, 列 {column}): "
                     f"不正な文字 '{value}' があります。"
                 )
 
@@ -354,10 +355,15 @@ def tokenize(source_code):
                 raise Exception(
                     f"トークン上限エラー: ソース全体は最大{MAX_PS_TOKEN_COUNT}トークンです。"
                 )
+            start_column = len(line[:mo.start()].encode("utf-16-le")) // 2
+            end_column = len(line[:mo.end()].encode("utf-16-le")) // 2
             tokens.append({
                 "type": kind,
                 "value": value,
                 "line": line_num,
+                "column": start_column + 1,
+                "start_column": start_column,
+                "end_column": end_column,
                 "indent": indent_level
             })
 
@@ -621,7 +627,9 @@ def parse(tokens):
         parent = stack[-1][1]
 
         node = {
-            "line": token["line"]
+            "line": token["line"],
+            "column": token.get("column", 1),
+            "start_column": token.get("start_column", 0)
         }
 
         line_tokens = []
@@ -3102,6 +3110,64 @@ def list_languages():
         "primary": "ps",
         "languages": PSTUDIO_LANGUAGES.public_descriptors(),
     })
+
+
+def _ps_diagnostic_from_exception(error):
+    message = str(error) or "PS source analysis failed."
+    line_match = re.search(r"(?:行|line)\\s*(\\d+)", message, re.IGNORECASE)
+    column_match = re.search(r"(?:列|column)\\s*(\\d+)", message, re.IGNORECASE)
+    line = max(1, int(line_match.group(1))) if line_match else 1
+    column = max(1, int(column_match.group(1))) if column_match else 1
+    if "意味エラー" in message:
+        code, source = "PS1000", "semantic"
+    elif "インデント" in message:
+        code, source = "PS0002", "syntax"
+    elif "上限" in message:
+        code, source = "PS0003", "limit"
+    else:
+        code, source = "PS0001", "syntax"
+    return {
+        "range": {
+            "start": {"line": line - 1, "character": column - 1},
+            "end": {"line": line - 1, "character": column},
+        },
+        "severity": 1,
+        "code": code,
+        "source": source,
+        "message": message,
+    }
+
+
+@app.route("/analyze", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def analyze_ps_source():
+    data = request.get_json(silent=True) or {}
+    source = data.get("code", "")
+    source_name = data.get("filename", "main.ps")
+    language_id = data.get("language", "ps")
+    if not isinstance(source, str) or not isinstance(source_name, str):
+        return jsonify({"success": False, "error": "code と filename は文字列で指定してください。"}), 400
+    if language_id != "ps":
+        return jsonify({"success": False, "error": "この診断エンドポイントでは現在PSのみを解析できます。"}), 422
+    if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
+        return jsonify({"success": False, "error": "ソースコードの上限は512KBです。"}), 413
+    try:
+        tree = parse(tokenize(source))
+        validate_ast(tree)
+        return jsonify({
+            "success": True,
+            "language": "ps",
+            "filename": source_name,
+            "diagnostics": [],
+        })
+    except Exception as exc:
+        return jsonify({
+            "success": True,
+            "language": "ps",
+            "filename": source_name,
+            "diagnostics": [_ps_diagnostic_from_exception(exc)],
+        })
 
 
 @app.route("/compile", methods=["POST"])
