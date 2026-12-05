@@ -238,9 +238,9 @@ class CompilerScopeRegressionTests(unittest.TestCase):
     def test_typed_ir_tracks_declarations_reads_writes_and_calls(self):
         source = (
             "score = 1\n"
+            "increase(score)\n"
             "func increase(value)\n"
             "    score = score + value\n"
-            "increase(score)\n"
         )
         ir = app.build_typed_ir(app.parse(app.tokenize(source)), allow_game=True, source_name="main.ps")
         score = next(item for item in ir["symbols"] if item["name"] == "score")
