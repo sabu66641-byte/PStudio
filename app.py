@@ -1449,7 +1449,22 @@ def validate_ast(tree, allow_game=False, external_components=None):
                 _validate_cpp_identifier(name, node.get("line"))
                 if name not in env:
                     raise Exception(f"意味エラー (行 {node.get('line', '?')}): 未定義の変数 '{name}' に複合代入しています。")
-                expr(node["value"], env)
+                value_type = expr(node["value"], env)
+                if name in typed_env:
+                    declared_type = typed_env[name]
+                    operator = node.get("op", "+=")
+                    if operator == "+=" and declared_type == "string":
+                        compatible = value_type == "string"
+                    elif operator in ("&=", "|=", "^=", "<<=", ">>="):
+                        compatible = declared_type == "int" and value_type == "int"
+                    else:
+                        compatible = declared_type in ("int", "float") and value_type in ("int", "float")
+                        if declared_type == "int" and value_type != "int":
+                            compatible = False
+                        if operator == "/=" and declared_type == "int":
+                            compatible = False
+                    if not compatible:
+                        raise Exception(f"意味エラー (行 {node.get('line', '?')}): 型付き変数 '{name}' への複合代入型が一致しません。")
             elif typ in ("ArrayAssignStatement", "ArrayCompoundAssignStatement"):
                 _validate_cpp_identifier(node["name"], node.get("line"))
                 base = env.get(node["name"])
@@ -2073,7 +2088,15 @@ def _native_system_locals(nodes, binding_types, field_types):
                 if name not in local_types:
                     raise Exception(f"Native ECS: local '{name}' must be assigned before compound assignment.")
                 inferred = _native_expr_type(node.get("value"), local_types, binding_types, field_types)
-                local_types[name] = _native_merge_numeric_types(local_types[name], inferred)
+                if name in typed_names:
+                    declared = local_types[name]
+                    compatible = declared == inferred or (declared == "double" and inferred == "std::int64_t")
+                    if node.get("op") == "/=" and declared == "std::int64_t":
+                        compatible = False
+                    if not compatible:
+                        raise Exception(f"Native ECS: compound assignment to typed local '{name}' is incompatible.")
+                else:
+                    local_types[name] = _native_merge_numeric_types(local_types[name], inferred)
             elif kind == "ForStatement":
                 name = node.get("variable")
                 if name in binding_types or name in ("entity", "dt"):
