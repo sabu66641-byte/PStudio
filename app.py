@@ -1683,7 +1683,7 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                 scopes.append({})
                 for parameter in node.get("params", []):
                     parameter_node = {"line": node.get("line", 1), "column": node.get("column", 1)}
-                    declare(parameter, "unknown", "parameter", parameter_node, function_scope)
+                    declare(parameter, "float" if allow_game and parameter == "dt" else "unknown", "parameter", parameter_node, function_scope)
                 visit_block(node.get("body", []), function_scope)
                 scopes.pop()
                 continue
