@@ -94,6 +94,8 @@
       this.tileWidth=Math.max(1,finite(tileWidth,16));
       this.tileHeight=Math.max(1,finite(tileHeight,16));
       this.chunkSize=clamp(Math.trunc(finite(chunkSize,32)),4,128);
+      this.maxTiles=clamp(Math.trunc(finite(arguments[0]?.maxTiles,250000)),1,1000000);
+      this.tileCount=0;
       this.chunks=new Map();
     }
     _chunk(x,y){const cx=Math.floor(x/this.chunkSize),cy=Math.floor(y/this.chunkSize);return {cx,cy,lx:x-cx*this.chunkSize,ly:y-cy*this.chunkSize,key:key2(cx,cy)};}
@@ -103,7 +105,12 @@
       const c=this._chunk(tx,ty);let chunk=this.chunks.get(c.key);
       if(!chunk&&id===0)return false;
       if(!chunk){chunk=new Uint32Array(this.chunkSize*this.chunkSize);this.chunks.set(c.key,chunk);}
-      chunk[c.ly*this.chunkSize+c.lx]=id;
+      const offset=c.ly*this.chunkSize+c.lx,previous=chunk[offset];
+      if(id>0&&previous===0){
+        if(this.tileCount>=this.maxTiles)throw new RangeError('TileMap exceeds its configured tile limit.');
+        this.tileCount++;
+      }else if(id===0&&previous>0)this.tileCount--;
+      chunk[offset]=id;
       if(id===0&&chunk.every(value=>value===0))this.chunks.delete(c.key);
       return true;
     }
@@ -111,7 +118,7 @@
       const c=this._chunk(Math.trunc(finite(x)),Math.trunc(finite(y)));
       return this.chunks.get(c.key)?.[c.ly*this.chunkSize+c.lx]||0;
     }
-    clear(){this.chunks.clear();}
+    clear(){this.chunks.clear();this.tileCount=0;}
     get chunkCount(){return this.chunks.size;}
     queryVisible(bounds,maxTiles=200000){
       const minX=Math.floor(bounds.minX/this.tileWidth),maxX=Math.floor(bounds.maxX/this.tileWidth);
@@ -133,7 +140,7 @@
       tiles.sort((a,b)=>a.y-b.y||a.x-b.x);
       return {version:1,tileWidth:this.tileWidth,tileHeight:this.tileHeight,chunkSize:this.chunkSize,tiles};
     }
-    static deserialize(data,{maxTiles=1000000}={}){
+    static deserialize(data,{maxTiles=250000}={}){
       if(!data||data.version!==1||!Array.isArray(data.tiles)||data.tiles.length>maxTiles)throw new TypeError('Invalid or oversized TileMap data.');
       const map=new TileMap2D(data);
       for(const tile of data.tiles){
@@ -224,6 +231,7 @@
     const key=String(id||'').trim();
     if(!key||key.length>128||['__proto__','prototype','constructor'].includes(key))throw new TypeError('Invalid TileMap identifier.');
     if(tileMaps.has(key))return tileMaps.get(key);
+    if(tileMaps.size>=128)throw new RangeError('Project exceeds the 128 TileMap limit.');
     const map=new TileMap2D(options);tileMaps.set(key,map);tileAssets.set(key,new Map());return map;
   }
   function getTileMap(id){return tileMaps.get(String(id||''))||null;}
@@ -232,7 +240,8 @@
     const key=String(mapId||''),id=Math.trunc(finite(tileId));
     if(!tileMaps.has(key)||id<=0||id>0xffffffff)throw new TypeError('TileMap and positive tile ID are required.');
     const asset=String(assetName||'').trim();if(!asset||asset.length>160)throw new TypeError('Tile asset name is invalid.');
-    tileAssets.get(key).set(id,asset);return true;
+    const assets=tileAssets.get(key);if(!assets.has(id)&&assets.size>=4096)throw new RangeError('TileMap exceeds the 4096 tile-asset definition limit.');
+    assets.set(id,asset);return true;
   }
   function getTileAsset(mapId,tileId){return tileAssets.get(String(mapId||''))?.get(Math.trunc(finite(tileId)))||'';}
   function serializeTileMaps(){
@@ -243,12 +252,18 @@
   function validateTileMaps(payload){
     if(!Array.isArray(payload)||payload.length>128)throw new TypeError('TileMap project payload is invalid or too large.');
     const seen=new Set(),normalized=[];
+    let totalTiles=0,totalAssets=0;
     for(const item of payload){
       if(!item||typeof item.id!=='string'||!item.id||item.id.length>128||seen.has(item.id))throw new TypeError('TileMap identifier is invalid or duplicated.');
       seen.add(item.id);
-      const map=TileMap2D.deserialize(item.data);
+      if(!item.data||!Array.isArray(item.data.tiles)||item.data.tiles.length>250000)throw new RangeError('A TileMap exceeds the 250000 tile limit.');
+      totalTiles+=item.data.tiles.length;
+      if(totalTiles>500000)throw new RangeError('Project exceeds the 500000 total TileMap tile limit.');
+      const map=TileMap2D.deserialize(item.data,{maxTiles:250000});
       const assets=new Map();
       if(!Array.isArray(item.assets)||item.assets.length>4096)throw new TypeError('TileMap tile asset list is invalid.');
+      totalAssets+=item.assets.length;
+      if(totalAssets>32768)throw new RangeError('Project exceeds the TileMap tile-asset definition limit.');
       for(const entry of item.assets){
         if(!entry||!Number.isSafeInteger(entry.tileId)||entry.tileId<=0||typeof entry.asset!=='string'||!entry.asset||entry.asset.length>160)throw new TypeError('TileMap tile asset entry is invalid.');
         assets.set(entry.tileId,entry.asset);
