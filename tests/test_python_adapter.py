@@ -29,7 +29,7 @@ class PythonBuildAdapterTests(unittest.TestCase):
         self.assertGreaterEqual(diagnostics[0]["range"]["start"]["character"], 0)
 
     def test_python_ast_limits_are_enforced(self):
-        oversized = "value = 1\n" * 20000
+        oversized = "value = 1\n" * 9000
         diagnostics = analyze_python_source(oversized)
         self.assertTrue(diagnostics)
         self.assertEqual(diagnostics[0]["code"], "PY0002")
