@@ -3,6 +3,8 @@ import re
 import io
 import json
 import math
+import ipaddress
+import time
 import zipfile
 import subprocess
 import threading
@@ -152,6 +154,81 @@ def limit_source_processing_concurrency(view):
             return view(*args, **kwargs)
         finally:
             source_request_semaphore.release()
+    return wrapped
+
+
+# Render Free runs one web-service instance. Procfile pins one Gunicorn worker,
+# so this in-memory limiter is shared by every request handled by that instance.
+# Render's Cloudflare edge overwrites CF-Connecting-IP; never trust X-Forwarded-For
+# here because callers can supply a spoofed leftmost value.
+SOURCE_RATE_WINDOW_SECONDS = 60
+MAX_SOURCE_REQUESTS_PER_MINUTE = 30
+MAX_SOURCE_REQUESTS_PER_CLIENT_PER_MINUTE = 60
+MAX_SOURCE_RATE_LIMIT_KEYS = 4096
+source_rate_limit_state = {}
+source_rate_limit_lock = threading.Lock()
+
+
+def _source_client_ip():
+    candidate = request.headers.get("CF-Connecting-IP", "").strip()
+    try:
+        return str(ipaddress.ip_address(candidate))
+    except ValueError:
+        # Local/test fallback. On Render the Cloudflare header is expected.
+        return request.remote_addr or "unknown"
+
+
+def limit_source_processing_rate(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        now = time.monotonic()
+        client_ip = _source_client_ip()
+        endpoint_key = (client_ip, request.path)
+        aggregate_key = (client_ip, "__all_source_endpoints__")
+        retry_after = 0
+        with source_rate_limit_lock:
+            expired = [
+                key for key, (window_start, _count) in source_rate_limit_state.items()
+                if now - window_start >= SOURCE_RATE_WINDOW_SECONDS
+            ]
+            for key in expired:
+                source_rate_limit_state.pop(key, None)
+
+            for key, limit in (
+                (endpoint_key, MAX_SOURCE_REQUESTS_PER_MINUTE),
+                (aggregate_key, MAX_SOURCE_REQUESTS_PER_CLIENT_PER_MINUTE),
+            ):
+                window_start, count = source_rate_limit_state.get(key, (now, 0))
+                if count >= limit:
+                    retry_after = max(
+                        1,
+                        int(SOURCE_RATE_WINDOW_SECONDS - (now - window_start) + 0.999)
+                    )
+                    break
+
+            if not retry_after:
+                if len(source_rate_limit_state) >= MAX_SOURCE_RATE_LIMIT_KEYS:
+                    oldest_key = min(
+                        source_rate_limit_state,
+                        key=lambda key: source_rate_limit_state[key][0]
+                    )
+                    source_rate_limit_state.pop(oldest_key, None)
+                for key in (endpoint_key, aggregate_key):
+                    window_start, count = source_rate_limit_state.get(key, (now, 0))
+                    source_rate_limit_state[key] = (window_start, count + 1)
+
+        if retry_after:
+            app.logger.warning("Source API rate limit reached: path=%s", request.path)
+            response = jsonify({
+                "success": False,
+                "error": "リクエスト上限に達しました。時間をおいて再試行してください。",
+            })
+            response.status_code = 429
+            response.headers["Retry-After"] = str(retry_after)
+            response.headers["RateLimit-Limit"] = str(MAX_SOURCE_REQUESTS_PER_MINUTE)
+            response.headers["RateLimit-Remaining"] = "0"
+            return response
+        return view(*args, **kwargs)
     return wrapped
 
 
@@ -2725,6 +2802,7 @@ class PsInterpreter:
 
 
 @app.route("/game/prepare", methods=["POST"])
+@limit_source_processing_rate
 @limit_source_processing_concurrency
 def game_prepare():
     """Parse game scripts for the isolated browser runtime; never executes user code here."""
@@ -2782,6 +2860,7 @@ def game_prepare():
 # ====================================================
 
 @app.route("/native/ecs/export", methods=["POST"])
+@limit_source_processing_rate
 @limit_source_processing_concurrency
 def native_ecs_export():
     """Export validated ps ECS declarations as a portable C++17/CMake source package."""
@@ -2851,6 +2930,7 @@ def native_ecs_export():
 
 
 @app.route("/compile", methods=["POST"])
+@limit_source_processing_rate
 @limit_source_processing_concurrency
 def compile_code():
     data = request.get_json(silent=True) or {}
