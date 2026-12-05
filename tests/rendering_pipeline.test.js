@@ -2351,4 +2351,11 @@ test('explicit PGEI ownership prevents a competing legacy WebGPU promotion while
   assert.match(renderer, /if\(!PGEI_RENDERER_OPT_IN&&!FORCE_LEGACY_WEBGL2&&!productionRendererPromotionStarted\)/);
   assert.match(renderer, /requestProductionWebGPUMigration\(\{automatic:true\}\)/);
   assert.match(renderer, /PGEI_RENDERER_OPT_IN/);
+});\n
+test('PS compile diagnostics focus the corresponding source line in the editor', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('function focusEditorLine(line)'));
+  assert.ok(html.includes('const location=message.match(/(?:行|line)\\\\s*([0-9]+)/i)'));
+  assert.ok(html.includes('if(location)focusEditorLine(Number(location[1]))'));
 });
+
