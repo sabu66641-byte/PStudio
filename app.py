@@ -3512,6 +3512,7 @@ def analyze_ps_source():
             "diagnostics": [],
             "ir_version": typed_ir["version"],
             "symbols": typed_ir["symbols"],
+            "source_map": typed_ir["source_map"],
         })
     except Exception as exc:
         return jsonify({
