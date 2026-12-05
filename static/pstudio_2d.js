@@ -67,8 +67,18 @@
       return {x:this.x+sx*cos-sy*sin,y:this.y+sx*sin+sy*cos};
     }
     visibleBounds(){
-      const a=this.screenToWorld({x:0,y:0}),b=this.screenToWorld({x:this.width,y:this.height});
-      return {minX:Math.min(a.x,b.x),minY:Math.min(a.y,b.y),maxX:Math.max(a.x,b.x),maxY:Math.max(a.y,b.y)};
+      const corners=[
+        this.screenToWorld({x:0,y:0}),
+        this.screenToWorld({x:this.width,y:0}),
+        this.screenToWorld({x:0,y:this.height}),
+        this.screenToWorld({x:this.width,y:this.height}),
+      ];
+      return {
+        minX:Math.min(...corners.map(point=>point.x)),
+        minY:Math.min(...corners.map(point=>point.y)),
+        maxX:Math.max(...corners.map(point=>point.x)),
+        maxY:Math.max(...corners.map(point=>point.y)),
+      };
     }
     apply(context){
       context.translate(this.width/2,this.height/2);
