@@ -2371,7 +2371,7 @@ test('PS editor consumes structured UTF-16 diagnostics and supports live analysi
   const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
   const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
   assert.ok(html.includes('id="editor-diagnostics"'));
-  assert.ok(html.includes('function schedulePsAnalysis()'));
+  assert.ok(html.includes('function scheduleActiveFileAnalysis()'));
   assert.ok(html.includes('fetch("/analyze"'));
   assert.ok(html.includes('function focusEditorDiagnostic(line,column)'));
   assert.ok(html.includes('(Number(position.line)||0)+1'));
@@ -2381,3 +2381,18 @@ test('PS editor consumes structured UTF-16 diagnostics and supports live analysi
   assert.ok(appSource.includes('"character": column - 1'));
 });
 
+
+test('Python is exposed as a secondary project build-tool language without changing PS runtime attachment', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  const adapter = fs.readFileSync(path.join(root, 'pstudio_python_adapter.py'), 'utf8');
+  assert.ok(html.includes("createProjectFile('python')"));
+  assert.ok(html.includes("'.py'"));
+  assert.ok(html.includes("['PYTHON TOOLS'"));
+  assert.ok(html.includes('Download "+(data.artifact_filename||"tool.pyc")'));
+  assert.ok(html.includes('projectFiles[activeProjectFile]?.type==="python"'));
+  assert.ok(html.includes("Python build tools can be syntax-checked and compiled"));
+  assert.ok(appSource.includes('language_id="python"'));
+  assert.ok(adapter.includes('MAX_PYTHON_SOURCE_BYTES = 128 * 1024'));
+  assert.ok(adapter.includes('MAX_PYTHON_AST_NODES = 25000'));
+});
