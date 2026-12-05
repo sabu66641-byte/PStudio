@@ -1283,7 +1283,7 @@ function callBuiltin(c, name, a) {
       if(!window.PStudioECSScript)throw new PsRuntimeError('PStudio ECS Script Runtime bridge is unavailable.');
       window.PStudioECS?.syncSceneObjects?.(sceneObjects || []);
       window.syncEcsSceneMaterials?.();
-      spriteAnimations.clear();runtime={running:true,asts:data.scripts,contexts:new Map(),nextLandSequence:0,requires3D:needs3D,ecsSystemIds:[],ecsComponentTypes:[]};collisionPairs=new Set();collision3DPairs=new Set();window.PStudioECSCollision?.clear?.();window.PStudioECSAudio?.clear?.();lastTime=0;
+      spriteAnimations.clear();window.PStudio2D?.resetPhysicsWorld2D?.();runtime={running:true,asts:data.scripts,contexts:new Map(),nextLandSequence:0,requires3D:needs3D,ecsSystemIds:[],ecsComponentTypes:[]};collisionPairs=new Set();collision3DPairs=new Set();window.PStudioECSCollision?.clear?.();window.PStudioECSAudio?.clear?.();lastTime=0;
       if(typeof window.PStudioECSTime?.start!=='function')throw new PsRuntimeError('PStudio ECS Time bridge is unavailable.');
       window.PStudioECSTime.start();
       window.PStudioECSScript.sync(sceneObjects || []);
@@ -1298,7 +1298,7 @@ function callBuiltin(c, name, a) {
     } catch(err) {cleanupEcsRuntime();window.PStudioECS?.clearSceneObjects?.();window.PStudioECSInspector?.refresh?.();setOutput?.(`Game start failed: ${err.message}`,'error');}
   }
   function stopGame() {
-    if(raf)cancelFrame(raf);raf=0;if(runtime)runtime.running=false;cleanupEcsRuntime();runtime=null;stopAllOwnerAudio();window.PStudioECSAudio?.clear?.();collisionPairs.clear();collision3DPairs.clear();window.PStudioECSCollision?.clear?.();keys.clear();touchActive=false;activePointerId=null;resetVirtualControls();setTouchControlsEnabled(false);
+    if(raf)cancelFrame(raf);raf=0;if(runtime)runtime.running=false;cleanupEcsRuntime();runtime=null;window.PStudio2D?.resetPhysicsWorld2D?.();stopAllOwnerAudio();window.PStudioECSAudio?.clear?.();collisionPairs.clear();collision3DPairs.clear();window.PStudioECSCollision?.clear?.();keys.clear();touchActive=false;activePointerId=null;resetVirtualControls();setTouchControlsEnabled(false);
     $('engine-play')?.removeAttribute('disabled');$('engine-stop')?.setAttribute('disabled','disabled');
     window.PStudioECSStreaming?.clear?.();
     window.PStudioECSVisualFX?.clear?.();
