@@ -257,7 +257,7 @@ The current public service is deployed as a Render Web Service on the Free compu
 - The per-client source API limiter is in-memory and is valid only while this single-worker/single-instance contract remains true. It resets when Render restarts or redeploys the service.
 - Render's Cloudflare edge provides network DDoS protection and overwrites `CF-Connecting-IP`; application rate limiting uses that header. Caller-supplied `X-Forwarded-For` is deliberately not trusted.
 - Request bodies are capped at 2 MiB; individual PS source is capped at 512 KiB; source-processing concurrency and per-client request quotas are bounded.
-- Gunicorn has an explicit worker timeout, request-header limits, and worker recycling to constrain slow or malformed requests and long-lived process growth.
+- Gunicorn has an explicit worker timeout and request-header limits to constrain slow or malformed requests. The in-memory limiter is bounded to 4,096 keys; it resets only when the service process restarts or redeploys.
 - Render Free has 512 MiB RAM, an ephemeral filesystem, one-instance limit, and idle spin-down. No server-side user data or security state may rely on local disk persistence.
 
 Deployment references: [Render DDoS protection](https://render.com/docs/ddos-protection), [Render Free instance limitations](https://render.com/docs/free), [Render Free compute plan](https://render.com/docs/compute-plans), and [Render's guidance on application-layer abuse and client IP headers](https://render.com/articles/how-render-handles-ddos-attacks).
