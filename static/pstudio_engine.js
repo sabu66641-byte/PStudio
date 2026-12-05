@@ -616,6 +616,7 @@ function callBuiltin(c, name, a) {
       if(n.type==='ElifStatement'||n.type==='ElseStatement') continue;
       switch(n.type) {
         case 'FunctionDef': break;
+        case 'VariableDeclaration': env[n.variable]=evalExpr(c,env,n.value);break;
         case 'AssignmentExpression': env[n.variable]=evalExpr(c,env,n.value);break;
         case 'CompoundAssignment': {const v=getVar(c,env,n.variable),r=evalExpr(c,env,n.value),op=n.op.slice(0,-1);env[n.variable]=binary(op,v,r);break;}
         case 'ArrayAssignStatement': {getVar(c,env,n.name)[evalExpr(c,env,n.index)]=evalExpr(c,env,n.value);break;}
