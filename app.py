@@ -290,10 +290,10 @@ def tokenize(source_code):
         ("COMMENT", r"#.*"),
         ("STRING", r'"[^"\\]*(?:\\.[^"\\]*)*"'),
         ("NUMBER", r"\d+(?:\.\d+)?"),
-        ("KEYWORDS", r"\b(if|elif|else|while|for|in|break|continue|func|return)\b"),
+        ("KEYWORDS", r"\b(if|elif|else|while|for|in|break|continue|func|return|let)\b"),
         ("LOGIC", r"\b(and|or|not)\b"),
         ("ID", r"[a-zA-Z_]\w*"),
-        ("OP", r"\*\*|\+\+|--|\+=|-=|\*=|/=|%=|<<|>>|&=|\|=|\^=|==|!=|<=|>=|[+\-*/%=<>!&|^~.]"),
+        ("OP", r"\*\*|\+\+|--|\+=|-=|\*=|/=|%=|<<|>>|&=|\|=|\^=|==|!=|<=|>=|[+\-*/%=<>!&|^~.:]"),
         ("LPAREN", r"\("),
         ("RPAREN", r"\)"),
         ("LBRACK", r"\["),
@@ -751,6 +751,36 @@ def parse(tokens):
 
             parent["body"].append(node)
             stack.append((first["indent"], node))
+            continue
+
+        if first["type"] == "KEYWORDS" and first["value"] == "let":
+            if (
+                len(line_tokens) < 6
+                or line_tokens[1]["type"] != "ID"
+                or line_tokens[2]["type"] != "OP"
+                or line_tokens[2]["value"] != ":"
+                or line_tokens[3]["type"] != "ID"
+                or line_tokens[4]["type"] != "OP"
+                or line_tokens[4]["value"] != "="
+            ):
+                raise Exception(
+                    f"構文エラー (行 {first['line']}, 列 {first.get('column', 1)}): "
+                    "let 変数名: 型 = 初期値 の形式で宣言してください。"
+                )
+            annotation = line_tokens[3]["value"]
+            if annotation not in ("int", "float", "bool", "string"):
+                raise Exception(
+                    f"構文エラー (行 {line_tokens[3]['line']}, 列 {line_tokens[3].get('column', 1)}): "
+                    f"未対応の型 '{annotation}' です。"
+                )
+            value_ast = ExpressionParser(line_tokens[5:]).parse()
+            node.update({
+                "type": "VariableDeclaration",
+                "variable": line_tokens[1]["value"],
+                "annotation": annotation,
+                "value": value_ast,
+            })
+            parent["body"].append(node)
             continue
 
         if (
