@@ -53,6 +53,12 @@ class CreatorDonationAmountTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             CreatorDonationOrder(amount_jpy=1000, currency="USD")
 
+    def test_factory_rejects_invalid_amounts(self):
+        for value in (99, 101, 10_001, 100.5, True, "1,000"):
+            with self.subTest(value=value):
+                with self.assertRaises(DonationAmountError):
+                    create_donation_order(value)
+
     def test_order_is_one_time_and_does_not_grant_product_entitlements(self):
         order = create_donation_order("1 000".replace(" ", ""))
         self.assertEqual(
