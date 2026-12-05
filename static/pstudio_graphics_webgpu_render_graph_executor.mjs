@@ -373,7 +373,10 @@ function fullscreenFragment(stage, inputCount) {
       body = `
         let dimensions = vec2<f32>(textureDimensions(input0));
         let texel = 1.0 / max(dimensions, vec2<f32>(1.0));
-        let centerDepth = textureSample(input1, linearSampler, input.uv);
+        let depthDimensions = vec2<i32>(textureDimensions(input1));
+        let depthMaximum = max(depthDimensions - vec2<i32>(1), vec2<i32>(0));
+        let centerPixel = clamp(vec2<i32>(input.position.xy), vec2<i32>(0), depthMaximum);
+        let centerDepth = textureLoad(input1, centerPixel, 0);
         let radius = i32(clamp(params.data[5].z, 1.0, 4.0));
         let depthFalloff = max(params.data[5].x, 0.0001);
         var irradiance = vec3<f32>(0.0);
@@ -382,8 +385,9 @@ function fullscreenFragment(stage, inputCount) {
           for (var x: i32 = -4; x <= 4; x += 1) {
             if (abs(x) > radius || abs(y) > radius) { continue; }
             let offset = vec2<f32>(f32(x), f32(y));
-            let sampleUv = clamp(input.uv + offset * texel, vec2<f32>(0.001), vec2<f32>(0.999));
-            let neighborDepth = textureSample(input1, linearSampler, sampleUv);
+            let samplePixel = clamp(centerPixel + vec2<i32>(x, y), vec2<i32>(0), depthMaximum);
+            let sampleUv = clamp((vec2<f32>(samplePixel) + vec2<f32>(0.5)) * texel, vec2<f32>(0.001), vec2<f32>(0.999));
+            let neighborDepth = textureLoad(input1, samplePixel, 0);
             let spatialWeight = exp(-dot(offset, offset) / max(f32(radius * radius), 1.0));
             let depthWeight = exp(-abs(neighborDepth - centerDepth) * depthFalloff);
             let weight = spatialWeight * depthWeight;
