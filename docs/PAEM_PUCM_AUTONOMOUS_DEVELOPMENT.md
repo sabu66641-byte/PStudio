@@ -32,7 +32,7 @@ Create these as GitHub repository Actions secrets. Optional repository Actions v
 
 ## Safety invariants
 
-- The agent receives no GitHub token and no write-capable network access.
+- The agent receives no GitHub token and no write-capable network access. Codex runs as a dedicated unprivileged guest account with a scoped workspace permission profile; later workflow steps retain the runner account and do not inherit irreversible sudo removal.
 - P.A.E.M. cannot edit .github workflows, automation scripts, dependency manifests, deployment files, or its own policy.
 - P.A.E.M. creates draft PRs; it cannot push to main or merge.
 - P.U.C.M. audits only the exact PR head that passed the PStudio checks workflow.
@@ -43,7 +43,7 @@ Create these as GitHub repository Actions secrets. Optional repository Actions v
 
 ## Important current limitations
 
-1. This first implementation uses Codex's engineering agent for bounded task selection and code changes. The learning log is an evidence-based experience store, not a trained policy. PACF's deep reinforcement learning is not implemented or trained here. A real DRL policy requires a defined state/action/reward model, reproducible offline evaluation, held-out validation, and protection against reward hacking.
+1. Codex runs under a dedicated guest account following the official unprivileged-user pattern, so the workflow can safely continue with validation and publication after the agent step. This first implementation uses Codex's engineering agent for bounded task selection and code changes. The learning log is an evidence-based experience store, not a trained policy. PACF's deep reinforcement learning is not implemented or trained here. A real DRL policy requires a defined state/action/reward model, reproducible offline evaluation, held-out validation, and protection against reward hacking.
 2. The initial cycle is scheduled every 15 minutes, not a continuously running process. GitHub Actions starts independent cloud jobs and persists state in GitHub.
 3. P.U.C.M. has a separate scheduled conflict-remediation worker. It attempts a normal non-force merge of main into an eligible paem/ branch, and uses a network-isolated Codex worker only for recorded conflict paths. It refuses protected paths, binary conflicts, unresolved markers, unrelated edits, failed tests, and force-pushes. If a conflict cannot be resolved safely, the PR remains unmerged.
 4. Automatic integration depends on repository token permissions and repository rules. If branch protection requires a human approval, the merge command will fail rather than bypass it.
@@ -52,7 +52,7 @@ Create these as GitHub repository Actions secrets. Optional repository Actions v
 
 ## Activation and acceptance
 
-After the two repository secrets are configured:
+After the two repository secrets and the two enable variables are configured:
 - Run P.A.E.M. manually once and confirm it observes the repository without leaking credentials.
 - Confirm it creates at most one bounded draft PR.
 - Confirm PStudio checks run on the PR head.

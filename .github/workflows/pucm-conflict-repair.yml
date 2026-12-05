@@ -17,7 +17,7 @@ permissions:
 jobs:
   repair:
     name: Safely synchronize or remediate a P.A.E.M. branch
-    if: vars.PUCM_PAUSED != 'true'
+    if: vars.PUCM_ENABLED == 'true' && vars.PUCM_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -123,6 +123,17 @@ jobs:
             echo "has_conflicts=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Prepare a dedicated unprivileged Codex account
+        if: steps.select_pr.outputs.selected == 'true' && steps.conflict_state.outputs.has_conflicts == 'true'
+        shell: bash
+        run: |
+          sudo adduser --system --home /home/guest --shell /bin/bash --group guest
+          sudo usermod -a -G guest runner
+          sudo usermod -a -G runner guest
+          sudo chown -R runner:guest "$GITHUB_WORKSPACE"
+          sudo chmod -R g+rwX "$GITHUB_WORKSPACE"
+          sudo find "$GITHUB_WORKSPACE" -type d -exec chmod g+s {} +
+
       - name: Resolve only the recorded merge conflicts
         if: steps.select_pr.outputs.selected == 'true' && steps.conflict_state.outputs.has_conflicts == 'true'
         uses: openai/codex-action@v1
@@ -131,7 +142,8 @@ jobs:
           prompt-file: .github/pucm/CONFLICT_PROMPT.md
           output-file: ${{ runner.temp }}/pucm-conflict-report.md
           permission-profile: ":workspace"
-          safety-strategy: drop-sudo
+          safety-strategy: unprivileged-user
+          codex-user: guest
         env:
           CONFLICT_FILE: ${{ runner.temp }}/pucm-conflict-paths.txt
 

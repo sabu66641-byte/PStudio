@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   develop:
-    if: vars.PAEM_PAUSED != 'true'
+    if: vars.PAEM_ENABLED == 'true' && vars.PAEM_PAUSED != 'true'
     name: Observe, analyze, plan, develop and verify
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -57,6 +57,17 @@ jobs:
           python -m pip install -r requirements.txt
           npm install --package-lock=false --ignore-scripts --no-audit --no-fund
 
+      - name: Prepare a dedicated unprivileged Codex account
+        if: steps.credentials.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          sudo adduser --system --home /home/guest --shell /bin/bash --group guest
+          sudo usermod -a -G guest runner
+          sudo usermod -a -G runner guest
+          sudo chown -R runner:guest "$GITHUB_WORKSPACE"
+          sudo chmod -R g+rwX "$GITHUB_WORKSPACE"
+          sudo find "$GITHUB_WORKSPACE" -type d -exec chmod g+s {} +
+
       - name: Run P.A.E.M. bounded engineering cycle
         if: steps.credentials.outputs.enabled == 'true'
         id: paem
@@ -66,7 +77,8 @@ jobs:
           prompt-file: .github/paem/PROMPT.md
           output-file: codex-final.md
           permission-profile: ":workspace"
-          safety-strategy: drop-sudo
+          safety-strategy: unprivileged-user
+          codex-user: guest
 
       - name: Validate patch scope and run regression suites
         if: steps.credentials.outputs.enabled == 'true'
