@@ -2367,6 +2367,29 @@ test('PS compile diagnostics focus the corresponding source line in the editor',
   assert.ok(html.includes('if(location)focusEditorLine(Number(location[1]))'));
 });
 
+test('2D runtime interleaves owner draw commands with scene sprites in stable sort order', () => {
+  const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
+  const drawStart = engine.indexOf('function drawScene(commandsByObject)');
+  const drawEnd = engine.indexOf('function collides(', drawStart);
+  const drawScene = engine.slice(drawStart, drawEnd);
+  assert.ok(drawScene.includes('for(const entry of orderedObjects)'));
+  assert.ok(drawScene.includes('for(const draw of commandsByObject.get(object.id)||[])draw2DCommand(draw)'));
+  assert.ok(!drawScene.includes('for(const list of commandsByObject.values())'));
+  assert.ok(drawScene.includes('camera2D?.apply?.(ctx)'));
+});
+
+test('2D collision broadphase uses bounded spatial cells and deterministic candidate order', () => {
+  const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
+  const start = engine.indexOf('function updateCollisions()');
+  const end = engine.indexOf('function ', start + 20);
+  const update = engine.slice(start, end);
+  assert.ok(update.includes('const cellSize=128'));
+  assert.ok(update.includes('maxCellsPerCollider=256'));
+  assert.ok(update.includes('candidatePairs'));
+  assert.ok(update.includes('orderedPairs'));
+  assert.ok(update.includes('collides(a,b)'));
+});
+
 test('PS editor consumes structured UTF-16 diagnostics and supports live analysis', () => {
   const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
   const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
@@ -2395,4 +2418,12 @@ test('Python is exposed as a secondary project build-tool language without chang
   assert.ok(appSource.includes('language_id="python"'));
   assert.ok(adapter.includes('MAX_PYTHON_SOURCE_BYTES = 128 * 1024'));
   assert.ok(adapter.includes('MAX_PYTHON_AST_NODES = 25000'));
+});
+
+test('2D core is loaded before runtime and the editor preview shares the same camera transform', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
+  assert.ok(html.includes('/static/pstudio_2d.js?v=20261205-2d-core-v1'));
+  assert.ok(html.includes('camera2D?.apply?.(ctx)'));
+  assert.ok(engine.includes("case 'set_camera_2d': if(a.length===3)"));
 });
