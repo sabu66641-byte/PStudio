@@ -66,5 +66,5 @@ test('ps ECS grammar and AST nodes are documented as game-only declarations', ()
   assert.match(app, /"type": "SystemDef"/);
   assert.match(app, /MemberExpr/);
   assert.match(app, /MemberCompoundAssignment/);
-  assert.match(app, /validate_ast\(tree, allow_game=True, external_components=external\)/);
+  assert.match(app, /validate_ast\(tree, allow_game=allow_game, external_components=external_components\)/);
 });
