@@ -68,3 +68,15 @@ test('ps ECS grammar and AST nodes are documented as game-only declarations', ()
   assert.match(app, /MemberCompoundAssignment/);
   assert.match(app, /validate_ast\(tree, allow_game=allow_game, external_components=external_components\)/);
 });
+
+test('PS editor exposes definition, references and rename actions', () => {
+  const html = fs.readFileSync(path.join(root, 'templates', 'index.html'), 'utf8');
+  for (const name of ['requestEditorDefinition', 'requestEditorReferences', 'renameEditorSymbol']) {
+    assert.ok(html.includes(name), 'missing editor action: ' + name);
+  }
+  assert.ok(html.includes('Shift+F12'));
+  assert.ok(html.includes('Ctrl+Shift+R'));
+  for (const route of ['/definition', '/references', '/rename']) {
+    assert.ok(app.includes('@app.route("' + route + '"'));
+  }
+});
