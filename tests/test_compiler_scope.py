@@ -191,6 +191,24 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             self.assertNotEqual(compiled.returncode, 0, msg="The deliberately incompatible comparison unexpectedly compiled.")
             self.assertRegex(compiled.stderr, r"main\.ps:3(?::|\b)")
 
+    def test_generated_cpp_qualifies_standard_library_symbols(self):
+        source = (
+            'values = [1, 2]\\n'
+            'message = "ready"\\n'
+            'ps len(values)\\n'
+            'ps message\\n'
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+
+        self.assertNotIn("using namespace std;", cpp)
+        self.assertIn("std::vector<int>", cpp)
+        self.assertIn("std::string", cpp)
+        self.assertIn("std::optional", cpp)
+        self.assertIn("std::cout", cpp)
+        self.assertEqual(self.compile_and_run(source), ["2", "ready"])
+
     def test_range_loops_lower_to_allocation_free_counted_loops(self):
         source = (
             "total = 0\n"
