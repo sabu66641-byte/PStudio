@@ -2662,6 +2662,8 @@ class PsFunction:
 class PsInterpreter:
 
     def __init__(self, tree):
+        if isinstance(tree, dict) and tree.get('kind') == 'PStudioTypedIR':
+            tree = tree.get('ast', {})
         self.tree = tree
         self.globals = {}
         self.functions = {}
@@ -3398,11 +3400,13 @@ PSTUDIO_LANGUAGES = LanguageRegistry()
 
 def _compile_ps_source(source, source_name):
     tree = parse(tokenize(source))
-    validate_ast(tree)
+    typed_ir = build_typed_ir(tree, source_name=source_name)
     return {
         "success": True,
-        "cpp": generate_cpp(tree, source_name),
+        "cpp": generate_cpp(typed_ir, source_name),
         "mode": "cpp17",
+        "ir_version": typed_ir["version"],
+        "symbol_count": len(typed_ir["symbols"]),
     }
 
 
@@ -3488,12 +3492,14 @@ def analyze_ps_source():
         })
     try:
         tree = parse(tokenize(source))
-        validate_ast(tree)
+        typed_ir = build_typed_ir(tree, source_name=source_name)
         return jsonify({
             "success": True,
             "language": "ps",
             "filename": source_name,
             "diagnostics": [],
+            "ir_version": typed_ir["version"],
+            "symbols": typed_ir["symbols"],
         })
     except Exception as exc:
         return jsonify({
