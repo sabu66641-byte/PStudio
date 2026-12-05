@@ -8,6 +8,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
+from pathlib import PurePosixPath
 from typing import Any
 
 API = "https://api.github.com"
@@ -18,6 +19,11 @@ BLOCKED_FILES = {
     "requirements.txt", "pyproject.toml", "package.json", "package-lock.json",
     "Procfile", "Dockerfile", "render.yaml", "CMakeLists.txt", ".gitignore",
 }
+ALLOWED_ROOTS = {
+    "static", "tests", "docs", "examples", "templates",
+    "pstudio", "native", "src",
+}
+ALLOWED_ROOT_FILES = {"app.py"}
 
 
 def api_get(path: str, token: str) -> Any:
@@ -41,7 +47,7 @@ def check_pr(pr: dict[str, Any], repository: str, expected_sha: str) -> list[str
         errors.append("PR is not open")
     if base.get("ref") != "main":
         errors.append("base branch is not main")
-    if head.get("ref", "").startswith("paem/") is False:
+    if not head.get("ref", "").startswith("paem/"):
         errors.append("head branch is not in the paem/ namespace")
     if (head.get("repo") or {}).get("full_name") != repository:
         errors.append("head repository is not the canonical repository")
@@ -61,9 +67,12 @@ def check_files(files: list[dict[str, Any]]) -> list[str]:
     changed_lines = 0
     for item in files:
         name = item.get("filename", "")
+        path = PurePosixPath(name)
         if name.startswith(BLOCKED_PREFIXES) or name in BLOCKED_FILES:
             errors.append(f"protected path changed: {name}")
-        if any(part in {"node_modules", "dist", "build", "__pycache__"} for part in name.split("/")):
+        elif path.parts[0] not in ALLOWED_ROOTS and name not in ALLOWED_ROOT_FILES:
+            errors.append(f"path outside authorized roots: {name}")
+        if any(part in {"node_modules", "dist", "build", "__pycache__"} for part in path.parts):
             errors.append(f"generated path changed: {name}")
         changed_lines += int(item.get("additions") or 0) + int(item.get("deletions") or 0)
     if changed_lines > MAX_CHANGED_LINES:
