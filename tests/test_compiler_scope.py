@@ -156,9 +156,9 @@ class CompilerScopeRegressionTests(unittest.TestCase):
                 )
 
     def test_generated_cpp_uses_safe_ps_source_basename(self):
-        tree = app.parse(app.tokenize("ps 1\\n"))
+        tree = app.parse(app.tokenize("ps 1\n"))
 
-        cpp = app.generate_cpp(tree, "Scripts\\\\player.ps")
+        cpp = app.generate_cpp(tree, "Scripts\\player.ps")
         self.assertIn('#line 1 "player.ps"', cpp)
 
         sanitized = app.generate_cpp(tree, '../../bad".ps')
