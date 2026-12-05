@@ -110,20 +110,6 @@ def run_process_bounded(args, *, input_text=None, timeout=30,
 
     return subprocess.CompletedProcess(args, returncode, stdout_text, stderr_text)
 
-try:
-    from discord_runtime import DiscordBot, DiscordError
-    PS_DISCORD_AVAILABLE = True
-except ImportError:
-    try:
-        # これまでの ps_discord.py というファイル名も利用できる。
-        from ps_discord import DiscordBot, DiscordError
-        PS_DISCORD_AVAILABLE = True
-    except ImportError:
-        DiscordBot = None
-        DiscordError = Exception
-        PS_DISCORD_AVAILABLE = False
-
-
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
@@ -171,10 +157,9 @@ def limit_source_processing_concurrency(view):
 
 MAX_PS_SOURCE_BYTES = 512 * 1024
 MAX_PS_STDIN_BYTES = 128 * 1024
-MAX_DISCORD_CONTENT_CHARS = 2000
 
-# Public deployment safety gates. These remain fail-closed until a real OS-level
-# sandbox and authenticated per-tenant Discord control plane are implemented.
+# Public deployment safety gate. This remains fail-closed until a real OS-level
+# sandbox is implemented.
 UNSANDBOXED_PS_RUN_ENABLED = False
 
 
@@ -196,22 +181,6 @@ def request_too_large(_error):
 
 def source_size_bytes(source):
     return len(source.encode("utf-8"))
-
-
-discord_bot = None
-discord_bot_lock = threading.Lock()
-
-
-def get_discord_bot():
-    global discord_bot
-    with discord_bot_lock:
-        return discord_bot
-
-
-def set_discord_bot(bot):
-    global discord_bot
-    with discord_bot_lock:
-        discord_bot = bot
 
 
 @app.route("/")
@@ -874,10 +843,6 @@ BUILTIN_FUNCTIONS = {
     "len": 1,
     "range": (1, 3),
     "input": (0, 1),
-} | {name: None for name in DISCORD_FUNCTIONS} if "DISCORD_FUNCTIONS" in globals() else {
-    "len": 1,
-    "range": (1, 3),
-    "input": (0, 1),
 }
 
 COMPOUND_OPERATORS = {"+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="}
@@ -1090,10 +1055,10 @@ def validate_ast(tree, allow_game=False, external_components=None):
 
     game_functions = GAME_FUNCTIONS if allow_game else {}
     if allow_game:
-        # Browser game scripts deliberately exclude stdin and Discord/network side effects.
+        # Browser game scripts deliberately exclude stdin and external network side effects.
         known_calls = (set(BUILTIN_FUNCTIONS) - {"input"}) | set(functions) | set(game_functions)
     else:
-        known_calls = set(BUILTIN_FUNCTIONS) | set(functions) | set(DISCORD_FUNCTIONS)
+        known_calls = set(BUILTIN_FUNCTIONS) | set(functions)
     declared = {}
 
     # Game callbacks may refer to script-level state declared elsewhere in the file.
@@ -2114,15 +2079,11 @@ Scope: this is a native ECS module/sample executable, not yet a complete PStudio
 
 
 # ====================================================
-# ps Discord Runtime
+# PS Interpreter Runtime
 # ====================================================
 
-MAX_DISCORD_PS_STEPS = 100000
-MAX_DISCORD_PS_OUTPUT_BYTES = 1024 * 1024
-
-_ps_discord_bot = None
-_ps_discord_lock = threading.Lock()
-_ps_discord_handlers = {}
+PS_INTERPRETER_MAX_STEPS = 100000
+PS_INTERPRETER_MAX_OUTPUT_BYTES = 1024 * 1024
 
 
 class PsReturnSignal(Exception):
@@ -2169,7 +2130,7 @@ class PsFunction:
             self.interpreter._end_execution()
 
 
-class PsDiscordInterpreter:
+class PsInterpreter:
 
     def __init__(self, tree):
         self.tree = tree
@@ -2177,8 +2138,8 @@ class PsDiscordInterpreter:
         self.functions = {}
         self.output = []
         self.output_bytes = 0
-        self.max_output_bytes = MAX_DISCORD_PS_OUTPUT_BYTES
-        self.max_steps = MAX_DISCORD_PS_STEPS
+        self.max_output_bytes = PS_INTERPRETER_MAX_OUTPUT_BYTES
+        self.max_steps = PS_INTERPRETER_MAX_STEPS
         self._execution_depth = 0
         self._execution_steps = 0
         self._if_chain_end = 0
@@ -2202,7 +2163,7 @@ class PsDiscordInterpreter:
         self._execution_steps += 1
         if self._execution_steps > self.max_steps:
             raise Exception(
-                f"Discord ps実行が命令上限（{self.max_steps}）を超えたため停止しました。"
+                f"PS実行が命令上限（{self.max_steps}）を超えたため停止しました。"
             )
 
     def eval_expr(self, node, env):
@@ -2440,7 +2401,6 @@ class PsDiscordInterpreter:
         )
 
     def call_builtin(self, name, args, env):
-        global _ps_discord_bot
 
         if name == "len":
             if len(args) != 1:
@@ -2477,451 +2437,6 @@ class PsDiscordInterpreter:
             return input()
 
         # ================================================
-        # Discord: start
-        # ================================================
-
-        if name == "discord_start":
-            if not PS_DISCORD_AVAILABLE:
-                raise Exception(
-                    "discord_runtime.py が利用できません。"
-                )
-
-            if len(args) != 1 or not args[0]:
-                raise Exception(
-                    "discord_start() にはBot Tokenが必要です。"
-                )
-
-            with _ps_discord_lock:
-                if _ps_discord_bot is not None:
-                    return True
-
-                bot = DiscordBot(
-                    str(args[0])
-                )
-
-                for event_name, fn in list(
-                    _ps_discord_handlers.items()
-                ):
-                    self._attach_discord_handler(
-                        bot,
-                        event_name,
-                        fn
-                    )
-
-                _ps_discord_bot = bot
-
-                def runner():
-                    global _ps_discord_bot
-
-                    try:
-                        bot.start(
-                            background=False
-                        )
-
-                    except Exception as e:
-                        print(
-                            f"[ps Discord] {e}"
-                        )
-
-                    finally:
-                        with _ps_discord_lock:
-                            if _ps_discord_bot is bot:
-                                _ps_discord_bot = None
-
-                threading.Thread(
-                    target=runner,
-                    daemon=True
-                ).start()
-
-            return True
-
-        # ================================================
-        # Discord: stop
-        # ================================================
-
-        if name == "discord_stop":
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-                _ps_discord_bot = None
-
-            if bot is not None:
-                try:
-                    bot.stop()
-                except Exception:
-                    pass
-
-            return True
-
-        # ================================================
-        # Discord: status
-        # ================================================
-
-        if name == "discord_status":
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                return {
-                    "running": False
-                }
-
-            return {
-                "running": True
-            }
-
-        # ================================================
-        # Discord: send
-        # ================================================
-
-        if name == "discord_send":
-            if len(args) != 2:
-                raise Exception(
-                    "discord_send() は "
-                    "チャンネルIDとメッセージの2個の引数が必要です。"
-                )
-
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                raise Exception(
-                    "Discord Botが起動していません。"
-                )
-
-            channel_id = str(args[0])
-            content = str(args[1])
-
-            bot.send_message(
-                channel_id,
-                content
-            )
-
-            return True
-
-        # ================================================
-        # Discord: event handler
-        # ================================================
-
-        if name == "discord_on":
-            if len(args) != 2:
-                raise Exception(
-                    "discord_on() は "
-                    "イベント名と関数名の2個の引数が必要です。"
-                )
-
-            event_name = str(args[0])
-            function_name = str(args[1])
-
-            if function_name not in self.functions:
-                raise Exception(
-                    f"関数が見つかりません: {function_name}"
-                )
-
-            fn = self.functions[
-                function_name
-            ]
-
-            _ps_discord_handlers[
-                event_name
-            ] = fn
-
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is not None:
-                self._attach_discord_handler(
-                    bot,
-                    event_name,
-                    fn
-                )
-
-            return True
-
-        # ================================================
-        # Discord: reply
-        # ================================================
-
-        if name == "discord_reply":
-            if len(args) != 1:
-                raise Exception(
-                    "discord_reply() は "
-                    "メッセージ内容を1個指定してください。"
-                )
-
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                raise Exception(
-                    "Discord Botが起動していません。"
-                )
-
-            event = getattr(
-                bot,
-                "current_event",
-                None
-            )
-
-            if event is None:
-                raise Exception(
-                    "現在処理中のDiscordイベントがありません。"
-                )
-
-            message = getattr(
-                event,
-                "message",
-                None
-            )
-
-            if message is None:
-                raise Exception(
-                    "現在のイベントにメッセージがありません。"
-                )
-
-            channel_id = getattr(
-                message,
-                "channel_id",
-                None
-            )
-
-            if channel_id is None:
-                raise Exception(
-                    "チャンネルIDを取得できません。"
-                )
-
-            bot.send_message(
-                str(channel_id),
-                str(args[0])
-            )
-
-            return True
-
-        # ================================================
-        # Discord: message content
-        # ================================================
-
-        if name == "discord_content":
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                return ""
-
-            event = getattr(
-                bot,
-                "current_event",
-                None
-            )
-
-            if event is None:
-                return ""
-
-            message = getattr(
-                event,
-                "message",
-                None
-            )
-
-            if message is None:
-                return ""
-
-            return str(
-                getattr(
-                    message,
-                    "content",
-                    ""
-                )
-            )
-
-        # ================================================
-        # Discord: channel ID
-        # ================================================
-
-        if name == "discord_channel_id":
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                return ""
-
-            event = getattr(
-                bot,
-                "current_event",
-                None
-            )
-
-            if event is None:
-                return ""
-
-            message = getattr(
-                event,
-                "message",
-                None
-            )
-
-            if message is None:
-                return ""
-
-            return str(
-                getattr(
-                    message,
-                    "channel_id",
-                    ""
-                )
-            )
-
-        # ================================================
-        # Discord: message ID
-        # ================================================
-
-        if name == "discord_message_id":
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                return ""
-
-            event = getattr(
-                bot,
-                "current_event",
-                None
-            )
-
-            if event is None:
-                return ""
-
-            message = getattr(
-                event,
-                "message",
-                None
-            )
-
-            if message is None:
-                return ""
-
-            return str(
-                getattr(
-                    message,
-                    "id",
-                    ""
-                )
-            )
-
-        # ================================================
-        # Discord: author ID
-        # ================================================
-
-        if name == "discord_author_id":
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                return ""
-
-            event = getattr(
-                bot,
-                "current_event",
-                None
-            )
-
-            if event is None:
-                return ""
-
-            message = getattr(
-                event,
-                "message",
-                None
-            )
-
-            if message is None:
-                return ""
-
-            author = getattr(
-                message,
-                "author",
-                None
-            )
-
-            if author is None:
-                return ""
-
-            return str(
-                getattr(
-                    author,
-                    "id",
-                    ""
-                )
-            )
-
-        # ================================================
-        # Discord: guild ID
-        # ================================================
-
-        if name == "discord_guild_id":
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                return ""
-
-            event = getattr(
-                bot,
-                "current_event",
-                None
-            )
-
-            if event is None:
-                return ""
-
-            message = getattr(
-                event,
-                "message",
-                None
-            )
-
-            if message is None:
-                return ""
-
-            guild_id = getattr(
-                message,
-                "guild_id",
-                None
-            )
-
-            if guild_id is None:
-                return ""
-
-            return str(guild_id)
-
-        # ================================================
-        # Discord: event
-        # ================================================
-
-        if name == "discord_event":
-            if len(args) != 1:
-                raise Exception(
-                    "discord_event() は "
-                    "イベント名を1個指定してください。"
-                )
-
-            event_name = str(args[0])
-
-            with _ps_discord_lock:
-                bot = _ps_discord_bot
-
-            if bot is None:
-                return False
-
-            return (
-                getattr(
-                    bot,
-                    "current_event_name",
-                    ""
-                )
-                == event_name
-            )
-
-        # ================================================
         # User function
         # ================================================
 
@@ -2931,107 +2446,6 @@ class PsDiscordInterpreter:
         raise Exception(
             f"未定義の関数です: {name}"
         )
-
-    def _attach_discord_handler(
-        self,
-        bot,
-        event_name,
-        fn
-    ):
-        def callback(event):
-            try:
-                bot.current_event = event
-                bot.current_event_name = event_name
-
-                args = []
-
-                if event_name == "message":
-                    args = [
-                        self._discord_message_dict(
-                            event
-                        )
-                    ]
-
-                fn.call(args)
-
-            except Exception as e:
-                print(
-                    f"[ps Discord handler:{event_name}] "
-                    f"{e}"
-                )
-
-        bot.on(
-            event_name,
-            callback
-        )
-
-    def _discord_message_dict(self, event):
-        message = getattr(
-            event,
-            "message",
-            None
-        )
-
-        if message is None:
-            return {}
-
-        author = getattr(
-            message,
-            "author",
-            None
-        )
-
-        return {
-            "content": getattr(
-                message,
-                "content",
-                ""
-            ),
-            "channel_id": str(
-                getattr(
-                    message,
-                    "channel_id",
-                    ""
-                )
-            ),
-            "message_id": str(
-                getattr(
-                    message,
-                    "id",
-                    ""
-                )
-            ),
-            "author_id": (
-                str(
-                    getattr(
-                        author,
-                        "id",
-                        ""
-                    )
-                )
-                if author is not None
-                else ""
-            ),
-            "guild_id": (
-                str(
-                    getattr(
-                        message,
-                        "guild_id",
-                        ""
-                    )
-                )
-                if getattr(
-                    message,
-                    "guild_id",
-                    None
-                ) is not None
-                else ""
-            )
-        }
-
-    # ====================================================
-    # Execution
-    # ====================================================
 
     def assign_target(self, target, value, env):
         if target.get("type") == "Variable":
@@ -3061,7 +2475,7 @@ class PsDiscordInterpreter:
             separator_bytes = 1 if self.output else 0
             if self.output_bytes + separator_bytes + text_bytes > self.max_output_bytes:
                 raise Exception(
-                    f"Discord ps出力が上限（{self.max_output_bytes} bytes）を超えました。"
+                    f"PS出力が上限（{self.max_output_bytes} bytes）を超えました。"
                 )
 
             self.output.append(text)
@@ -3309,55 +2723,6 @@ class PsDiscordInterpreter:
             self._end_execution()
 
 
-# ====================================================
-# Discord feature detection
-# ====================================================
-
-DISCORD_FUNCTIONS = {
-    "discord_start",
-    "discord_stop",
-    "discord_status",
-    "discord_send",
-    "discord_on",
-    "discord_reply",
-    "discord_content",
-    "discord_channel_id",
-    "discord_message_id",
-    "discord_author_id",
-    "discord_guild_id",
-    "discord_event"
-}
-
-
-def contains_discord_features(tree):
-    def walk(node):
-        if isinstance(node, dict):
-            if (
-                node.get("type") == "CallExpr"
-                and node.get("name")
-                in DISCORD_FUNCTIONS
-            ):
-                return True
-
-            return any(
-                walk(value)
-                for value in node.values()
-            )
-
-        if isinstance(node, list):
-            return any(
-                walk(value)
-                for value in node
-            )
-
-        return False
-
-    return walk(tree)
-
-
-# ====================================================
-# PStudio Game Engine: source -> validated AST
-# ====================================================
 
 @app.route("/game/prepare", methods=["POST"])
 @limit_source_processing_concurrency
@@ -3502,8 +2867,6 @@ def compile_code():
     try:
         tree = parse(tokenize(source))
         validate_ast(tree)
-        if contains_discord_features(tree):
-            return jsonify({"success": False, "error": "Discordイベント機能は通常のC++17コンパイル対象ではありません。/run のps Runtimeで実行してください。"}), 400
         return jsonify({"success": True, "cpp": generate_cpp(tree), "mode": "cpp17"})
     except Exception as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
@@ -3567,28 +2930,6 @@ def run_code():
 
         # C++ backend と ps Runtime の両方で共通する意味検査を行う。
         validate_ast(tree)
-
-        if contains_discord_features(tree):
-            if not PS_DISCORD_AVAILABLE:
-                return jsonify({
-                    "success": False,
-                    "error": (
-                        "discord_runtime.py "
-                        "が利用できません。"
-                    )
-                }), 500
-
-            interpreter = PsDiscordInterpreter(
-                tree
-            )
-
-            output = interpreter.run()
-
-            return jsonify({
-                "success": True,
-                "output": output,
-                "mode": "ps"
-            })
 
         cpp_code = generate_cpp(tree)
 
@@ -3655,40 +2996,6 @@ def run_code():
             "error": str(e)
         }), 400
 
-
-# ====================================================
-# REST Discord API — fail-closed public deployment
-# ====================================================
-
-@app.route("/discord/status", methods=["GET"])
-def discord_status():
-    return unavailable_public_runtime_feature(
-        "Discord APIは、ユーザー認証・Bot所有権・テナント分離が実装されるまで公開環境では無効です。"
-    )
-
-
-@app.route("/discord/start", methods=["POST"])
-def discord_start():
-    # Do not read, retain, or pass through a caller-supplied Bot token.
-    return unavailable_public_runtime_feature(
-        "Discord Botの起動は、認証と所有権管理が実装されるまで無効です。"
-    )
-
-
-@app.route("/discord/stop", methods=["POST"])
-def discord_stop():
-    # A caller must never be able to stop another user's process-global Bot.
-    return unavailable_public_runtime_feature(
-        "Discord Botの停止は、認証と所有権管理が実装されるまで無効です。"
-    )
-
-
-@app.route("/discord/send", methods=["POST"])
-def discord_send():
-    # No shared Bot is reachable through the public HTTP API.
-    return unavailable_public_runtime_feature(
-        "Discordメッセージ送信は、認証と所有権管理が実装されるまで無効です。"
-    )
 
 
 # ====================================================
