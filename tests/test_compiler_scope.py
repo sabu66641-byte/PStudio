@@ -236,19 +236,19 @@ class CompilerScopeRegressionTests(unittest.TestCase):
 
     def test_2d_physics_apis_validate_inside_game_lifecycle_functions(self):
         source = (
-            "func update(dt)\\n"
-            '    physics_create_body_2d("player", 0, 0, 16, 16, 1.0)\\n'
-            '    physics_set_velocity_2d("player", 20, 0)\\n'
-            '    physics_apply_force_2d("player", 0, -100)\\n'
-            "    physics_step_2d(dt)\\n"
-            '    state = physics_get_state_2d("player")\\n'
-            '    physics_destroy_body_2d("temporary")\\n'
+            "func update(dt)\n"
+            '    physics_create_body_2d("player", 0, 0, 16, 16, 1.0)\n'
+            '    physics_set_velocity_2d("player", 20, 0)\n'
+            '    physics_apply_force_2d("player", 0, -100)\n'
+            "    physics_step_2d(dt)\n"
+            '    state = physics_get_state_2d("player")\n'
+            '    physics_destroy_body_2d("temporary")\n'
         )
         tree = app.parse(app.tokenize(source))
         app.validate_ast(tree, allow_game=True)
 
     def test_2d_physics_api_rejects_wrong_arity(self):
-        source = 'func update(dt)\\n    physics_step_2d()\\n'
+        source = 'func update(dt)\n    physics_step_2d()\n'
         with self.assertRaisesRegex(Exception, "引数"):
             app.validate_ast(app.parse(app.tokenize(source)), allow_game=True)
 
