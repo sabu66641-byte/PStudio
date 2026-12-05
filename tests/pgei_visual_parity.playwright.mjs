@@ -495,7 +495,8 @@ async function capturePGEIAlternative() {
           skyPaletteTop: studioProfile.skyTop,
           skyPaletteMid: studioProfile.skyMid,
           skyPaletteHorizon: studioProfile.horizon,
-          skyPaletteGround: studioProfile.ground
+          skyPaletteGround: studioProfile.ground,
+          skyPaletteId: -1
         })
       });
       window.PStudioPGEI = pgei;
