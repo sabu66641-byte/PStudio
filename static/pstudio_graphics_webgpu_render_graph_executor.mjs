@@ -137,8 +137,15 @@ function fullscreenFragment(stage, inputCount) {
     ? Array.from({ length: inputCount }, (_, index) => `
       fn sampleInput${index}(uv: vec2<f32>) -> vec4<f32> {
         let dimensions = vec2<i32>(textureDimensions(input${index}));
-        let coordinate = clamp(vec2<i32>(uv * vec2<f32>(dimensions)), vec2<i32>(0), dimensions - vec2<i32>(1));
-        return textureLoad(input${index}, coordinate, 0);
+        let position = uv * vec2<f32>(dimensions) - vec2<f32>(0.5);
+        let base = vec2<i32>(floor(position));
+        let blend = fract(position);
+        let maximum = dimensions - vec2<i32>(1);
+        let c00 = textureLoad(input${index}, clamp(base, vec2<i32>(0), maximum), 0);
+        let c10 = textureLoad(input${index}, clamp(base + vec2<i32>(1, 0), vec2<i32>(0), maximum), 0);
+        let c01 = textureLoad(input${index}, clamp(base + vec2<i32>(0, 1), vec2<i32>(0), maximum), 0);
+        let c11 = textureLoad(input${index}, clamp(base + vec2<i32>(1, 1), vec2<i32>(0), maximum), 0);
+        return mix(mix(c00, c10, blend.x), mix(c01, c11, blend.x), blend.y);
       }`).join("\n")
     : "";
   let body = "";
