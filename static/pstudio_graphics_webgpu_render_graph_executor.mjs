@@ -139,7 +139,7 @@ function fullscreenFragment(stage, inputCount) {
         let dimensions = vec2<i32>(textureDimensions(input${index}));
         let coordinate = clamp(vec2<i32>(uv * vec2<f32>(dimensions)), vec2<i32>(0), dimensions - vec2<i32>(1));
         return textureLoad(input${index}, coordinate, 0);
-      }`).join("\\n")
+      }`).join("\n")
     : "";
   let body = "";
   switch (stage) {
@@ -325,8 +325,8 @@ function fullscreenFragment(stage, inputCount) {
         let opaqueColor = ${sample(0)}.rgb;
         let reflection = ${sample(2)}.rgb;
         let sky = ${sample(3)}.rgb;
-        if (waterCoverage <= 0.001) { return vec4<f32>(opaqueColor, 1.0); }
         let sceneDepth = ${sample(1)}.r;
+        if (waterCoverage <= 0.001) { return vec4<f32>(opaqueColor, 1.0); }
         let dimensions = vec2<i32>(textureDimensions(input1));
         let pixel = vec2<i32>(input.position.xy);
         let left = textureLoad(input1, clamp(pixel + vec2<i32>(-1, 0), vec2<i32>(0), dimensions - vec2<i32>(1)), 0).r;
