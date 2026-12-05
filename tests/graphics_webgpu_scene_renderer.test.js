@@ -335,6 +335,11 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   assert.ok(shadowFunction.includes('visibility / 9.0'));
   assert.ok(shadowFunction.includes('return select(1.0, visibility / 9.0, enabled && inBounds)'));
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /max\(distance \* distance, 0\.01\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let diffuseFresnel = fresnelSchlick\(ndotv,/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /\(vec3<f32>\(1\.0\) - diffuseFresnel\) \* \(1\.0 - metallic\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let clearcoatAttenuation = vec3<f32>\(1\.0\) - clearcoat \* clearcoatFresnel/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /direct = direct \* clearcoatAttenuation \+/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /ambient = ambient \* clearcoatAttenuation \+/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let specularOcclusion = clamp\(pow\(/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /diffuseAmbient \* ambientOcclusion \+ specularIbl/);
   assert.equal(shadowFunction.includes('if ('), false, 'shadow comparison sampling must remain outside non-uniform control flow');
