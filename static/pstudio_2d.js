@@ -229,6 +229,7 @@
       this.broadphase=new SpatialHash2D({cellSize,maxCellsPerBounds:512});
       this.bodies=new Map();this.nextId=1;this.accumulator=0;this.droppedTime=0;
       this.contacts=new Map();this.listeners=new Set();this.stepping=false;this.dispatching=false;
+      this.lastPairCount=0;this.lastContactCount=0;this.lastSubsteps=0;
     }
     createBody(options={}){
       if(this.bodies.size>=this.maxBodies)throw new RangeError('PhysicsWorld2D body limit exceeded.');
@@ -242,6 +243,8 @@
         mass,invMass:mass?1/mass:0,
         restitution:clamp(finite(options.restitution,0),0,1),
         friction:clamp(finite(options.friction,0.4),0,2),
+        categoryBits:clamp(Math.trunc(finite(options.categoryBits,1)),0,65535),
+        maskBits:clamp(Math.trunc(finite(options.maskBits,65535)),0,65535),
         linearDamping:clamp(finite(options.linearDamping,0),0,100),
         gravityScale:clamp(finite(options.gravityScale,1),-10,10),
         fixedRotation:!!options.fixedRotation,sensor:!!options.sensor,
@@ -255,6 +258,7 @@
     }
     getBody(id){return this.bodies.get(Number(id))||null;}
     setVelocity(bodyOrId,x,y){const b=this._body(bodyOrId);b.vx=finite(x);b.vy=finite(y);return b;}
+    setCollisionFilter(bodyOrId,categoryBits,maskBits){const b=this._body(bodyOrId);b.categoryBits=clamp(Math.trunc(finite(categoryBits,1)),0,65535);b.maskBits=clamp(Math.trunc(finite(maskBits,65535)),0,65535);return b;}
     applyForce(bodyOrId,x,y){const b=this._body(bodyOrId);if(b.type==='dynamic'){b.forceX+=finite(x);b.forceY+=finite(y);}return b;}
     onCollision(callback){if(typeof callback!=='function')throw new TypeError('Collision listener must be a function.');this.listeners.add(callback);return()=>this.listeners.delete(callback);}
     _body(value){const body=typeof value==='object'?this.bodies.get(value?.id):this.bodies.get(Number(value));if(!body)throw new TypeError('Physics body does not belong to this world.');return body;}
@@ -316,14 +320,16 @@
         b.x+=b.vx*dt;b.y+=b.vy*dt;b.forceX=0;b.forceY=0;
       }else{b.forceX=0;b.forceY=0;if(b.type==='kinematic'){b.x+=b.vx*dt;b.y+=b.vy*dt;}}
       const pairs=this.broadphase.pairs(bodies,b=>this._bounds(b)),next=new Map(),manifolds=[];
+      this.lastPairCount+=pairs.length;
       for(const [i,j] of pairs){const a=bodies[i],b=bodies[j];if(a.type==='static'&&b.type==='static')continue;
+        if((a.maskBits&b.categoryBits)===0||(b.maskBits&a.categoryBits)===0)continue;
         const m=this._manifold(a,b);if(!m)continue;const key=a.id+':'+b.id;next.set(key,{a,b,normal:m.normal,penetration:m.penetration,sensor:a.sensor||b.sensor});manifolds.push(next.get(key));}
       for(let iteration=0;iteration<this.velocityIterations;iteration++)for(const c of manifolds)if(!c.sensor)this._resolveVelocity(c.a,c.b,c.normal);
       for(let iteration=0;iteration<this.positionIterations;iteration++)for(const c of manifolds)if(!c.sensor)this._resolvePosition(c.a,c.b,c.normal,c.penetration);
       const events=[];
       for(const [key,c] of next)events.push({type:this.contacts.has(key)?'stay':'begin',bodyA:c.a,bodyB:c.b,normal:{...c.normal},penetration:c.penetration,sensor:c.sensor});
       for(const [key,c] of this.contacts)if(!next.has(key))events.push({type:'end',bodyA:c.a,bodyB:c.b,normal:{...c.normal},penetration:0,sensor:c.sensor});
-      this.contacts=next;
+      this.contacts=next;this.lastContactCount=next.size;
       return events;
     }
     step(deltaTime){
@@ -331,22 +337,24 @@
       const dt=clamp(finite(deltaTime),0,0.25);this.accumulator+=dt;
       const maxAccum=this.fixedTimeStep*this.maxSubSteps;
       if(this.accumulator>maxAccum){this.droppedTime+=this.accumulator-maxAccum;this.accumulator=maxAccum;}
-      const events=[];let substeps=0;this.stepping=true;
+      const events=[];let substeps=0;this.lastPairCount=0;this.lastContactCount=this.contacts.size;this.stepping=true;
       try{while(this.accumulator+1e-12>=this.fixedTimeStep&&substeps<this.maxSubSteps){events.push(...this._substep(this.fixedTimeStep));this.accumulator-=this.fixedTimeStep;substeps++;}}
       finally{this.stepping=false;}
       // Dispatch only after solver iteration; callbacks may safely mutate the world.
+      this.lastSubsteps=substeps;
       this.dispatching=true;
       try{for(const event of events)for(const listener of [...this.listeners])listener(event);}
       finally{this.dispatching=false;}
-      return{substeps,alpha:this.accumulator/this.fixedTimeStep,events,droppedTime:this.droppedTime};
+      return{substeps,alpha:this.accumulator/this.fixedTimeStep,events,droppedTime:this.droppedTime,stats:this.getStats()};
     }
+    getStats(){return{bodyCount:this.bodies.size,broadphasePairs:this.lastPairCount,contacts:this.lastContactCount,substeps:this.lastSubsteps,droppedTime:this.droppedTime,accumulator:this.accumulator};}
     queryAABB(bounds,maxResults=1024){
       const limit=clamp(Math.trunc(finite(maxResults,1024)),1,50000),result=[];
       for(const b of this.bodies.values()){if(!b.enabled)continue;const r=this._bounds(b);
         if(r.x<=bounds.x+bounds.w&&r.x+r.w>=bounds.x&&r.y<=bounds.y+bounds.h&&r.y+r.h>=bounds.y){result.push(b);if(result.length>=limit)break;}}
       return result;
     }
-    clear(){this.bodies.clear();this.contacts.clear();this.listeners.clear();this.accumulator=0;this.droppedTime=0;this.nextId=1;this.stepping=false;this.dispatching=false;}
+    clear(){this.bodies.clear();this.contacts.clear();this.listeners.clear();this.accumulator=0;this.droppedTime=0;this.nextId=1;this.stepping=false;this.dispatching=false;this.lastPairCount=0;this.lastContactCount=0;this.lastSubsteps=0;}
   }
 
   class NavigationGrid2D {
@@ -491,12 +499,14 @@
   }
   function physicsDestroyBody2D(name){const key=String(name||'');const body=physicsHandles.get(key);if(!body)return false;physicsHandles.delete(key);return physicsWorld.destroyBody(body);}
   function physicsSetVelocity2D(name,x,y){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.setVelocity(body,x,y);return true;}
+  function physicsSetFilter2D(name,categoryBits,maskBits){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.setCollisionFilter(body,categoryBits,maskBits);return true;}
   function physicsApplyForce2D(name,x,y){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.applyForce(body,x,y);return true;}
   function physicsGetState2D(name){const body=physicsHandles.get(String(name||''));return body?[body.x,body.y,body.vx,body.vy]:[];}
+  function physicsGetStats2D(){const stats=physicsWorld.getStats();return[stats.bodyCount,stats.broadphasePairs,stats.contacts,stats.substeps,stats.droppedTime];}
   function resetPhysicsWorld2D(){physicsHandles.clear();physicsWorld.clear();return true;}
   window.PStudio2D=Object.freeze({
     Camera2D,TileMap2D,SpriteAnimation2D,SpatialHash2D,PhysicsWorld2D,NavigationGrid2D,
-    computePixelPerfectViewport,drawLights,physicsWorld,resetPhysicsWorld2D,physicsCreateBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsApplyForce2D,physicsGetState2D,
+    computePixelPerfectViewport,drawLights,physicsWorld,resetPhysicsWorld2D,physicsCreateBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsSetFilter2D,physicsApplyForce2D,physicsGetState2D,physicsGetStats2D,
     getCamera:()=>camera,
     createCamera:options=>new Camera2D(options),
     createTileMap,getTileMap,removeTileMap,setTileAsset,getTileAsset,

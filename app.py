@@ -1061,7 +1061,7 @@ GAME_FUNCTIONS = {
     "get_x": 0, "get_y": 0, "get_z": 0, "set_x": 1, "set_y": 1, "set_z": 1,
     "rotate_x": 1, "rotate_y": 1, "rotate_z": 1,
     "is_key_down": 1, "is_touched": 0, "get_touch_x": 0, "get_touch_y": 0,
-    "draw_sprite": 3, "physics_create_body_2d": 6, "physics_destroy_body_2d": 1, "physics_set_velocity_2d": 3, "physics_apply_force_2d": 3, "physics_step_2d": 1, "physics_get_state_2d": 1, "find_path_2d": 5, "tilemap_set": 4, "tilemap_get": 3, "tilemap_clear": 1, "tilemap_define_tile": 3, "tilemap_draw": 3, "set_2d_light": 5, "play_sprite_animation": 2, "play_sprite_animation_once": 2, "stop_sprite_animation": 0, "draw_rect": 4, "draw_circle": 3,
+    "draw_sprite": 3, "physics_create_body_2d": 6, "physics_destroy_body_2d": 1, "physics_set_velocity_2d": 3, "physics_set_filter_2d": 3, "physics_apply_force_2d": 3, "physics_step_2d": 1, "physics_get_state_2d": 1, "physics_get_stats_2d": 0, "find_path_2d": 5, "tilemap_set": 4, "tilemap_get": 3, "tilemap_clear": 1, "tilemap_define_tile": 3, "tilemap_draw": 3, "set_2d_light": 5, "play_sprite_animation": 2, "play_sprite_animation_once": 2, "stop_sprite_animation": 0, "draw_rect": 4, "draw_circle": 3,
     "draw_cube": 4, "draw_box": 6, "draw_sphere": 4,
     "draw_plane": 5, "draw_cylinder": 5, "draw_cone": 5, "draw_capsule": 5,
     "add_triangle_collider": 9,
