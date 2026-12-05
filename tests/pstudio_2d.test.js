@@ -135,6 +135,28 @@ test('2D lighting respects the configured light budget and restores canvas state
   assert.equal(context.globalAlpha, 1);
 });
 
+test('NavigationGrid2D finds deterministic paths around blocked TileMap cells', () => {
+  const api = load2D();
+  const map = api.createTileMap('nav');
+  for (let x = 0; x < 4; x++) map.setTile(x, 1, 1);
+  const path = api.NavigationGrid2D.findPath(map, { x: 0, y: 0 }, { x: 4, y: 0 });
+  assert.equal(path[0].x, 0);
+  assert.equal(path[0].y, 0);
+  assert.equal(path[path.length - 1].x, 4);
+  assert.equal(path[path.length - 1].y, 0);
+  assert.ok(path.every(point => map.getTile(point.x, point.y) === 0));
+  assert.deepEqual(Array.from(api.NavigationGrid2D.findPath(map, { x: 0, y: 0 }, { x: 4, y: 0 }), point => point.x + ',' + point.y),
+    Array.from(path, point => point.x + ',' + point.y));
+});
+
+test('NavigationGrid2D rejects blocked endpoints and respects node budgets', () => {
+  const api = load2D();
+  const map = api.createTileMap('nav-limits');
+  map.setTile(2, 2, 1);
+  assert.equal(api.NavigationGrid2D.findPath(map, { x: 2, y: 2 }, { x: 3, y: 3 }).length, 0);
+  assert.equal(api.NavigationGrid2D.findPath(map, { x: 0, y: 0 }, { x: 100, y: 100 }, { maxVisited: 1 }).length, 0);
+});
+
 test('Pixel-perfect viewport uses integer scaling whenever it fits', () => {
   const viewport = load2D().computePixelPerfectViewport(1280, 720, 320, 180);
   assert.equal(viewport.scale, 4);
