@@ -66,3 +66,10 @@ Python source is parsed and compiled but never executed by the public PStudio se
 
 The Python compiler enforces a 128 KiB source limit and a 25,000-node AST limit. Syntax diagnostics use zero-based UTF-16 ranges. It does not import project code, install packages, or execute user-defined functions.
 
+
+## Editor language service
+
+- `POST /analyze` returns structured syntax/semantic diagnostics with zero-based UTF-16 ranges for PS and Python.
+- `POST /complete` returns prefix-filtered completions for PS built-ins, PStudio game/2D APIs, project functions/variables, PS types and keywords; Python keywords, built-ins and project functions are also included.
+- The editor requests completions with Ctrl-Space and navigates diagnostics to the corresponding source position. Live analysis is debounced to stay within the shared source API rate limit.
+- Completion is intentionally lightweight and context-aware by language and prefix; it is not yet a full LSP implementation with import resolution, cross-file references, rename, or semantic overload ranking.
