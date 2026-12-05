@@ -4,7 +4,6 @@ on:
   workflow_run:
     workflows: ["PStudio checks"]
     types: [completed]
-    branches: [main]
 
 concurrency:
   group: pucm-control
