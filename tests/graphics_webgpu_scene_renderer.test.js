@@ -330,8 +330,13 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   assert.ok(PSTUDIO_WEBGPU_SCENE_WGSL.includes('textureSample(extensionMapTexture, extensionMapSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[29].z > 0.5), 28u), 4)'));
   assert.ok(PSTUDIO_WEBGPU_SCENE_WGSL.includes('textureSample(extensionMapTexture, extensionMapSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[31].z > 0.5), 30u), 5)'));
   assert.ok(PSTUDIO_WEBGPU_SCENE_WGSL.includes('textureSample(extensionMapTexture, extensionMapSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[33].z > 0.5), 32u), 6)'));
-  assert.ok(shadowFunction.includes('textureSampleCompare(shadowTexture, shadowSampler, safeUv, safeDepth)'));
-  assert.ok(shadowFunction.includes('return select(1.0, sampled, enabled && inBounds)'));
+  assert.ok(shadowFunction.includes('textureDimensions(shadowTexture)'));
+  assert.ok(shadowFunction.includes('textureSampleCompare(shadowTexture, shadowSampler, sampleUv, safeDepth)'));
+  assert.ok(shadowFunction.includes('visibility / 9.0'));
+  assert.ok(shadowFunction.includes('return select(1.0, visibility / 9.0, enabled && inBounds)'));
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /max\(distance \* distance, 0\.01\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let specularOcclusion = clamp\(pow\(/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /diffuseAmbient \* ambientOcclusion \+ specularIbl/);
   assert.equal(shadowFunction.includes('if ('), false, 'shadow comparison sampling must remain outside non-uniform control flow');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\(-v, n/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /volumeAttenuation/);
