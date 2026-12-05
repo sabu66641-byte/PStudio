@@ -2981,6 +2981,13 @@ def native_ecs_export():
             as_attachment=True,
             download_name="pstudio-native-ecs-cmake.zip"
         )
+    except OSError:
+        # Do not return server filesystem paths from failed package reads/writes.
+        app.logger.exception("Native ECS export failed during server-side file I/O")
+        return jsonify({
+            "success": False,
+            "error": "エクスポート処理中にサーバー内部エラーが発生しました。時間をおいて再試行してください。"
+        }), 500
     except Exception as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
 
