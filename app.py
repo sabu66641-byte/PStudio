@@ -1577,8 +1577,25 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
     typed_ast = copy.deepcopy(tree)
     symbols = []
     source_map = []
+    references = []
     scopes = [{}]
     next_symbol = [1]
+
+    def source_range(location):
+        location = location if isinstance(location, dict) else {}
+        line = max(0, int(location.get("line", 1) or 1) - 1)
+        start = max(0, int(location.get("start_column", max(0, int(location.get("column", 1) or 1) - 1)) or 0))
+        end = max(start + 1, int(location.get("end_column", start + 1) or start + 1))
+        return {"start": {"line": line, "character": start}, "end": {"line": line, "character": end}}
+
+    def add_reference(symbol, location, kind):
+        if symbol and isinstance(location, dict):
+            references.append({
+                "symbol_id": symbol["id"],
+                "name": symbol["name"],
+                "kind": kind,
+                "range": source_range(location),
+            })
 
     def lookup(name):
         for scope in reversed(scopes):
@@ -1586,10 +1603,11 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                 return scope[name]
         return None
 
-    def declare(name, type_name, kind, node, scope_id):
+    def declare(name, type_name, kind, node, scope_id, location=None):
         existing = scopes[-1].get(name)
         if existing:
             return existing
+        location = location or node.get("name_location") or node.get("target_location") or node
         symbol = {
             "id": "ps" + str(next_symbol[0]).zfill(6),
             "name": name,
@@ -1597,14 +1615,16 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             "kind": kind,
             "scope": scope_id,
             "mutable": kind not in ("function", "parameter"),
-            "line": int(node.get("line", 1) or 1),
-            "column": int(node.get("column", 1) or 1),
+            "line": int(location.get("line", node.get("line", 1)) or 1),
+            "column": int(location.get("column", node.get("column", 1)) or 1),
+            "declaration_range": source_range(location),
         }
         next_symbol[0] += 1
         scopes[-1][name] = symbol
         symbols.append(symbol)
         node["symbol_id"] = symbol["id"]
         node["resolved_type"] = symbol["type"]
+        add_reference(symbol, location, "declaration")
         return symbol
 
     def resolve_expr(node):
@@ -1616,11 +1636,13 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             if symbol:
                 node["symbol_id"] = symbol["id"]
                 node["resolved_type"] = symbol["type"]
+                add_reference(symbol, node, "read")
             return
         if kind == "CallExpr":
             function_symbol = lookup(node.get("name"))
             if function_symbol:
                 node["symbol_id"] = function_symbol["id"]
+                add_reference(function_symbol, node, "call")
             for arg in node.get("args", []):
                 resolve_expr(arg)
             return
@@ -1642,6 +1664,7 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             symbol = lookup(node.get("name"))
             if symbol:
                 node["symbol_id"] = symbol["id"]
+                add_reference(symbol, node, "read")
             resolve_expr(node.get("index"))
 
     def visit_block(nodes, scope_id):
@@ -1657,17 +1680,18 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             })
             if kind == "VariableDeclaration":
                 resolve_expr(node.get("value"))
-                symbol = declare(node["variable"], node.get("annotation"), "variable", node, scope_id)
+                symbol = declare(node["variable"], node.get("annotation"), "variable", node, scope_id, node.get("name_location"))
                 source_map[-1]["symbol_id"] = symbol["id"]
                 continue
             if kind == "AssignmentExpression":
                 resolve_expr(node.get("value"))
                 symbol = lookup(node["variable"])
                 if symbol is None:
-                    symbol = declare(node["variable"], _ps_ir_expression_type(node.get("value"), scopes), "variable", node, scope_id)
+                    symbol = declare(node["variable"], _ps_ir_expression_type(node.get("value"), scopes), "variable", node, scope_id, node.get("target_location"))
                 else:
                     node["symbol_id"] = symbol["id"]
                     node["resolved_type"] = symbol["type"]
+                    add_reference(symbol, node.get("target_location") or node, "write")
                 source_map[-1]["symbol_id"] = symbol["id"]
                 continue
             if kind == "CompoundAssignment":
@@ -1675,26 +1699,30 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                 if symbol:
                     node["symbol_id"] = symbol["id"]
                     source_map[-1]["symbol_id"] = symbol["id"]
+                    add_reference(symbol, node.get("target_location") or node, "write")
                 resolve_expr(node.get("value"))
                 continue
             if kind == "ForStatement":
                 resolve_expr(node.get("range"))
                 symbol = lookup(node["variable"])
                 if symbol is None:
-                    symbol = declare(node["variable"], "int", "loop-variable", node, scope_id)
+                    symbol = declare(node["variable"], "int", "loop-variable", node, scope_id, node.get("name_location"))
                 else:
                     node["symbol_id"] = symbol["id"]
+                    add_reference(symbol, node.get("name_location") or node, "write")
                 source_map[-1]["symbol_id"] = symbol["id"]
                 visit_block(node.get("body", []), scope_id)
                 continue
             if kind == "FunctionDef":
-                symbol = declare(node["name"], "function", "function", node, scope_id)
+                symbol = declare(node["name"], "function", "function", node, scope_id, node.get("name_location"))
                 source_map[-1]["symbol_id"] = symbol["id"]
                 function_scope = "function:" + node["name"]
                 scopes.append({})
                 for parameter in node.get("params", []):
+                    parameter_location = node.get("parameter_locations", [])
+                    parameter_location = parameter_location[len(scopes[-1])] if len(parameter_location) > len(scopes[-1]) else {"line": node.get("line", 1), "column": node.get("column", 1)}
                     parameter_node = {"line": node.get("line", 1), "column": node.get("column", 1)}
-                    declare(parameter, "float" if allow_game and parameter == "dt" else "unknown", "parameter", parameter_node, function_scope)
+                    declare(parameter, "float" if allow_game and parameter == "dt" else "unknown", "parameter", parameter_node, function_scope, parameter_location)
                 visit_block(node.get("body", []), function_scope)
                 scopes.pop()
                 continue
@@ -1717,6 +1745,7 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
         "ast": typed_ast,
         "symbols": symbols,
         "source_map": source_map,
+        "references": references,
     }
 
 
