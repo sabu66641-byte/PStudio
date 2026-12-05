@@ -203,13 +203,12 @@ test('PhysicsWorld2D supports circle-circle contacts, sensors and post-step call
 });
 
 test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive stepping', () => {
-  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0},maxBodies:1,maxSubSteps:2});
-  world.createBody();
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0},maxBodies:2,maxSubSteps:2});
+  world.createBody({x:0,y:0,sensor:true,shape:{type:'circle',radius:10}});
+  world.createBody({x:5,y:0,shape:{type:'circle',radius:10}});
   assert.throws(()=>world.createBody(),/body limit/);
   let recursive=false;
   world.onCollision(()=>{try{world.step(1/60)}catch(error){recursive=/recursively/.test(error.message)}});
-  const other=world.createBody;
-  assert.equal(typeof other,'function');
   const result=world.step(1);
   assert.ok(result.substeps<=2);
   assert.ok(result.droppedTime>=0);
