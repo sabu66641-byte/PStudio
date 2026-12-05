@@ -291,7 +291,11 @@ export function normalizePStudioAtmosphereState(input = {}) {
       input.skyPaletteMid ?? input.skyMidColor ?? input.skyMid ?? (presetPalette ? presetPalette.mid : undefined),
       [0.056, 0.275, 0.546]
     )),
-    skyPaletteId: presetPalette ? presetPalette.id : -1,
+    // An explicit palette ID lets callers use their own profile colors instead
+    // of the built-in 13-stop legacy panorama approximation.
+    skyPaletteId: input.skyPaletteId == null
+      ? (presetPalette ? presetPalette.id : -1)
+      : clamp(input.skyPaletteId, -1, 3, presetPalette ? presetPalette.id : -1),
     sunColor: Object.freeze(colorToLinear(input.atmosphereSunColor ?? input.sunColor ?? input.lightColor, [1, 0.93, 0.82])),
     moonColor: Object.freeze(colorToLinear(input.moonColor, [0.62, 0.72, 1])),
     rayleighColor: Object.freeze(colorToLinear(input.rayleighColor, [0.22, 0.45, 0.92])),
