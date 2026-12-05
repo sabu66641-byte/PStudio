@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import { mkdir, writeFile } from "node:fs/promises";
+import { chromium } from "playwright";
+
 const require = createRequire(import.meta.url);
 const { compareFrames } = require("./pgei_comparison_metrics.js");
 
@@ -17,9 +20,6 @@ const comparisonContract = Object.freeze({
   gpuMemoryPolicy: "unavailable unless exposed by backend-specific instrumentation",
   changedPixelThreshold: 4
 });
-
-import { mkdir, writeFile } from "node:fs/promises";
-import { chromium } from "playwright";
 
 const baseUrl = process.env.PSTUDIO_TEST_URL || "http://127.0.0.1:5000/";
 const outputDir = process.env.PGEI_CAPTURE_DIR || "artifacts/pgei-visual-parity";
@@ -61,8 +61,8 @@ async function captureLegacyReference() {
       const capture = async canvas => {
         const bitmap = await createImageBitmap(canvas);
         const output = document.createElement("canvas");
-        output.width = 320;
-        output.height = 180;
+        output.width = comparisonContract.capture.width;
+        output.height = comparisonContract.capture.height;
         const context = output.getContext("2d", { willReadFrequently: true });
         if (!context) throw new Error("The reference readback context is unavailable.");
         context.drawImage(bitmap, 0, 0, output.width, output.height);
@@ -150,7 +150,7 @@ async function captureLegacyReference() {
       // Capture synchronously after an explicit draw through the renderer-owned
       // PVCS path so the visual gate measures rendered pixels, not a discarded
       // browser presentation buffer.
-      const rendererCapture = await window.PStudio3D.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
+      const rendererCapture = await window.PStudio3D.capturePVCSFrame({ maxWidth: comparisonContract.capture.width, maxHeight: comparisonContract.capture.height });
       const captureData = Array.from(rendererCapture.frame.data);
       let captureLuminance = 0;
       for (let offset = 0; offset < captureData.length; offset += 4) {
