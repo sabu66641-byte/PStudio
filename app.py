@@ -1593,6 +1593,7 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
         scopes[-1][name] = symbol
         symbols.append(symbol)
         node["symbol_id"] = symbol["id"]
+        node["resolved_type"] = symbol["type"]
         return symbol
 
     def resolve_expr(node):
@@ -1655,6 +1656,7 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                     symbol = declare(node["variable"], _ps_ir_expression_type(node.get("value"), scopes), "variable", node, scope_id)
                 else:
                     node["symbol_id"] = symbol["id"]
+                    node["resolved_type"] = symbol["type"]
                 source_map[-1]["symbol_id"] = symbol["id"]
                 continue
             if kind == "CompoundAssignment":
