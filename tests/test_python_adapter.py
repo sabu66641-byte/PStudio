@@ -21,6 +21,8 @@ class PythonBuildAdapterTests(unittest.TestCase):
         self.assertEqual(len(artifact), result["artifact_bytes"])
         self.assertEqual(artifact[:4], importlib.util.MAGIC_NUMBER)
         self.assertEqual(result["artifact_format"], "cpython-pyc-hash-v1")
+        self.assertEqual(result["artifact_filename"], "math.pyc")
+        self.assertEqual(artifact[8:16], importlib.util.source_hash(b"def add(a, b):\n    return a + b\n"))
         code = marshal.loads(artifact[16:])
         self.assertEqual(code.co_filename, "math.py")
 
