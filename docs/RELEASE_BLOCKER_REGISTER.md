@@ -263,3 +263,25 @@ The current public service is deployed as a Render Web Service on the Free compu
 Deployment references: [Render DDoS protection](https://render.com/docs/ddos-protection), [Render Free instance limitations](https://render.com/docs/free), [Render Free compute plan](https://render.com/docs/compute-plans), and [Render's guidance on application-layer abuse and client IP headers](https://render.com/articles/how-render-handles-ddos-attacks).
 
 This repository contract does not prove the live Render Dashboard configuration. The deployed start command, current deployed commit, and live request behavior must be verified after deployment.
+
+
+## P1 reassessment — 2026-12-05 (PR #144 / PR #145)
+
+The following entries have been re-evaluated against the current main baseline and the parser-hardening branch. This is a status clarification, not a declaration that all P1 work is complete.
+
+- **P1-01 / P1-02 / P1-03 — source API abuse controls:** application-level per-client endpoint and aggregate quotas, bounded request size, and a per-worker concurrency gate are implemented by PR #144. Live Render load/latency/memory acceptance remains open.
+- **P1-04 — parser worst-case resource behavior:** PR #145 adds total-token, per-line-token, indentation-depth, and expression-nesting bounds. Unary and exponentiation chains are parsed iteratively. The new regression tests and full CI must pass before this mitigation is accepted. This is not a substitute for a measured Render load test.
+- **P1-06 — deployment-wide concurrency:** the limiter remains process-local. This matches the documented Render Free one-instance/one-Gunicorn-worker contract only; it is not deployment-wide protection if the topology changes.
+- **P1-08 — error disclosure:** PR #145 changes native ECS export file-I/O failures to a generic HTTP 500 response and keeps the server path out of the response. Other API error paths still need a broader disclosure review.
+- **P1-09 — SSRF / destination policy:** the audited Flask app does not import or invoke the standalone `network.py` helper in its public routes. Treat network access as unavailable in the current public service scope. Before exposing user-controlled network requests, implement URL scheme policy, DNS/IP destination validation, redirect revalidation, and private/link-local/loopback address denial.
+- **P1-10 — Render deployment evidence:** still unverified. The repository's Procfile expresses the intended one-worker configuration, but it does not prove the live Render service is running that exact command or reviewed commit.
+- **P1-13 — backup versus GLB size:** the 64 MiB project-backup ceiling is an intentional client-side safety limit, not a promise to back up every GLB accepted by the 1 GiB import ceiling. Do not raise it to 1 GiB without a streaming/chunked archive design and browser-memory acceptance. The UI and documentation must make this distinction explicit.
+
+### P1 acceptance still required
+
+- Confirm the deployed Render commit and start command in the Render service dashboard.
+- Run bounded request/load tests against the deployed service and record response latency and memory.
+- Run parser adversarial tests in CI and a representative browser workload.
+- Complete the wider error-disclosure audit.
+- Keep user-controlled network access unavailable until the SSRF policy is implemented and independently tested.
+- Design large-project backup as a separate streaming/chunked feature before changing the 64 MiB ceiling.
