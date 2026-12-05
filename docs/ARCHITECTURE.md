@@ -24,7 +24,7 @@ Core engine systems belong in PStudio. Game-specific experiments and reference r
 6. `/compile` returns generated C++ without executing it.
 - Branch/loop-assigned variables are hoisted into their owning C++ function scope using checked optional storage; an unset value raises a runtime error rather than becoming an invalid out-of-scope reference.
 - C++ range-loop variable types use iterator `value_type`, including proxy iterators such as `std::vector<bool>`.
-- ps division uses floating-point semantics in both the C++ and Discord interpreter paths; prefix increment/decrement update their target in the Discord interpreter.
+- ps division uses floating-point semantics in both the C++ backend and the retained PS interpreter; prefix increment/decrement update their target.
 
 The normal ps path and the browser game-script path are intentionally distinct. Do not add game-only APIs to normal C++ generation without defining their C++ semantics.
 
@@ -45,8 +45,7 @@ Do not send a server request every frame. Preserve the division between server-s
 
 ### Server and language
 
-- `app.py`: Flask routes, ps lexer/parser/validator, C++17 generator, game-script preparation, Discord-enabled normal ps interpreter, process limits.
-- `discord_runtime.py`: Discord REST and Gateway client implementation.
+- `app.py`: Flask routes, ps lexer/parser/validator, C++17 generator, game-script preparation, retained PS interpreter, process limits.
 - `network.py`: standalone HTTP/HTTPS/JSON helper. It is not currently a browser game-script API.
 - `requirements.txt`: Python runtime dependencies.
 - `Procfile`: Gunicorn web-process entrypoint.
@@ -147,10 +146,7 @@ Current limits in `app.py`:
 - Program execution timeout: 30 seconds.
 - Captured stdout: 1 MiB.
 - Captured stderr: 256 KiB.
-- Discord send message: 2,000 characters.
-- Discord REST success response: 16 MiB by default (configurable per request); Discord error response: 64 KiB.
-- Discord interpreter: 100,000 AST/loop steps per top-level execution and 1 MiB accumulated output.
-- The Discord interpreter step budget is shared across nested function calls and resets for each top-level run/event callback.
+- The retained PS interpreter has a 100,000 AST/loop-step budget per top-level execution and a 1 MiB accumulated-output limit. Nested function calls share the active execution budget.
 
 These measures bound inputs, runtime duration, captured output and in-process concurrency. They do **not** create an operating-system sandbox, memory cgroup, syscall filter, or network isolation for generated binaries.
 
@@ -158,7 +154,7 @@ These measures bound inputs, runtime duration, captured output and in-process co
 
 These are audit findings to keep visible rather than silently implying they are solved:
 
-1. **Discord multi-user isolation (P1):** REST Discord routes use a process-global `discord_bot`; the normal ps Discord interpreter separately uses process-global `_ps_discord_bot` and `_ps_discord_handlers`. These two Bot paths are not per-user and are not unified. The REST endpoints have no authentication or ownership check. On a publicly shared deployment, visitors can interfere with the REST Bot state, and the two control paths can report/control different Bot instances. A per-user ownership/authentication model is required before treating Discord features as safe for multi-tenant public hosting.
+1. **Discord integration retirement:** Discord Bot runtime, PS Discord built-ins, public routes, and related dependencies have been removed from the product scope. This is an intentional feature removal, not an implemented multi-tenant Discord service. Do not reintroduce the integration without a separate security design, authentication, tenant ownership, and secret-management review.
 2. **Normal C++ process isolation (P1):** source generation is constrained by the ps grammar and the child process has time/output caps, but it is not isolated with OS-level memory, filesystem, syscall or network restrictions. Do not treat the endpoint as a hostile multi-tenant code sandbox.
 3. **Network runtime reachability:** `network.py` has URL/timeout/response-byte validation but no explicit private-network/SSRF destination policy. It is not currently exposed through the normal built-in allowlist or browser game-script API. Re-audit before integrating it.
 4. **Browser validation:** source/Node tests do not replace real WebGL, Android touch input, IndexedDB quota, GLTF texture loading, Render deployment or browser GPU validation.
