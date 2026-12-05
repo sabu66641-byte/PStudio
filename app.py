@@ -1706,20 +1706,76 @@ def generate_cpp(ast, source_name="main.ps"):
                 lines.append(f"{indent_str}}}")
 
             elif typ == "ForStatement":
-                iterable = iterable_expression(node["range"], scoped_vars, parameter_names)
-                temp = f"__pstudio_range_item_{loop_temp_sequence[0]}"
-                loop_temp_sequence[0] += 1
-                while temp in scoped_vars or temp in parameter_names:
+                range_node = node.get("range")
+                loop_var = node["variable"]
+                range_args = (
+                    range_node.get("args", [])
+                    if range_node and range_node.get("type") == "CallExpr"
+                    and range_node.get("name") == "range" else []
+                )
+                if range_node and range_node.get("type") == "CallExpr" and range_node.get("name") == "range" and 1 <= len(range_args) <= 3:
+                    sequence = loop_temp_sequence[0]
+                    loop_temp_sequence[0] += 1
+                    internal_names = [
+                        f"__pstudio_range_start_{sequence}",
+                        f"__pstudio_range_stop_{sequence}",
+                        f"__pstudio_range_step_{sequence}",
+                        f"__pstudio_range_item_{sequence}",
+                    ]
+                    while any(name in scoped_vars or name in parameter_names for name in internal_names):
+                        sequence = loop_temp_sequence[0]
+                        loop_temp_sequence[0] += 1
+                        internal_names = [
+                            f"__pstudio_range_start_{sequence}",
+                            f"__pstudio_range_stop_{sequence}",
+                            f"__pstudio_range_step_{sequence}",
+                            f"__pstudio_range_item_{sequence}",
+                        ]
+                    start_name, stop_name, step_name, item_name = internal_names
+                    if len(range_args) == 1:
+                        start_expr = "0"
+                        stop_expr = to_cpp_expr(range_args[0], scoped_vars, parameter_names)
+                        step_expr = "1"
+                    else:
+                        start_expr = to_cpp_expr(range_args[0], scoped_vars, parameter_names)
+                        stop_expr = to_cpp_expr(range_args[1], scoped_vars, parameter_names)
+                        step_expr = (
+                            to_cpp_expr(range_args[2], scoped_vars, parameter_names)
+                            if len(range_args) == 3 else "1"
+                        )
+                    # Evaluate range arguments exactly once, then count directly.
+                    # This avoids allocating a temporary std::vector for every range loop.
+                    lines.append(f"{indent_str}{{")
+                    lines.append(f"{indent_str}    const auto {start_name} = {start_expr};")
+                    lines.append(f"{indent_str}    const auto {stop_name} = {stop_expr};")
+                    lines.append(f"{indent_str}    const auto {step_name} = {step_expr};")
+                    lines.append(
+                        f"{indent_str}    for (auto {item_name} = {start_name}; "
+                        f"({step_name} > 0 ? {item_name} < {stop_name} : "
+                        f"({step_name} < 0 && {item_name} > {stop_name})); "
+                        f"{item_name} += {step_name}) {{"
+                    )
+                    if loop_var in scoped_vars:
+                        lines.append(f'{indent_str}        ps_set({loop_var}, {item_name}, "{loop_var}");')
+                    else:
+                        lines.append(f"{indent_str}        {loop_var} = {item_name};")
+                    lines.extend(walk(node["body"], scoped_vars, parameter_names, loop_temp_sequence))
+                    lines.append(f"{indent_str}    }}")
+                    lines.append(f"{indent_str}}}")
+                else:
+                    iterable = iterable_expression(range_node, scoped_vars, parameter_names)
                     temp = f"__pstudio_range_item_{loop_temp_sequence[0]}"
                     loop_temp_sequence[0] += 1
-                lines.append(f"{indent_str}for (auto&& {temp} : {iterable}) {{")
-                loop_var = node["variable"]
-                if loop_var in scoped_vars:
-                    lines.append(f'{indent_str}    ps_set({loop_var}, {temp}, "{loop_var}");')
-                else:
-                    lines.append(f"{indent_str}    {loop_var} = {temp};")
-                lines.extend(walk(node["body"], scoped_vars, parameter_names, loop_temp_sequence))
-                lines.append(f"{indent_str}}}")
+                    while temp in scoped_vars or temp in parameter_names:
+                        temp = f"__pstudio_range_item_{loop_temp_sequence[0]}"
+                        loop_temp_sequence[0] += 1
+                    lines.append(f"{indent_str}for (auto&& {temp} : {iterable}) {{")
+                    if loop_var in scoped_vars:
+                        lines.append(f'{indent_str}    ps_set({loop_var}, {temp}, "{loop_var}");')
+                    else:
+                        lines.append(f"{indent_str}    {loop_var} = {temp};")
+                    lines.extend(walk(node["body"], scoped_vars, parameter_names, loop_temp_sequence))
+                    lines.append(f"{indent_str}}}")
 
             elif typ == "BREAKStatement":
                 lines.append(f"{indent_str}break;")
