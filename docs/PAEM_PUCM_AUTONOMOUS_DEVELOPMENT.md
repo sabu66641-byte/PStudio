@@ -25,7 +25,7 @@ P.U.C.M. reacts to completion of the existing PStudio checks workflow. It only c
 
 The workflows are deliberately fail-closed when either secret is absent.
 
-- OPENAI_API_KEY: an API key for the Codex GitHub Action.
+- OPENAI_API_KEY: an API key for the Codex GitHub Action. API usage is billed separately from a ChatGPT subscription; configuring this secret can create recurring API charges because P.A.E.M. runs on a schedule. Without this secret, the workflows remain inactive. Do not create a paid API setup or add billing without a parent/guardian's help and approval.
 - PAEM_GITHUB_TOKEN: a fine-grained repository token with Contents (read/write), Pull requests (read/write), Issues (read), and Actions (read) permissions. It is used only by the observation/publish/integration steps, never passed to the Codex process.
 
 Create these as GitHub repository Actions secrets. Optional repository Actions variables PAEM_PAUSED=true and PUCM_PAUSED=true stop the corresponding layer without deleting configuration; omit or set them to false to resume. Never place tokens in source files, issue bodies, workflow inputs, or chat messages. A GitHub App installation token can replace a long-lived personal token in a later hardening phase.
