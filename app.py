@@ -1660,10 +1660,13 @@ def generate_cpp(ast, source_name="main.ps"):
                     index += 1
                     continue
 
-                if typ == "AssignmentExpression":
+                if typ in ("AssignmentExpression", "VariableDeclaration"):
                     name = node["variable"]
                     if name not in scoped_vars and name not in parameter_names:
-                        type_expression = cpp_decl_type(node["value"], scoped_vars, parameter_names)
+                        if typ == "VariableDeclaration":
+                            type_expression = {"int": "int", "float": "double", "bool": "bool", "string": "std::string"}[node["annotation"]]
+                        else:
+                            type_expression = cpp_decl_type(node["value"], scoped_vars, parameter_names)
                         declare(name, type_expression)
                     index += 1
                     continue
@@ -1721,7 +1724,12 @@ def generate_cpp(ast, source_name="main.ps"):
                     source_line = 1
                 lines.append(f"#line {source_line} {source_marker}")
 
-            if typ == "AssignmentExpression":
+            if typ == "VariableDeclaration":
+                var = node["variable"]
+                cpp_val = to_cpp_expr(node["value"], scoped_vars, parameter_names)
+                lines.append(f'{indent_str}ps_set({var}, {cpp_val}, "{var}");')
+
+            elif typ == "AssignmentExpression":
                 var = node["variable"]
                 cpp_val = to_cpp_expr(node["value"], scoped_vars, parameter_names)
                 if var in scoped_vars:
@@ -2762,6 +2770,11 @@ class PsInterpreter:
 
             print(text)
 
+            return
+
+        if typ == "VariableDeclaration":
+            value = self.eval_expr(node["value"], env)
+            env[node["variable"]] = value
             return
 
         if typ == "AssignmentExpression":
