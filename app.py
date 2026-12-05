@@ -1560,9 +1560,9 @@ def _ps_ir_expression_type(node, scopes):
     return "unknown"
 
 
-def build_typed_ir(tree, allow_game=False, source_name="main.ps"):
+def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_components=None):
     """Create a source-mapped typed program shared by PS tooling and backends."""
-    validate_ast(tree, allow_game=allow_game)
+    validate_ast(tree, allow_game=allow_game, external_components=external_components)
     typed_ast = copy.deepcopy(tree)
     symbols = []
     source_map = []
@@ -3308,7 +3308,13 @@ def game_prepare():
                 name: fields for name, fields in project_components.items()
                 if name not in local_names
             }
-            validate_ast(tree, allow_game=True, external_components=external)
+            typed_ir = build_typed_ir(
+                tree,
+                allow_game=True,
+                source_name=filename,
+                external_components=external,
+            )
+            parsed[filename] = typed_ir["ast"]
         return jsonify({"success": True, "scripts": parsed, "engine": "PStudio Runtime", "engine_version": "3.0.0"})
     except Exception as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
@@ -3366,7 +3372,13 @@ def native_ecs_export():
                 name: fields for name, fields in project_components.items()
                 if name not in local_names
             }
-            validate_ast(tree, allow_game=True, external_components=external)
+            typed_ir = build_typed_ir(
+                tree,
+                allow_game=True,
+                source_name=filename,
+                external_components=external,
+            )
+            parsed[filename] = typed_ir["ast"]
 
         generated = generate_native_ecs_sources(parsed)
         header_path = os.path.join(os.path.dirname(__file__), "native", "include", "pstudio", "ecs.hpp")
