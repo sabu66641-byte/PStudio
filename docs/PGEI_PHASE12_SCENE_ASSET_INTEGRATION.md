@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-01  
 **Integration base:** PR #138 branch `feat/phase11-12-six-slices-20261129`  
-**Status:** opt-in independent data and WebGPU production-session path; default editor renderer unchanged.
+**Status:** merged in PR #140 (2026-12-05); opt-in independent data and WebGPU production-session path passes repository CI and real-browser validation. Default editor renderer remains unchanged; this does not promote PGEI as the default production renderer.
 
 ## Decision
 
