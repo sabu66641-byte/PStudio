@@ -45,6 +45,17 @@ test('TileMap2D stores sparse negative-coordinate chunks and round-trips', () =>
   assert.equal(restored.chunkCount, 2);
 });
 
+test('TileMap2D enforces tile budgets without leaking empty chunks', () => {
+  const map = new (load2D().TileMap2D)({ chunkSize: 8, maxTiles: 1 });
+  map.setTile(0, 0, 1);
+  assert.equal(map.tileCount, 1);
+  assert.throws(() => map.setTile(9, 9, 2), /tile limit/);
+  assert.equal(map.chunkCount, 1);
+  map.setTile(0, 0, 0);
+  assert.equal(map.tileCount, 0);
+  assert.equal(map.chunkCount, 0);
+});
+
 test('TileMap2D bounds visible queries and rejects malformed serialization', () => {
   const { TileMap2D } = load2D();
   const map = new TileMap2D();
