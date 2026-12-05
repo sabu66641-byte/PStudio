@@ -1520,7 +1520,14 @@ function renderTileMapGrid(){
  for(let y=0;y<height;y++)for(let x=0;x<width;x++){
   const tileId=map.getTile(x,y),cell=document.createElement('button');cell.type='button';cell.className='tilemap-cell';
   cell.textContent=tileId?String(tileId):'';cell.title='('+x+', '+y+') · tile '+tileId;
-  if(tileId)cell.style.background='hsl('+((tileId*47)%360)+' 32% 38%)';
+  if(tileId){
+   cell.style.background='hsl('+((tileId*47)%360)+' 32% 38%)';
+   const assetName=window.PStudio2D?.getTileAsset?.(activeTileMapName,tileId);
+   const asset=projectAssets.find(item=>item.name===assetName);
+   if(asset&&typeof asset.data==='string'&&/^data:image\\/(?:png|jpeg|webp|gif);base64,/i.test(asset.data)){
+    cell.style.backgroundImage='url("'+asset.data+'")';cell.style.backgroundSize='cover';cell.textContent='';
+   }
+  }
   cell.addEventListener('click',()=>{
    const selected=Math.max(0,Math.min(4294967295,Math.trunc(Number(document.getElementById('tilemap-selected-id').value)||0)));
    try{map.setTile(x,y,selected);persistProject();renderTileMapGrid();document.getElementById('tilemap-editor-status').textContent='Saved · '+map.tileCount+' occupied tiles · '+map.chunkCount+' chunks';}
