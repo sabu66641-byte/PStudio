@@ -88,6 +88,22 @@ class LanguageRegistryTests(unittest.TestCase):
         self.assertEqual(payload["primary"], "ps")
         self.assertEqual(payload["languages"][0]["id"], "ps")
         self.assertTrue(payload["languages"][0]["primary"])
+        python = next(item for item in payload["languages"] if item["id"] == "python")
+        self.assertFalse(python["primary"])
+        self.assertIn(".py", python["extensions"])
+        self.assertIn("emit-cpython-bytecode", python["capabilities"])
+
+        compiled_python = client.post("/compile", json={
+            "code": "print('python build')\n",
+            "language": "python",
+        })
+        self.assertEqual(compiled_python.status_code, 200)
+        python_payload = compiled_python.get_json()
+        self.assertTrue(python_payload["success"])
+        self.assertEqual(python_payload["language"], "python")
+        self.assertEqual(python_payload["backend"], "cpython-bytecode")
+        self.assertFalse(python_payload["executed"])
+        self.assertTrue(python_payload["bytecode_base64"])
 
         compiled = client.post("/compile", json={"code": "ps 42\n"})
         self.assertEqual(compiled.status_code, 200)
