@@ -3639,6 +3639,9 @@ def ps_rename_symbol():
     new_name = data.get("new_name", "")
     if not isinstance(new_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", new_name):
         return jsonify({"success": False, "error": "new_name は英数字とアンダースコアからなるPS識別子で指定してください。"}), 400
+    ps_keywords = {"if", "elif", "else", "while", "for", "in", "break", "continue", "func", "return", "let", "true", "false"}
+    if new_name in ps_keywords or new_name in BUILTIN_FUNCTIONS or new_name in GAME_FUNCTIONS:
+        return jsonify({"success": False, "error": "PSの予約語または組み込みAPI名には変更できません。"}), 400
     try:
         _validate_cpp_identifier(new_name, 1)
         source, typed_ir = _ps_editor_ir_for_request(data)
