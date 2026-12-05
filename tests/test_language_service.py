@@ -64,6 +64,36 @@ class PsLanguageServiceTests(unittest.TestCase):
         self.assertEqual(payload["language"], "python")
         self.assertEqual(payload["diagnostics"][0]["code"], "PY0001")
 
+    def test_ps_completion_includes_pstudio_2d_apis(self):
+        source = "tilemap_"
+        response = app.app.test_client().post(
+            "/complete",
+            json={"code": source, "language": "ps", "offset": len(source)},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        labels = {item["label"] for item in payload["items"]}
+        self.assertIn("tilemap_set", labels)
+        self.assertIn("tilemap_draw", labels)
+        self.assertEqual(payload["replaceRange"], {"start": 0, "end": 8})
+
+    def test_python_completion_exposes_builtin_names(self):
+        source = "pri"
+        response = app.app.test_client().post(
+            "/complete",
+            json={"code": source, "language": "python", "offset": 3},
+        )
+        self.assertEqual(response.status_code, 200)
+        labels = {item["label"] for item in response.get_json()["items"]}
+        self.assertIn("print", labels)
+
+    def test_completion_rejects_unregistered_languages(self):
+        response = app.app.test_client().post(
+            "/complete",
+            json={"code": "fn", "language": "rust", "offset": 2},
+        )
+        self.assertEqual(response.status_code, 422)
+
     def test_analyze_endpoint_rejects_non_ps_language_explicitly(self):
         response = app.app.test_client().post(
             "/analyze",
