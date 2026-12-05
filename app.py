@@ -1746,9 +1746,9 @@ def generate_cpp(ast, source_name="main.ps"):
                     # Evaluate range arguments exactly once, then count directly.
                     # This avoids allocating a temporary std::vector for every range loop.
                     lines.append(f"{indent_str}{{")
-                    lines.append(f"{indent_str}    const auto {start_name} = {start_expr};")
-                    lines.append(f"{indent_str}    const auto {stop_name} = {stop_expr};")
-                    lines.append(f"{indent_str}    const auto {step_name} = {step_expr};")
+                    lines.append(f"{indent_str}    const int {start_name} = static_cast<int>({start_expr});")
+                    lines.append(f"{indent_str}    const int {stop_name} = static_cast<int>({stop_expr});")
+                    lines.append(f"{indent_str}    const int {step_name} = static_cast<int>({step_expr});")
                     lines.append(
                         f"{indent_str}    for (auto {item_name} = {start_name}; "
                         f"({step_name} > 0 ? {item_name} < {stop_name} : "
