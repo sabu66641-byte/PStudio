@@ -240,19 +240,29 @@
       id,data:map.serialize(),assets:[...(tileAssets.get(id)||new Map()).entries()].sort((a,b)=>a[0]-b[0]).map(([tileId,asset])=>({tileId,asset}))
     }));
   }
-  function restoreTileMaps(payload){
+  function validateTileMaps(payload){
     if(!Array.isArray(payload)||payload.length>128)throw new TypeError('TileMap project payload is invalid or too large.');
-    const nextMaps=new Map(),nextAssets=new Map();
+    const seen=new Set(),normalized=[];
     for(const item of payload){
-      if(!item||typeof item.id!=='string'||!item.id||nextMaps.has(item.id))throw new TypeError('TileMap identifier is invalid or duplicated.');
-      nextMaps.set(item.id,TileMap2D.deserialize(item.data));
+      if(!item||typeof item.id!=='string'||!item.id||item.id.length>128||seen.has(item.id))throw new TypeError('TileMap identifier is invalid or duplicated.');
+      seen.add(item.id);
+      const map=TileMap2D.deserialize(item.data);
       const assets=new Map();
       if(!Array.isArray(item.assets)||item.assets.length>4096)throw new TypeError('TileMap tile asset list is invalid.');
       for(const entry of item.assets){
         if(!entry||!Number.isSafeInteger(entry.tileId)||entry.tileId<=0||typeof entry.asset!=='string'||!entry.asset||entry.asset.length>160)throw new TypeError('TileMap tile asset entry is invalid.');
         assets.set(entry.tileId,entry.asset);
       }
-      nextAssets.set(item.id,assets);
+      normalized.push({id:item.id,data:map.serialize(),assets:[...assets.entries()].sort((a,b)=>a[0]-b[0]).map(([tileId,asset])=>({tileId,asset}))});
+    }
+    return normalized;
+  }
+  function restoreTileMaps(payload){
+    const normalized=validateTileMaps(payload);
+    const nextMaps=new Map(),nextAssets=new Map();
+    for(const item of normalized){
+      nextMaps.set(item.id,TileMap2D.deserialize(item.data));
+      nextAssets.set(item.id,new Map(item.assets.map(entry=>[entry.tileId,entry.asset])));
     }
     tileMaps.clear();tileAssets.clear();
     for(const [id,map] of nextMaps)tileMaps.set(id,map);
@@ -267,6 +277,6 @@
     getCamera:()=>camera,
     createCamera:options=>new Camera2D(options),
     createTileMap,getTileMap,removeTileMap,setTileAsset,getTileAsset,
-    serializeTileMaps,restoreTileMaps,
+    serializeTileMaps,validateTileMaps,restoreTileMaps,
   });
 })();
