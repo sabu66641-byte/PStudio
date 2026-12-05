@@ -417,7 +417,7 @@ test('independent WebGPU PBR frame uniforms include additional directional, poin
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/0\.59719, 0\.35458, 0\.04823/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.lights\[index\]/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.ambientGroundColor/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/hemisphereAmbient \\* frame\\.ambientColor\\.w \\+ diffuseIbl \\* frame\\.sunDirection\\.w \\+ spatialIrradiance/,
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/hemisphereAmbient \* frame\.ambientColor\.w \+ diffuseIbl \* frame\.sunDirection\.w \+ spatialIrradiance/,
     'Hemisphere irradiance must pass through the same Lambertian 1/pi normalization as diffuse IBL and SH irradiance');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.sunDirection\.w/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/smoothstep\(light\.cone\.y, light\.cone\.x/);
