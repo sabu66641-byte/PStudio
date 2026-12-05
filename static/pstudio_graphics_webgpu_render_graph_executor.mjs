@@ -7,6 +7,7 @@ const TEXTURE_USAGE = Object.freeze({ COPY_SRC: 1, COPY_DST: 2, TEXTURE_BINDING:
 const BUFFER_USAGE = Object.freeze({ COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64 });
 const SHADER_STAGE = Object.freeze({ VERTEX: 1, FRAGMENT: 2 });
 const DEPTH_INPUTS = Object.freeze({ "water-depth": new Set([0]), "fog-composite": new Set([1]), "gi-probes": new Set([1]), "volumetric-lighting": new Set([1, 2]) });
+const UNFILTERABLE_FLOAT_INPUTS = Object.freeze({ "water-surface": new Set([0, 1, 2, 3, 4]) });
 const FINITE = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max) => {
   const lower = Number(min);
@@ -127,9 +128,19 @@ function fullscreenFragment(stage, inputCount) {
     declarations.push(`@group(0) @binding(${index + 2}) var input${index}: ${depth ? "texture_depth_2d" : "texture_2d<f32>"};`);
   }
   const inputs = declarations.join("\n");
-  const sample = index => DEPTH_INPUTS[stage]?.has(index)
-    ? `textureLoad(input${index}, vec2<i32>(input.position.xy), 0)`
-    : `textureSample(input${index}, linearSampler, input.uv)`;
+  const sample = index => {
+    if (DEPTH_INPUTS[stage]?.has(index)) return `textureLoad(input${index}, vec2<i32>(input.position.xy), 0)`;
+    if (UNFILTERABLE_FLOAT_INPUTS[stage]?.has(index)) return `sampleInput${index}(input.uv)`;
+    return `textureSample(input${index}, linearSampler, input.uv)`;
+  };
+  const sampleHelpers = stage === "water-surface"
+    ? Array.from({ length: inputCount }, (_, index) => `
+      fn sampleInput${index}(uv: vec2<f32>) -> vec4<f32> {
+        let dimensions = vec2<i32>(textureDimensions(input${index}));
+        let coordinate = clamp(vec2<i32>(uv * vec2<f32>(dimensions)), vec2<i32>(0), dimensions - vec2<i32>(1));
+        return textureLoad(input${index}, coordinate, 0);
+      }`).join("\\n")
+    : "";
   let body = "";
   switch (stage) {
     case "sky-atmosphere":
@@ -341,7 +352,7 @@ function fullscreenFragment(stage, inputCount) {
         let fresnel = (f0 + (1.0 - f0) * pow(1.0 - viewCosine, 5.0)) * reflectivity;
         let refractionScale = max(params.data[5].z, 0.0);
         let refractedUv = clamp(input.uv + normal.xy * texel * refractionScale * (1.0 - viewCosine), vec2<f32>(0.001), vec2<f32>(0.999));
-        let refracted = textureSampleLevel(input0, linearSampler, refractedUv, 0.0).rgb;
+        let refracted = sampleInput0(refractedUv).rgb;
         let absorption = exp(-max(params.data[6].rgb, vec3<f32>(0.0)) * max(sceneDepth, 0.0) * max(params.data[5].w, 0.0));
         let scattering = mix(vec3<f32>(0.015, 0.12, 0.16), sky, 0.18);
         let transmitted = refracted * absorption + scattering * (vec3<f32>(1.0) - absorption);
@@ -436,6 +447,7 @@ function fullscreenFragment(stage, inputCount) {
     @group(0) @binding(0) var<uniform> params: PassParams;
     @group(0) @binding(1) var linearSampler: sampler;
     ${inputs}
+    ${sampleHelpers}
     ${FULLSCREEN_VERTEX}
     @fragment fn fs_main(input: VertexOut) -> @location(0) vec4<f32> {
       ${body}
@@ -509,6 +521,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
   const fullscreenCache = new Map();
   const depthCache = { geometry: new Map(), transforms: new Map(), pipelines: new Map() };
   const sampler = device.createSampler({ magFilter: "linear", minFilter: "linear", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
+  const nearestSampler = device.createSampler({ magFilter: "nearest", minFilter: "nearest", addressModeU: "clamp-to-edge", addressModeV: "clamp-to-edge" });
   const environmentSampler = device.createSampler({
     magFilter: "linear", minFilter: "linear",
     addressModeU: "repeat", addressModeV: "clamp-to-edge"
@@ -558,10 +571,10 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
     const depthSlots = DEPTH_INPUTS[stage] || new Set();
     const layoutEntries = [
       { binding: 0, visibility: SHADER_STAGE.FRAGMENT, buffer: { type: "uniform", minBindingSize: 224 } },
-      { binding: 1, visibility: SHADER_STAGE.FRAGMENT, sampler: { type: "filtering" } },
+      { binding: 1, visibility: SHADER_STAGE.FRAGMENT, sampler: { type: stage === "water-surface" ? "non-filtering" : "filtering" } },
       ...inputNames.map((_, index) => ({
         binding: index + 2, visibility: SHADER_STAGE.FRAGMENT,
-        texture: { sampleType: depthSlots.has(index) ? "depth" : "float", viewDimension: "2d", multisampled: false }
+        texture: { sampleType: depthSlots.has(index) ? "depth" : UNFILTERABLE_FLOAT_INPUTS[stage]?.has(index) ? "unfilterable-float" : "float", viewDimension: "2d", multisampled: false }
       }))
     ];
     const key = stage + "|" + targetFormat + "|" + inputNames.length;
@@ -652,7 +665,7 @@ export function createPStudioWebGPURenderGraphExecutor(options = {}) {
         device.queue.writeBuffer(parameterBuffer, 0, params);
         const entries = [
           { binding: 0, resource: { buffer: parameterBuffer, offset: 0, size: 224 } },
-          { binding: 1, resource: stage === "ibl-diffuse" || stage === "ibl-prefilter" || stage === "sky-background" ? environmentSampler : sampler }
+          { binding: 1, resource: stage === "water-surface" ? nearestSampler : stage === "ibl-diffuse" || stage === "ibl-prefilter" || stage === "sky-background" ? environmentSampler : sampler }
         ];
         inputViews.forEach((view, index) => entries.push({ binding: index + 2, resource: view }));
         const bindGroup = device.createBindGroup({ layout: pipeline.layout, entries });
