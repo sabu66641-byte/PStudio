@@ -8,7 +8,7 @@ import os
 import sys
 import urllib.error
 import urllib.request
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 API = "https://api.github.com"
@@ -85,13 +85,22 @@ def check_files(files: list[dict[str, Any]]) -> list[str]:
     return errors
 
 
+def check_review_coverage(review: dict[str, Any], files: list[dict[str, Any]]) -> list[str]:
+    expected = {item.get("filename", "") for item in files}
+    actual = set(review.get("reviewed_files") or [])
+    if actual != expected:
+        return ["independent review did not cover the exact changed-file set"]
+    return []
+
+
 def main() -> int:
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("PAEM_GITHUB_TOKEN", "")
     pr_number = os.environ.get("PR_NUMBER", "")
     expected_sha = os.environ.get("CI_HEAD_SHA", "")
     run_id = os.environ.get("CI_RUN_ID", "")
-    if not all((repository, token, pr_number, expected_sha, run_id)):
+    review_file = os.environ.get("REVIEW_FILE", "pucm-review.json")
+    if not all((repository, token, pr_number, expected_sha, run_id, review_file)):
         print("merge gate missing required environment", file=sys.stderr)
         return 2
 
@@ -111,6 +120,8 @@ def main() -> int:
         errors = check_pr(pr, repository, expected_sha)
         files = api_get(f"/repos/{repository}/pulls/{pr_number}/files?per_page=100", token)
         errors.extend(check_files(files))
+        review = json.loads(Path(review_file).read_text(encoding="utf-8"))
+        errors.extend(check_review_coverage(review, files))
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError) as exc:
         print(f"merge gate API failure: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2
