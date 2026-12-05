@@ -1,0 +1,126 @@
+name: P.U.C.M. unified control and integration
+
+on:
+  workflow_run:
+    workflows: ["PStudio checks"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pucm-control-${ github.event.workflow_run.head_sha || github.run_id }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+
+jobs:
+  control:
+    name: Audit and conditionally integrate a P.A.E.M. PR
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Locate the P.A.E.M. pull request for this exact CI head
+        id: find_pr
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const sha = run?.head_sha;
+            if (!sha) {
+              core.setOutput("eligible", "false");
+              return;
+            }
+            const { data: prs } = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: "open",
+              per_page: 100
+            });
+            const pr = prs.find(item =>
+              item.head?.sha === sha &&
+              item.head?.ref?.startsWith("paem/") &&
+              item.base?.ref === "main" &&
+              item.head?.repo?.full_name === context.repo.owner + "/" + context.repo.repo
+            );
+            if (!pr) {
+              core.setOutput("eligible", "false");
+              core.notice("No eligible P.A.E.M. PR matches this CI run.");
+              return;
+            }
+            core.setOutput("eligible", "true");
+            core.setOutput("number", String(pr.number));
+            core.setOutput("head_sha", sha);
+
+      - name: Check out the exact PR merge ref
+        if: steps.find_pr.outputs.eligible == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${ steps.find_pr.outputs.number }}/merge
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch main for complete diff review
+        if: steps.find_pr.outputs.eligible == 'true'
+        run: git fetch --no-tags origin main
+
+      - name: Check review credentials
+        if: steps.find_pr.outputs.eligible == 'true'
+        id: credentials
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${ secrets.OPENAI_API_KEY }}
+          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+        run: |
+          if [[ -n "$OPENAI_API_KEY" && -n "$PAEM_GITHUB_TOKEN" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::P.U.C.M. audit/merge is inactive until OPENAI_API_KEY and PAEM_GITHUB_TOKEN are configured."
+          fi
+
+      - name: Run independent read-only P.U.C.M. audit
+        if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true'
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${ secrets.OPENAI_API_KEY }}
+          prompt-file: .github/pucm/REVIEW_PROMPT.md
+          output-file: pucm-review.json
+          output-schema-file: .github/pucm/review.schema.json
+          sandbox: read-only
+          safety-strategy: drop-sudo
+
+      - name: Validate independent audit decision
+        if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true'
+        id: review_gate
+        shell: bash
+        run: |
+          if python scripts/pucm/validate_review.py pucm-review.json; then
+            echo "decision=approve" >> "$GITHUB_OUTPUT"
+          else
+            echo "decision=reject" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mark PR ready and verify all merge invariants
+        if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true' && steps.review_gate.outputs.decision == 'approve'
+        env:
+          GH_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${ github.repository }}
+          PR_NUMBER: ${ steps.find_pr.outputs.number }}
+          CI_HEAD_SHA: ${ steps.find_pr.outputs.head_sha }}
+          CI_RUN_ID: ${ github.event.workflow_run.id }}
+        run: |
+          gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
+          python scripts/pucm/merge_gate.py
+
+      - name: Automatically integrate approved P.A.E.M. change
+        if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true' && steps.review_gate.outputs.decision == 'approve'
+        env:
+          GH_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${ github.repository }}
+          PR_NUMBER: ${ steps.find_pr.outputs.number }}
+        run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
