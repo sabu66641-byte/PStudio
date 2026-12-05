@@ -52,7 +52,7 @@ Create these as GitHub repository Actions secrets. Optional repository Actions v
 
 ## Activation and acceptance
 
-After the two repository secrets are configured:
+After the two repository secrets and the two enable variables are configured:
 - Run P.A.E.M. manually once and confirm it observes the repository without leaking credentials.
 - Confirm it creates at most one bounded draft PR.
 - Confirm PStudio checks run on the PR head.
