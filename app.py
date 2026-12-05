@@ -207,7 +207,11 @@ def limit_source_processing_rate(view):
                     break
 
             if not retry_after:
-                if len(source_rate_limit_state) >= MAX_SOURCE_RATE_LIMIT_KEYS:
+                required_slots = sum(
+                    key not in source_rate_limit_state
+                    for key in (endpoint_key, aggregate_key)
+                )
+                while len(source_rate_limit_state) + required_slots > MAX_SOURCE_RATE_LIMIT_KEYS:
                     oldest_key = min(
                         source_rate_limit_state,
                         key=lambda key: source_rate_limit_state[key][0]
