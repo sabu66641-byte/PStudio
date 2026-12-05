@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
 const { compareFrames } = require("./pgei_comparison_metrics.js");
 
 const comparisonContract = Object.freeze({
