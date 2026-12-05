@@ -160,10 +160,10 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             self.skipTest("g++ is not installed; C++ diagnostic mapping test skipped.")
 
         source = (
-            'func get_value()\\n'
-            '    return "x"\\n'
-            'if get_value() == 1\\n'
-            '    ps "unreachable"\\n'
+            'func get_value()\n'
+            '    return "x"\n'
+            'if get_value() == 1\n'
+            '    ps "unreachable"\n'
         )
         tree = app.parse(app.tokenize(source))
         app.validate_ast(tree)
@@ -179,7 +179,7 @@ class CompilerScopeRegressionTests(unittest.TestCase):
                 errors="replace", timeout=20, check=False,
             )
             self.assertNotEqual(compiled.returncode, 0, msg="The deliberately incompatible comparison unexpectedly compiled.")
-            self.assertRegex(compiled.stderr, r"main\\.ps:3(?::|\\b)")
+            self.assertRegex(compiled.stderr, r"main\.ps:3(?::|\b)")
 
     def test_cpp_reserved_identifier_is_rejected_as_ps_semantic_error(self):
         tree = app.parse(app.tokenize("class = 1\n"))
