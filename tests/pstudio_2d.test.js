@@ -237,3 +237,16 @@ test('PS runtime and semantic validator expose the same 2D physics API', () => {
     assert.ok(app.includes('"'+name+'"'));
   }
 });
+
+test('Physics reset clears bodies, listeners and deterministic IDs between Play sessions', () => {
+  const api=load2D();
+  const first=api.physicsCreateBody2D('player',0,0,16,16,1);
+  let calls=0;
+  api.physicsWorld.onCollision(()=>calls++);
+  api.resetPhysicsWorld2D();
+  const second=api.physicsCreateBody2D('player',0,0,16,16,1);
+  assert.equal(first,second);
+  assert.deepEqual(Array.from(api.physicsGetState2D('player')).slice(0,2),[0,0]);
+  api.physicsWorld.step(1/60);
+  assert.equal(calls,0);
+});
