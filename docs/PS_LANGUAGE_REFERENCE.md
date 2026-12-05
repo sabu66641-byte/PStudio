@@ -1,7 +1,9 @@
 # PS Language Reference — Current Stable Surface
 
 PS is PStudio's primary language. Its default project extension is .ps, and the
-primary compiler path is PS source -> PStudio semantic validation -> C++17.
+primary compiler path is PS source -> semantic validation -> source-mapped PStudio
+Typed IR -> C++17. The same IR metadata is returned by editor analysis and is used
+as the normalized statement input for browser game preparation and native ECS export.
 The browser game runtime executes the same parsed PS statement model for preview.
 Python support is additive build tooling and does not replace PS game scripts.
 
@@ -72,3 +74,7 @@ not claim shadow-occlusion parity with the 3D renderer.
   build automation.
 - Additional languages must declare exact capabilities and pass their own
   conformance tests before being advertised as game-runtime languages.
+
+## Typed IR and symbol identity
+
+The compiler creates a versioned PStudioTypedIR record containing a normalized PS AST, stable per-compilation symbol IDs, inferred/declared type metadata, and statement source-map entries. The editor analysis endpoint exposes the symbol table. C++17 generation, the reference interpreter, browser game preparation, and native ECS export accept the same typed-program representation. Symbol IDs are compilation-local and are not serialized as stable project identifiers.
