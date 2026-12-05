@@ -1471,8 +1471,8 @@ function validEntryName(value,extension){
 }
 async function renameProjectFile(oldName){
  const file=projectFiles[oldName];if(!file||file.locked||window.PStudioEngine?.isRunning())return;
- if(activeProjectFile===oldName&&file.type==='ps')file.content=codeEditor.value;
- const ext=file.type==='scene'?'.scene':'.ps';
+ if(activeProjectFile===oldName&&['ps','python'].includes(file.type))file.content=codeEditor.value;
+ const ext=file.type==='scene'?'.scene':file.type==='python'?'.py':'.ps';
  const entered=await showPStudioInput("ファイル名を変更","新しいファイル名を入力してください。",oldName,"変更");
  const next=validEntryName(entered,ext);
  if(!next||next===oldName)return;if(projectFiles[next]){toast('同じ名前のファイルが既にあります');return;}
@@ -1486,7 +1486,7 @@ async function deleteProjectFile(name){
  const file=projectFiles[name];if(!file||file.locked||window.PStudioEngine?.isRunning())return;
  if(file.type==='ps'&&Object.values(projectFiles).filter(f=>f.type==='ps').length<=1){toast('最後のScriptファイルは削除できません');return;}
  if(!await showPStudioConfirm("「"+name+"」を削除しますか？","これを削除すると、これまでのデータやファイルが失われる可能性があります。","削除"))return;
- if(activeProjectFile===name&&file.type==='ps'){file.content=codeEditor.value;isDirty=false;document.getElementById('dirty-dot').classList.remove('dirty');}
+ if(activeProjectFile===name&&['ps','python'].includes(file.type)){file.content=codeEditor.value;isDirty=false;document.getElementById('dirty-dot').classList.remove('dirty');}
  delete projectFiles[name];sceneObjects.forEach(o=>{if(o.script===name)o.script='';});
  if(activeProjectFile===name){
   const next=Object.keys(projectFiles).find(k=>projectFiles[k].type==='ps')||Object.keys(projectFiles)[0];
@@ -1503,7 +1503,7 @@ function replaceQuotedAssetReference(source,oldName,newName){
 }
 async function renameProjectAsset(oldName){
  const asset=projectAssets.find(a=>a.name===oldName);if(!asset||asset.locked||window.PStudioEngine?.isRunning())return;
- if(projectFiles[activeProjectFile]?.type==='ps')projectFiles[activeProjectFile].content=codeEditor.value;
+ if(['ps','python'].includes(projectFiles[activeProjectFile]?.type))projectFiles[activeProjectFile].content=codeEditor.value;
  const ext=oldName.slice(oldName.lastIndexOf('.')).toLowerCase();
  const entered=await showPStudioInput("アセット名を変更","新しいアセット名を入力してください。",oldName,"変更");
   const next=validEntryName(entered,ext);
@@ -1526,7 +1526,7 @@ async function renameProjectAsset(oldName){
 }
 async function deleteProjectAsset(name){
  const asset=projectAssets.find(a=>a.name===name);if(!asset||asset.locked||window.PStudioEngine?.isRunning())return;
- if(projectFiles[activeProjectFile]?.type==='ps')projectFiles[activeProjectFile].content=codeEditor.value;
+ if(['ps','python'].includes(projectFiles[activeProjectFile]?.type))projectFiles[activeProjectFile].content=codeEditor.value;
  const refs=asset.kind==='model'?Object.values(projectFiles).filter(f=>f.type==='ps'&&String(f.content).includes(name)).length:0;
  const sceneRefs=asset.kind==='model'?sceneObjects.filter(o=>getSceneRenderableAsset(o)===name).length:0;
  const warning=(refs||sceneRefs)?'\\n\\n'+refs+'個のScriptと'+sceneRefs+'個のScene Objectがこのモデルを参照しています。Scene Object側の参照は削除後に解除されます。':'';
@@ -2066,7 +2066,7 @@ async function runCode(){const active=projectFiles[activeProjectFile];if(active?
 
 
 window.addEventListener('DOMContentLoaded',()=>{loadProject();if(projectFiles[activeProjectFile]?.type==='ps')codeEditor.value=projectFiles[activeProjectFile].content;isDirty=false;updateLineNumbers();updateCursor();renderProjectTree();setupAssetDrop();setupCanvasInteraction();selectSceneObject(selectedObjectId);const scene=projectFiles['main.scene'];if(scene&&!scene.content.trim())scene.content=serializeScene();renderGamePreview();});
-window.addEventListener('beforeunload',()=>{if(projectFiles[activeProjectFile]?.type==='ps')projectFiles[activeProjectFile].content=codeEditor.value;persistProject()});
+window.addEventListener('beforeunload',()=>{if(['ps','python'].includes(projectFiles[activeProjectFile]?.type))projectFiles[activeProjectFile].content=codeEditor.value;persistProject()});
 
         /* LANGUAGE */
 
