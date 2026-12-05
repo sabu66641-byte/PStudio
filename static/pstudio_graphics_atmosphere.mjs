@@ -272,7 +272,7 @@ export function normalizePStudioAtmosphereState(input = {}) {
   return Object.freeze({
     revision: Math.max(0, Math.floor(finite(input.revision))),
     groundColor: Object.freeze(colorToLinear(
-      input.skyPaletteGround ?? input.groundColor ?? (presetPalette ? presetPalette.ground : input.ground ?? input.skyGround),
+      input.skyPaletteGround ?? input.groundColor ?? input.ground ?? input.skyGround ?? (presetPalette ? presetPalette.ground : undefined),
       [0.03, 0.04, 0.04]
     )),
     fogColor: Object.freeze(colorToLinear(
@@ -280,15 +280,15 @@ export function normalizePStudioAtmosphereState(input = {}) {
       [0.62, 0.76, 0.82]
     )),
     horizonColor: Object.freeze(colorToLinear(
-      input.skyPaletteHorizon ?? input.horizonColor ?? (presetPalette ? presetPalette.horizon : input.horizon ?? input.skyHorizon),
+      input.skyPaletteHorizon ?? input.horizonColor ?? input.horizon ?? input.skyHorizon ?? (presetPalette ? presetPalette.horizon : undefined),
       [0.62, 0.76, 0.82]
     )),
     skyTopColor: Object.freeze(colorToLinear(
-      input.skyPaletteTop ?? input.skyTopColor ?? (presetPalette ? presetPalette.top : input.skyTop),
+      input.skyPaletteTop ?? input.skyTopColor ?? input.skyTop ?? (presetPalette ? presetPalette.top : undefined),
       [0.012, 0.102, 0.283]
     )),
     skyMidColor: Object.freeze(colorToLinear(
-      input.skyPaletteMid ?? input.skyMidColor ?? (presetPalette ? presetPalette.mid : input.skyMid),
+      input.skyPaletteMid ?? input.skyMidColor ?? input.skyMid ?? (presetPalette ? presetPalette.mid : undefined),
       [0.056, 0.275, 0.546]
     )),
     skyPaletteId: presetPalette ? presetPalette.id : -1,
