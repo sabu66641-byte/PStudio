@@ -1,4 +1,5 @@
 import os
+import copy
 import re
 import io
 import json
@@ -1510,7 +1511,205 @@ def validate_ast(tree, allow_game=False, external_components=None):
 # C++ Generator
 # ====================================================
 
+def _ps_ir_expression_type(node, scopes):
+    if not isinstance(node, dict):
+        return "unknown"
+    kind = node.get("type")
+    if kind == "Literal":
+        value = node.get("value")
+        if isinstance(value, bool):
+            return "bool"
+        if isinstance(value, (int, float)):
+            return "int" if isinstance(value, int) else "float"
+        text_value = str(value)
+        if text_value.startswith(("'", '"')):
+            return "string"
+        if re.fullmatch(r"[+-]?\d+", text_value):
+            return "int"
+        if re.fullmatch(r"[+-]?(?:\d+\.\d*|\d*\.\d+)(?:[eE][+-]?\d+)?", text_value):
+            return "float"
+        return "unknown"
+    if kind == "Variable":
+        name = node.get("value")
+        for scope in reversed(scopes):
+            if name in scope:
+                return scope[name]["type"]
+        return "unknown"
+    if kind == "ArrayLiteral":
+        element_types = {_ps_ir_expression_type(item, scopes) for item in node.get("elements", [])}
+        element_types.discard("unknown")
+        return "Array<" + (next(iter(element_types)) if len(element_types) == 1 else "unknown") + ">"
+    if kind == "IndexExpr":
+        return "unknown"
+    if kind == "CallExpr":
+        return {"len": "int", "str": "string", "int": "int", "float": "float", "bool": "bool"}.get(node.get("name"), "unknown")
+    if kind == "UnaryExpr":
+        return _ps_ir_expression_type(node.get("value"), scopes)
+    if kind == "BinaryExpr":
+        op = node.get("op")
+        left = _ps_ir_expression_type(node.get("left"), scopes)
+        right = _ps_ir_expression_type(node.get("right"), scopes)
+        if op in ("==", "!=", "<", ">", "<=", ">=", "&&", "||"):
+            return "bool"
+        if op == "+" and left == right == "string":
+            return "string"
+        if left == "float" or right == "float" or op == "/":
+            return "float"
+        if left == "int" and right == "int":
+            return "int"
+    return "unknown"
+
+
+def build_typed_ir(tree, allow_game=False, source_name="main.ps"):
+    """Create a source-mapped typed program shared by PS tooling and backends."""
+    validate_ast(tree, allow_game=allow_game)
+    typed_ast = copy.deepcopy(tree)
+    symbols = []
+    source_map = []
+    scopes = [{}]
+    next_symbol = [1]
+
+    def lookup(name):
+        for scope in reversed(scopes):
+            if name in scope:
+                return scope[name]
+        return None
+
+    def declare(name, type_name, kind, node, scope_id):
+        existing = scopes[-1].get(name)
+        if existing:
+            return existing
+        symbol = {
+            "id": "ps" + str(next_symbol[0]).zfill(6),
+            "name": name,
+            "type": type_name or "unknown",
+            "kind": kind,
+            "scope": scope_id,
+            "mutable": kind not in ("function", "parameter"),
+            "line": int(node.get("line", 1) or 1),
+            "column": int(node.get("column", 1) or 1),
+        }
+        next_symbol[0] += 1
+        scopes[-1][name] = symbol
+        symbols.append(symbol)
+        node["symbol_id"] = symbol["id"]
+        return symbol
+
+    def resolve_expr(node):
+        if not isinstance(node, dict):
+            return
+        kind = node.get("type")
+        if kind == "Variable":
+            symbol = lookup(node.get("value"))
+            if symbol:
+                node["symbol_id"] = symbol["id"]
+                node["resolved_type"] = symbol["type"]
+            return
+        if kind == "CallExpr":
+            function_symbol = lookup(node.get("name"))
+            if function_symbol:
+                node["symbol_id"] = function_symbol["id"]
+            for arg in node.get("args", []):
+                resolve_expr(arg)
+            return
+        if kind == "BinaryExpr":
+            resolve_expr(node.get("left"))
+            resolve_expr(node.get("right"))
+            node["resolved_type"] = _ps_ir_expression_type(node, scopes)
+            return
+        if kind == "UnaryExpr":
+            resolve_expr(node.get("value"))
+            node["resolved_type"] = _ps_ir_expression_type(node, scopes)
+            return
+        if kind == "ArrayLiteral":
+            for item in node.get("elements", []):
+                resolve_expr(item)
+            node["resolved_type"] = _ps_ir_expression_type(node, scopes)
+            return
+        if kind == "IndexExpr":
+            symbol = lookup(node.get("name"))
+            if symbol:
+                node["symbol_id"] = symbol["id"]
+            resolve_expr(node.get("index"))
+
+    def visit_block(nodes, scope_id):
+        for node in nodes or []:
+            if not isinstance(node, dict):
+                continue
+            kind = node.get("type")
+            source_map.append({
+                "line": int(node.get("line", 1) or 1),
+                "column": int(node.get("column", 1) or 1),
+                "symbol_id": None,
+                "scope": scope_id,
+            })
+            if kind == "VariableDeclaration":
+                resolve_expr(node.get("value"))
+                symbol = declare(node["variable"], node.get("annotation"), "variable", node, scope_id)
+                source_map[-1]["symbol_id"] = symbol["id"]
+                continue
+            if kind == "AssignmentExpression":
+                resolve_expr(node.get("value"))
+                symbol = lookup(node["variable"])
+                if symbol is None:
+                    symbol = declare(node["variable"], _ps_ir_expression_type(node.get("value"), scopes), "variable", node, scope_id)
+                else:
+                    node["symbol_id"] = symbol["id"]
+                source_map[-1]["symbol_id"] = symbol["id"]
+                continue
+            if kind == "CompoundAssignment":
+                symbol = lookup(node["variable"])
+                if symbol:
+                    node["symbol_id"] = symbol["id"]
+                    source_map[-1]["symbol_id"] = symbol["id"]
+                resolve_expr(node.get("value"))
+                continue
+            if kind == "ForStatement":
+                resolve_expr(node.get("range"))
+                symbol = lookup(node["variable"])
+                if symbol is None:
+                    symbol = declare(node["variable"], "int", "loop-variable", node, scope_id)
+                else:
+                    node["symbol_id"] = symbol["id"]
+                source_map[-1]["symbol_id"] = symbol["id"]
+                visit_block(node.get("body", []), scope_id)
+                continue
+            if kind == "FunctionDef":
+                symbol = declare(node["name"], "function", "function", node, scope_id)
+                source_map[-1]["symbol_id"] = symbol["id"]
+                function_scope = "function:" + node["name"]
+                scopes.append({})
+                for parameter in node.get("params", []):
+                    parameter_node = {"line": node.get("line", 1), "column": node.get("column", 1)}
+                    declare(parameter, "unknown", "parameter", parameter_node, function_scope)
+                visit_block(node.get("body", []), function_scope)
+                scopes.pop()
+                continue
+            for key in ("value", "condition", "range", "target", "expression"):
+                if key in node:
+                    resolve_expr(node[key])
+            for key in ("body", "else_body"):
+                if isinstance(node.get(key), list):
+                    visit_block(node[key], scope_id)
+            for branch in node.get("branches", []):
+                resolve_expr(branch.get("condition"))
+                visit_block(branch.get("body", []), scope_id)
+
+    visit_block(typed_ast.get("body", []), "module")
+    return {
+        "kind": "PStudioTypedIR",
+        "version": 1,
+        "language": "ps",
+        "source_name": os.path.basename(str(source_name or "main.ps")),
+        "ast": typed_ast,
+        "symbols": symbols,
+        "source_map": source_map,
+    }
+
+
 def generate_cpp(ast, source_name="main.ps"):
+    if isinstance(ast, dict) and ast.get('kind') == 'PStudioTypedIR':
+        ast = ast.get('ast', {})
     source_name = os.path.basename(str(source_name or "main.ps").replace("\\", "/"))
     source_name = re.sub(r"[^A-Za-z0-9_.-]", "_", source_name)[:128]
     if not source_name.lower().endswith(".ps"):
