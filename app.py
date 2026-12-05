@@ -2042,7 +2042,17 @@ def _native_system_locals(nodes, binding_types, field_types):
     def visit(body):
         for node in body:
             kind = node.get("type")
-            if kind == "AssignmentExpression":
+            if kind == "VariableDeclaration":
+                name = node.get("variable")
+                if name in binding_types or name in ("entity", "dt") or name in local_types:
+                    raise Exception(f"Native ECS: local '{name}' is already declared or reserved.")
+                inferred = _native_expr_type(node.get("value"), local_types, binding_types, field_types)
+                annotation = {"int": "std::int64_t", "float": "double", "bool": "bool", "string": "std::string"}.get(node.get("annotation"))
+                compatible = annotation == inferred or (annotation == "double" and inferred == "std::int64_t")
+                if not compatible:
+                    raise Exception(f"Native ECS: typed local '{name}' initializer does not match its annotation.")
+                local_types[name] = annotation
+            elif kind == "AssignmentExpression":
                 name = node.get("variable")
                 if name in binding_types or name in ("entity", "dt"):
                     raise Exception(f"Native ECS: System binding '{name}' cannot be reassigned.")
@@ -2150,7 +2160,7 @@ def _native_generate_system_body(nodes, local_names, binding_names, indent=3, se
             continue
         if kind in ("ElifStatement", "ElseStatement"):
             raise Exception("Native ECS: elif/else must immediately follow an if branch.")
-        if kind == "AssignmentExpression":
+        if kind in ("AssignmentExpression", "VariableDeclaration"):
             name = node["variable"]
             value = _native_cpp_expr(node["value"], local_names, binding_names)
             output.append(pad + f"pstudio::ecs::set({name}, {value}, {_native_cpp_string(name)});")
