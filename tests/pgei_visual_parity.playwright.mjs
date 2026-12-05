@@ -13,7 +13,7 @@ const comparisonContract = Object.freeze({
   capture: { width: 320, height: 180 },
   camera: { x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
   simulation: { timeSeconds: 0, deltaSeconds: 0, legacyDeltaSeconds: 0 },
-  environmentPreset: "day",
+  environmentPreset: "studio",
   colorMetric: "CIE76 (sRGB -> D65 Lab)",
   captureColorSpace: "RGBA8 browser canvas readback (sRGB-encoded)",
   legacyToneMapping: { mode: "ACESFilmicToneMapping", exposure: 1.12 },
@@ -829,7 +829,7 @@ const result = {
     toneMappingEquivalent: true,
     exposureEquivalent: true,
     absoluteVisualParityVerdictAllowed: true,
-    reason: "Both renderers use the same ACES RRT/ODT, the same explicit exposure 1.12, the same sRGB output transform, fixed camera and simulation time, and an exact matched canvas/readback contract."
+    reason: "Both renderers use the same ACES RRT/ODT, the same explicit exposure 1.12, the same sRGB output transform, fixed camera and simulation time, a shared explicit Studio preset, and an exact matched canvas/readback contract. This validates only the opt-in Studio preview, not the protected GENESIS sky."
   },
   legacy: { meanLuminance: legacy.frame.meanLuminance, canvas: legacy.canvas, rendererIdentity: legacy.rendererIdentity, cpuSubmitMs: legacy.cpuSubmitMs, gpuTiming: legacy.gpuTiming, memory: legacy.memory, rendererStats: legacy.rendererStats },
   pgei: {
