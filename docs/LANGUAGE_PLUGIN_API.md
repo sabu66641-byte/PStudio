@@ -69,7 +69,10 @@ The Python compiler enforces a 128 KiB source limit and a 25,000-node AST limit.
 
 ## Editor language service
 
-- `POST /analyze` returns structured syntax/semantic diagnostics with zero-based UTF-16 ranges for PS and Python.
+- `POST /analyze` returns structured syntax/semantic diagnostics with zero-based UTF-16 ranges for PS and Python. PS analysis also returns compilation-local symbol IDs and identifier reference ranges.
 - `POST /complete` returns prefix-filtered completions for PS built-ins, PStudio game/2D APIs, project functions/variables, PS types and keywords; Python keywords, built-ins and project functions are also included.
-- The editor requests completions with Ctrl-Space and navigates diagnostics to the corresponding source position. Live analysis is debounced to stay within the shared source API rate limit.
-- Completion is intentionally lightweight and context-aware by language and prefix; it is not yet a full LSP implementation with import resolution, cross-file references, rename, or semantic overload ranking.
+- `POST /definition` resolves the symbol under the UTF-16 cursor offset and returns its declaration range.
+- `POST /references` returns declaration, read, write and call sites for the selected PS symbol.
+- `POST /rename` returns a set of non-overlapping UTF-16 text edits for all references to the selected symbol. It validates identifier syntax and same-scope name collisions before returning edits; the editor applies the edit set as one operation.
+- Definition navigation uses F12, reference search uses Shift+F12, and rename uses Ctrl+Shift+R. The toolbar also exposes all three actions.
+- The current navigation/rename contract is scoped to the active PS file. Cross-file symbol resolution, atomic multi-file rename, import/module resolution and semantic overload ranking remain future LSP work.
