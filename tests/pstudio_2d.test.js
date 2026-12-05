@@ -250,3 +250,24 @@ test('Physics reset clears bodies, listeners and deterministic IDs between Play 
   api.physicsWorld.step(1/60);
   assert.equal(calls,0);
 });
+
+test('PhysicsWorld2D applies mutual category/mask filtering before narrowphase', () => {
+  const world=new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0}});
+  const a=world.createBody({x:0,y:0,categoryBits:1,maskBits:2});
+  const b=world.createBody({x:5,y:0,categoryBits:4,maskBits:1});
+  let begins=0;world.onCollision(event=>{if(event.type==='begin')begins++});
+  world.step(1/60);
+  assert.equal(begins,0);
+  world.setCollisionFilter(a,1,4);
+  world.step(1/60);
+  assert.equal(begins,1);
+  assert.equal(a.categoryBits,1);
+  assert.equal(a.maskBits,4);
+});
+
+test('PS collision filter bridge is exposed by runtime and semantic validation', () => {
+  const engine=fs.readFileSync(path.join(__dirname,'..','static','pstudio_engine.js'),'utf8');
+  const app=fs.readFileSync(path.join(__dirname,'..','app.py'),'utf8');
+  assert.ok(engine.includes("case 'physics_set_filter_2d'"));
+  assert.ok(app.includes('"physics_set_filter_2d": 3'));
+});
