@@ -242,3 +242,5 @@ These implementation slices are not a blanket completion claim for every possibl
 - The editor now exposes Ctrl-Space completions for PS built-ins, game/2D APIs, project symbols, Python keywords, built-ins, and project functions, with source-rate-limit-aware live analysis.
 
 - The compiler now builds versioned PStudioTypedIR with symbol IDs, declared/inferred type metadata and statement source maps. PS `/analyze`, C++17 generation, reference interpreter input, `/game/prepare`, and native ECS export use this normalized program representation; IDs are compilation-local.
+
+- The 2D editor now includes a visual TileMap cell painter with tile-ID painting, erase/clear, image asset assignment, project save and backup persistence. TileMap also supports deterministic bounded four-way A* pathfinding exposed to PS as find_path_2d.
