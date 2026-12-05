@@ -184,3 +184,8 @@ PSを「C++に変換できるだけの簡易言語」に留めない。PSは読�
 5. 各縦切りはテスト・回帰・ドキュメントを通してからmainへ統合する。
 
 この監査文書は実装済み機能の宣伝ではなく、A〜Cを完成させるための作業基準である。
+
+
+## Follow-up implementation status (2026-12-05)
+
+The foundation branch now includes: PS UTF-16 token spans and structured live diagnostics; contextual typed `let` declarations with type checks and C++17/interpreter lowering; a trusted language registry with PS as primary and Python as a secondary build-tool language; Python project files and version-specific CPython `.pyc` artifacts; unified 2D render ordering; Camera2D, sparse chunked TileMap2D, SpriteAnimation2D, 2D point lighting, and spatial-hash 2D collision broadphase. These are implementation slices with dedicated tests, not a claim that all commercial-editor features (for example full visual TileMap painting, full LSP completion/refactoring, or shadow-occluded 2D lighting) are finished.
