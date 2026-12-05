@@ -443,6 +443,11 @@ async function capturePGEIAlternative() {
         return renderer.getState?.() || null;
       };
       currentStage = "pgei-initialize";
+      // Keep the editor's live environment state in lockstep with the explicit
+      // environment command sent to both renderer backends below.
+      if (typeof sceneEnvironment !== "undefined" && sceneEnvironment) {
+        sceneEnvironment.preset = comparisonContract.environmentPreset;
+      }
       window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-ready-wait-start' });
       const pgeiReady = await Promise.race([
         Promise.resolve(window.PStudioPGEIReady),
