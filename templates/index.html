@@ -1482,7 +1482,7 @@ function renderProjectTree(){
  const tileHeading=document.createElement('div');tileHeading.className='tree-folder';tileHeading.textContent='TILEMAPS';host.appendChild(tileHeading);
  for(const item of tileMaps){
   const row=document.createElement('div');row.className='tree-file';
-  const open=document.createElement('button');open.type='button';open.className='file-open';open.onclick=()=>inspectTileMap(item.id);
+  const open=document.createElement('button');open.type='button';open.className='file-open';open.onclick=()=>openTileMapEditor(item.id);
   const icon=document.createElement('span');icon.className='file-icon';icon.textContent='2D';
   const title=document.createElement('span');title.className='file-label';title.textContent=item.id;open.append(icon,title);row.appendChild(open);host.appendChild(row);
  }
@@ -1495,12 +1495,54 @@ async function createTileMapProject(){
  if(!/^[A-Za-z0-9_-]{1,64}$/.test(name)){toast('TileMap name must use letters, numbers, _ or -.');return;}
  if(window.PStudio2D?.getTileMap?.(name)){toast('TileMap already exists: '+name);return;}
  window.PStudio2D?.createTileMap?.(name,{tileWidth:16,tileHeight:16,chunkSize:32});
- persistProject();renderProjectTree();toast('Created TileMap: '+name);
+ persistProject();renderProjectTree();openTileMapEditor(name);toast('Created TileMap: '+name);
 }
-function inspectTileMap(name){
+let activeTileMapName='';
+function openTileMapEditor(name){
  const map=window.PStudio2D?.getTileMap?.(name);if(!map)return;
- const data=map.serialize();
- setOutput(JSON.stringify({name,tileWidth:map.tileWidth,tileHeight:map.tileHeight,chunkCount:map.chunkCount,occupiedTiles:data.tiles.length,tiles:data.tiles.slice(0,200)},null,2),'normal');
+ activeTileMapName=name;
+ document.getElementById('tilemap-editor-title').textContent='TileMap · '+name;
+ const assetSelect=document.getElementById('tilemap-editor-asset');assetSelect.replaceChildren();
+ const empty=document.createElement('option');empty.value='';empty.textContent='No image mapping';assetSelect.appendChild(empty);
+ for(const asset of projectAssets.filter(item=>item.kind==='image'||/\\.(?:png|jpe?g|webp|gif)$/i.test(item.name))){
+  const option=document.createElement('option');option.value=asset.name;option.textContent=asset.name;assetSelect.appendChild(option);
+ }
+ document.getElementById('tilemap-editor-modal').hidden=false;
+ renderTileMapGrid();
+}
+function closeTileMapEditor(){document.getElementById('tilemap-editor-modal').hidden=true;activeTileMapName='';}
+function renderTileMapGrid(){
+ const map=window.PStudio2D?.getTileMap?.(activeTileMapName);if(!map)return;
+ const width=Math.max(1,Math.min(64,Number(document.getElementById('tilemap-editor-width').value)||16));
+ const height=Math.max(1,Math.min(64,Number(document.getElementById('tilemap-editor-height').value)||16));
+ const grid=document.getElementById('tilemap-editor-grid');grid.replaceChildren();grid.style.gridTemplateColumns='repeat('+width+',28px)';
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  const tileId=map.getTile(x,y),cell=document.createElement('button');cell.type='button';cell.className='tilemap-cell';
+  cell.textContent=tileId?String(tileId):'';cell.title='('+x+', '+y+') · tile '+tileId;
+  if(tileId)cell.style.background='hsl('+((tileId*47)%360)+' 32% 38%)';
+  cell.addEventListener('click',()=>{
+   const selected=Math.max(0,Math.min(4294967295,Math.trunc(Number(document.getElementById('tilemap-selected-id').value)||0)));
+   try{map.setTile(x,y,selected);persistProject();renderTileMapGrid();document.getElementById('tilemap-editor-status').textContent='Saved · '+map.tileCount+' occupied tiles · '+map.chunkCount+' chunks';}
+   catch(error){toast(error.message||'TileMap edit failed')}
+  });
+  grid.appendChild(cell);
+ }
+ document.getElementById('tilemap-editor-status').textContent='Saved · '+map.tileCount+' occupied tiles · '+map.chunkCount+' chunks';
+}
+function assignTileMapAsset(){
+ const map=window.PStudio2D?.getTileMap?.(activeTileMapName);if(!map)return;
+ const tileId=Math.trunc(Number(document.getElementById('tilemap-selected-id').value)||0);
+ const asset=document.getElementById('tilemap-editor-asset').value;
+ if(tileId<=0||!asset){toast('Select a positive Tile ID and an image asset.');return;}
+ try{window.PStudio2D.setTileAsset(activeTileMapName,tileId,asset);persistProject();toast('Assigned '+asset+' to tile '+tileId);}
+ catch(error){toast(error.message||'Tile asset assignment failed')}
+}
+function clearTileMapEditor(){
+ const map=window.PStudio2D?.getTileMap?.(activeTileMapName);if(!map)return;
+ const width=Math.max(1,Math.min(64,Number(document.getElementById('tilemap-editor-width').value)||16));
+ const height=Math.max(1,Math.min(64,Number(document.getElementById('tilemap-editor-height').value)||16));
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++)map.setTile(x,y,0);
+ persistProject();renderTileMapGrid();
 }
 function ensureModelScript(asset){
  if(!asset||!(asset.kind==='model'||/\.(?:glb|gltf)$/i.test(asset.name)))return '';
