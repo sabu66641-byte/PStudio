@@ -25,6 +25,7 @@ const WGSL = [
 '  lightCount: vec4<f32>,',
 '  lights: array<LightData, 8>,',
 '  shadowViewProjection: mat4x4<f32>,',
+'  toneMapping: vec4<f32>,',
 '};',
 'struct SHProbe { position: vec4<f32>, coefficients: array<vec4<f32>, 9> };',
 'struct SHProbeField { gridMin: vec4<f32>, gridMax: vec4<f32>, gridDims: vec4<u32>, probeCount: vec4<u32>, probes: array<SHProbe, 32> };',
@@ -84,6 +85,28 @@ const WGSL = [
 '@group(2) @binding(0) var<storage, read> skin: SkinData;',
 'fn srgbToLinearChannel(value: f32) -> f32 { return select(pow((value + 0.055) / 1.055, 2.4), value / 12.92, value <= 0.04045); }',
 'fn srgbToLinear(value: vec3<f32>) -> vec3<f32> { return vec3<f32>(srgbToLinearChannel(value.r), srgbToLinearChannel(value.g), srgbToLinearChannel(value.b)); }',
+'fn pstudioRRTAndODTFit(value: vec3<f32>) -> vec3<f32> {',
+'  let a = value * (value + vec3<f32>(0.0245786)) - vec3<f32>(0.000090537);',
+'  let b = value * (0.983729 * value + vec3<f32>(0.4329510)) + vec3<f32>(0.238081);',
+'  return a / b;',
+'}',
+'fn pstudioThreeACESFilmicToneMapping(color: vec3<f32>, exposure: f32) -> vec3<f32> {',
+'  let inputMatrix = mat3x3<f32>(',
+'    vec3<f32>(0.59719, 0.35458, 0.04823),',
+'    vec3<f32>(0.07600, 0.90834, 0.01566),',
+'    vec3<f32>(0.02840, 0.13383, 0.83777)',
+'  );',
+'  let outputMatrix = mat3x3<f32>(',
+'    vec3<f32>(1.60475, -0.53108, -0.07367),',
+'    vec3<f32>(-0.10208, 1.10813, -0.00605),',
+'    vec3<f32>(-0.00327, -0.07276, 1.07602)',
+'  );',
+'  var mapped = max(color, vec3<f32>(0.0)) * max(exposure, 0.0) / 0.6;',
+'  mapped = inputMatrix * mapped;',
+'  mapped = pstudioRRTAndODTFit(mapped);',
+'  mapped = outputMatrix * mapped;',
+'  return clamp(mapped, vec3<f32>(0.0), vec3<f32>(1.0));',
+'}',
 'fn inverseTranspose3x3(matrix: mat3x3<f32>) -> mat3x3<f32> {',
 '  let c0 = cross(matrix[1], matrix[2]);',
 '  let c1 = cross(matrix[2], matrix[0]);',
@@ -363,7 +386,7 @@ const WGSL = [
 '  let isUnlit = material.materialFlags.x > 0.5 && material.materialFlags.x < 1.5;',
 '  let litColor = select(direct + ambient, albedo, isUnlit);',
 '  let linearColor = max(mix(litColor, transmittedRadiance, transmission) + emissive * material.emissiveColor.a, vec3<f32>(0.0));',
-'  let mapped = linearColor / (linearColor + vec3<f32>(1.0));',
+'  let mapped = pstudioThreeACESFilmicToneMapping(linearColor, frame.toneMapping.x);',
 '  let srgb = select(1.055 * pow(mapped, vec3<f32>(1.0 / 2.4)) - vec3<f32>(0.055), mapped * 12.92, mapped <= vec3<f32>(0.0031308));',
 '  let outputColor = select(srgb, linearColor, frame.lightCount.w > 0.5);',
 '  var alpha = material.baseColor.a * material.surface.w * texel.a;',
@@ -570,7 +593,7 @@ function ensurePipeline(state, api, target = {}) {
   state.frameLayout = device.createBindGroupLayout({
     label: 'PStudio Frame Bind Group Layout',
     entries: [
-      { binding: 0, visibility, buffer: { type: 'uniform', minBindingSize: 736 } },
+      { binding: 0, visibility, buffer: { type: 'uniform', minBindingSize: 752 } },
       { binding: 1, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } },
       { binding: 2, visibility: shaderStage.FRAGMENT, sampler: { type: 'filtering' } },
       { binding: 3, visibility: shaderStage.FRAGMENT, texture: { sampleType: 'depth', viewDimension: '2d', multisampled: false } },
@@ -648,7 +671,7 @@ function ensurePipeline(state, api, target = {}) {
     depthStencil: { ...depthStencil, depthWriteEnabled: false }
   });
   state.frameBuffer = device.createBuffer({
-    label: 'PStudio Frame Uniforms', size: 736,
+    label: 'PStudio Frame Uniforms', size: 752,
     usage: bufferUsage('UNIFORM') | bufferUsage('COPY_DST')
   });
   state.frameBindGroup = null;
@@ -1257,7 +1280,7 @@ function updateFrameUniforms(state, device, frame, scene) {
   const ambientGround = vector3(lighting.ambientGroundColor || lighting.ambientColor, [0.12, 0.15, 0.2]);
   const lights = lighting.lights || [];
   if (lights.length > 8) throw new RangeError('PStudio direct renderer supports up to eight additional scene lights.');
-  const data = new Float32Array(184);
+  const data = new Float32Array(188);
   data.set(vp, 0);
   data.set([camera[0], camera[1], camera[2], 1], 16);
   // IBL energy is independent of the direct key-light intensity.
@@ -1269,6 +1292,8 @@ function updateFrameUniforms(state, device, frame, scene) {
   const shadowViewProjection = frame.renderTarget?.shadowViewProjection || frame.shadowViewProjection ||
     [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
   data.set(matrix4(shadowViewProjection, 'shadowViewProjection'), 168);
+  const requestedExposure = Number(frame.toneMapping?.exposure ?? frame.quality?.toneMappingExposure ?? lighting.toneMappingExposure ?? 1.12);
+  data.set([Number.isFinite(requestedExposure) ? Math.max(0, requestedExposure) : 1.12, 0, 0, 0], 184);
   lights.forEach((light, index) => {
     const offset = 40 + index * 16;
     const type = light.type === 'point' ? 1 : light.type === 'spot' ? 2 : 0;
@@ -1358,7 +1383,7 @@ function ensureFrameBindGroup(state, device, target = {}) {
   state.frameBindGroup = device.createBindGroup({
     layout: state.frameLayout,
     entries: [
-      { binding: 0, resource: { buffer: state.frameBuffer, offset: 0, size: 736 } },
+      { binding: 0, resource: { buffer: state.frameBuffer, offset: 0, size: 752 } },
       { binding: 1, resource: iblView },
       { binding: 2, resource: state.iblSampler },
       { binding: 3, resource: shadowView },
