@@ -406,7 +406,7 @@ test('independent WebGPU PBR frame uniforms include additional directional, poin
   const api={device,canvas:{width:640,height:360},getCapabilities:()=>({format:'rgba8unorm'}),getCurrentSurfaceView:()=>({})};
   renderPStudioGraphicsSceneFrame({scene,view:{viewProjectionMatrix:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]),cameraPosition:[0,0,3]}},api,{});
   assert.ok(stats.writeSizes.includes(752),'frame uniform buffer must pack lights, hemisphere-ground color, and tone-mapping exposure');
-  assert.equal(stats.frameUniforms?.[184], 1.12, 'PGEI defaults to the same 1.12 exposure as the Three.js r187 production renderer');
+  assert.ok(Math.abs((stats.frameUniforms?.[184] ?? NaN) - 1.12) < 1e-6, 'PGEI defaults to the same 1.12 exposure as the Three.js r187 production renderer');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/pstudioThreeACESFilmicToneMapping\(linearColor, frame\.toneMapping\.x\)/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/pstudioRRTAndODTFit/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/0\.59719, 0\.35458, 0\.04823/);
