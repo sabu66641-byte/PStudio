@@ -13,6 +13,7 @@ from functools import wraps
 
 from flask import Flask, request, jsonify, render_template, send_file
 from pstudio_language_registry import LanguageAdapter, LanguageDescriptor, LanguageRegistry, LanguageRegistryError
+from pstudio_python_adapter import analyze_python_source, compile_python_source
 
 MAX_PROCESS_STDOUT_BYTES = 1024 * 1024
 MAX_PROCESS_STDERR_BYTES = 256 * 1024
@@ -3107,6 +3108,17 @@ PSTUDIO_LANGUAGES.register(LanguageAdapter(
     ),
     compile_source=_compile_ps_source,
 ))
+PSTUDIO_LANGUAGES.register(LanguageAdapter(
+    LanguageDescriptor(
+        language_id="python",
+        display_name="Python",
+        extensions=(".py",),
+        primary=False,
+        capabilities=("analyze", "emit-cpython-bytecode", "build-tool"),
+        status="available",
+    ),
+    compile_source=compile_python_source,
+))
 
 
 @app.route("/languages", methods=["GET"])
@@ -3154,10 +3166,18 @@ def analyze_ps_source():
     language_id = data.get("language", "ps")
     if not isinstance(source, str) or not isinstance(source_name, str):
         return jsonify({"success": False, "error": "code と filename は文字列で指定してください。"}), 400
-    if language_id != "ps":
-        return jsonify({"success": False, "error": "この診断エンドポイントでは現在PSのみを解析できます。"}), 422
-    if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
-        return jsonify({"success": False, "error": "ソースコードの上限は512KBです。"}), 413
+    if language_id not in ("ps", "python"):
+        return jsonify({"success": False, "error": "未対応の診断言語です。"}), 422
+    source_limit = MAX_PS_SOURCE_BYTES if language_id == "ps" else 128 * 1024
+    if source_size_bytes(source) > source_limit:
+        return jsonify({"success": False, "error": "ソースコードの上限を超えています。"}), 413
+    if language_id == "python":
+        return jsonify({
+            "success": True,
+            "language": "python",
+            "filename": source_name,
+            "diagnostics": analyze_python_source(source, source_name),
+        })
     try:
         tree = parse(tokenize(source))
         validate_ast(tree)
@@ -3182,8 +3202,8 @@ def analyze_ps_source():
 def compile_code():
     data = request.get_json(silent=True) or {}
     source = data.get("code", "")
-    source_name = data.get("filename", "main.ps")
     language_id = data.get("language")
+    source_name = data.get("filename") or ("main.py" if language_id == "python" else "main.ps")
     if not isinstance(source, str):
         return jsonify({"success": False, "error": "code は文字列で指定してください。"}), 400
     if not isinstance(source_name, str):
