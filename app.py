@@ -3504,7 +3504,7 @@ def analyze_ps_source():
         })
     try:
         tree = parse(tokenize(source))
-        typed_ir = build_typed_ir(tree, source_name=source_name)
+        typed_ir = build_typed_ir(tree, allow_game=True, source_name=source_name)
         return jsonify({
             "success": True,
             "language": "ps",
