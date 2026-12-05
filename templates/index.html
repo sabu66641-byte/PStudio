@@ -1965,6 +1965,7 @@ function renderGamePreview(){
  const ctx=canvas.getContext('2d');
  ctx.clearRect(0,0,canvas.width,canvas.height);
  ctx.fillStyle='#171d26';ctx.fillRect(0,0,canvas.width,canvas.height);
+ const camera2D=window.PStudio2D?.getCamera?.();camera2D?.resize?.(canvas.width,canvas.height);ctx.save();camera2D?.apply?.(ctx);
  ctx.strokeStyle='#28313d';ctx.lineWidth=1;
  for(let x=0;x<canvas.width;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
  for(let y=0;y<canvas.height;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
@@ -1994,6 +1995,7 @@ function renderGamePreview(){
   }
   ctx.fillStyle='#e5e7eb';ctx.font='12px sans-serif';ctx.fillText(object.name,object.x,object.y-10);
  }
+ ctx.restore();
  document.getElementById('game-status').textContent=`${sceneObjects.length} objects · 960 × 540 · Local preview`;
 }
 const imageCache=new Map();
