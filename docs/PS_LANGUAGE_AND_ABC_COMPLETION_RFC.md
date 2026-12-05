@@ -197,3 +197,14 @@ Sort deterministically by layer, order, then insertion sequence. Editor preview 
 8. Implement camera, sprite import/atlas, physics, animation, lighting, and Tilemap in that order, with tests after each subsystem.
 9. Run full Python, Node, browser, generated C++17, and supported native CI suites.
 10. Mark each area complete only after its gate passes. A failed test, missing toolchain, unavailable browser/device validation, or unresolved compatibility regression blocks the corresponding gate. Record it as blocked, not complete.
+
+## 8. Multi-language extension without weakening PS
+
+- PS is the sole primary language and remains the default for new scripts and legacy `/compile` requests.
+- Language adapters are registered by trusted PStudio startup code through `pstudio_language_registry.py`; project files and browser requests cannot import or execute arbitrary plugins.
+- `/languages` exposes the registered language descriptors, extensions, and capabilities.
+- `/compile` dispatches by explicit language ID or registered source extension. An unknown extension or language/extension mismatch is rejected before adapter execution.
+- A language adapter may expose editing/analysis before it supports compilation, but capability flags and build status must remain explicit.
+- A second language is not considered integrated until it has a real parser/analyzer, documented semantics, editor support, backend implementation, and conformance fixtures. The registry is infrastructure, not a claim that Python, Rust, or other languages are already supported.
+- PS keeps its own first-class compiler pipeline: PS source is validated by the PS frontend and lowered to C++17. Other languages may target a shared PStudio IR or a documented native-module boundary; they must not redefine PS semantics.
+- The C++ backend now lowers `for ... in range(...)` directly to a counted loop, evaluates range arguments once, and avoids materializing a temporary `std::vector` for this common loop form. The legacy `range()` value API remains available outside loop lowering.
