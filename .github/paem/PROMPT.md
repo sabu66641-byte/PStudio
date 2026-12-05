@@ -16,7 +16,7 @@ Improve PStudio through one small, evidence-based, independently verifiable engi
 
 ## Hard constraints
 - One bounded task per run. Do not attempt a broad rewrite.
-- Before selecting a new task, inspect open_pull_requests. Do not create another P.A.E.M. PR when an unmerged PR with a paem/ head branch already exists. In that case, stop and report the existing PR number and its state; do not duplicate the work.
+- Inspect all observed PRs before selecting a task. Do not duplicate work already represented by an open PR, especially a paem/ PR. You may select a different independently evidenced issue while another PR is awaiting CI/audit.
 - Never edit .github/**, scripts/paem/**, scripts/pucm/**, .paem-runtime/**, dependency manifests/lockfiles, deployment configuration, authentication/authorization, secret handling, or this prompt.
 - Do not weaken, delete, skip, or make tests less strict to obtain a pass.
 - Do not claim tests passed unless you ran them and observed the result.
