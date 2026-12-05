@@ -38,6 +38,19 @@ function fakeDevice() {
   return { device, calls };
 }
 
+test('float16-filterable is requested automatically when the adapter supports HDR filtering', async () => {
+  const { device } = fakeDevice();
+  let request = null;
+  const adapter = {
+    features: new Set(['float16-filterable']),
+    async requestDevice(value) { request = value; return device; }
+  };
+  const backend = createPStudioWebGPUGraphicsBackend({ gpu: { async requestAdapter() { return adapter; } } });
+  await backend.initialize();
+  assert.deepEqual(request?.requiredFeatures, ['float16-filterable']);
+  backend.dispose();
+});
+
 test('timestamp-query is opt-in and is not requested by default', async () => {
   async function requestedFeatures(enableTimestampQuery) {
     const { device } = fakeDevice();
