@@ -153,7 +153,6 @@ MAX_DISCORD_CONTENT_CHARS = 2000
 # Public deployment safety gates. These remain fail-closed until a real OS-level
 # sandbox and authenticated per-tenant Discord control plane are implemented.
 UNSANDBOXED_PS_RUN_ENABLED = False
-PUBLIC_DISCORD_API_ENABLED = False
 
 
 def unavailable_public_runtime_feature(message):
