@@ -108,6 +108,21 @@ test('PGEI runtime accepts scene and camera updates independently of rendering',
   runtime.dispose();
 });
 
+test('PGEI production runtime forwards explicit tone mapping settings', async () => {
+  const stats = { frames: [] };
+  const runtime = createPStudioGraphicsProductionRuntime({
+    canvas: {},
+    scene: scene('runtime.tone-mapping'),
+    view: view(),
+    createAdapter: () => fakeAdapter(stats)
+  });
+  await runtime.initialize();
+  const toneMapping = { mode: 'aces-filmic', exposure: 1.12 };
+  assert.equal(runtime.render({ toneMapping }), true);
+  assert.equal(stats.frames[0].toneMapping, toneMapping);
+  runtime.dispose();
+});
+
 test('PGEI runtime forwards GPU readback requests to its independent scene adapter', async () => {
   const stats = { frames: [] };
   const runtime = createPStudioGraphicsProductionRuntime({
