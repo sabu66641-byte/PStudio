@@ -68,11 +68,13 @@ test('atmosphere state normalizes celestial and wind directions and bounds weath
   assert.ok(Array.from(packed).every(Number.isFinite));
 });
 
-test('atmosphere shader library contains Rayleigh, Mie, cloud drift and aerial perspective', () => {
+test('atmosphere shader library defines every helper used by the production sky entry point', () => {
   const source = atmosphere.PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL;
-  for (const symbol of ['pstudioRayleighPhase', 'pstudioMiePhase', 'pstudioAtmosphereIntegrate',
-    'pstudioAtmosphereCloudDensity', 'pstudioAtmosphereSunDisk', 'pstudioAtmosphereAerialPerspective']) {
-    assert.ok(source.includes(symbol), 'missing ' + symbol);
+  for (const symbol of ['pstudioRayleighPhase', 'pstudioMiePhase', 'pstudioAtmosphereDensity',
+    'pstudioAtmosphereHash3', 'pstudioAtmosphereNoise3', 'pstudioAtmosphereCloudDensity',
+    'pstudioAtmosphereIntegrate', 'pstudioAtmosphereSunDisk', 'pstudioAtmosphereMoonDisk',
+    'pstudioAtmosphereSky', 'pstudioAtmosphereAerialPerspective']) {
+    assert.ok(source.includes('fn ' + symbol + '('), 'missing WGSL function definition ' + symbol);
   }
 });
 

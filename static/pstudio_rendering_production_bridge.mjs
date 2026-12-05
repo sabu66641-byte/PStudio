@@ -249,6 +249,10 @@ export function createPStudioProductionRenderingBridge(options = {}) {
       if (disposed || !host || host.getState().backend !== 'webgpu') return null;
       return host.getRenderer?.() || null;
     },
+    getMetrics() {
+      if (disposed || !host || host.getState().backend !== 'webgpu') return null;
+      return host.getMetrics?.() || null;
+    },
     async useFallback(cause) {
       if (disposed || !host) return false;
       const error = cause instanceof Error ? cause : new Error(String(cause || 'PStudio requested WebGL2 fallback.'));

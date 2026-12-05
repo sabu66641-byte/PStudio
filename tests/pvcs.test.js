@@ -102,6 +102,34 @@ test('PVCS discards async completion after the monitoring session ends', async (
   assert.equal(node.metrics.sampleCount, 0);
 });
 
+test('PVCS routes measurements, frame capture and reversible budgets to active PGEI', async () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const root = path.resolve(__dirname, '..');
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const pgei = fs.readFileSync(path.join(root, 'static/pstudio_graphics_ps_command_runtime.mjs'), 'utf8');
+  const { createPStudioPVCS } = await loadModules();
+  const pvcs = createPStudioPVCS({ now: () => 100 });
+  const node = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-scene-conversion');
+  assert.ok(node, 'PGEI scene conversion must be a first-class PVCS stage.');
+  const skyBackgroundStage = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-sky-background');
+  assert.ok(skyBackgroundStage, 'the camera-projected sky pass must be represented in PVCS.');
+  const fogCompositeStage = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-fog-composite');
+  assert.ok(fogCompositeStage, 'depth-aware fog composition must be represented in PVCS.');
+  assert.equal(fogCompositeStage.kind, 'cpu-stage', 'fog timing must remain labelled CPU submission, not GPU execution.');
+  const waterMaskStage = pvcs.graph.snapshot().nodes.find(item => item.id === 'pgei-water-mask');
+  assert.ok(waterMaskStage, 'the dedicated water mask pass must be represented in PVCS.');
+  assert.match(html, /const getPStudioPVCSRenderer = \(\) =>/);
+  assert.match(html, /pgei\?\.isActive\?\.\(\) === true/);
+  assert.match(html, /getEngine: options\?\.getEngine \|\| getPStudioPVCSRenderer/);
+  assert.match(html, /createPStudioPVCSFrameBudgetExecutor\(\{ getRenderer: getPStudioPVCSRenderer \}\)/);
+  assert.match(pgei, /async function capturePVCSFrame\(captureOptions = \{\}\)/);
+  assert.match(pgei, /function getPerformanceStats\(\)/);
+  assert.match(pgei, /function applyPVCSFrameBudgetOverride\(profile = \{\}\)/);
+  assert.match(pgei, /function rollbackPVCSFrameBudgetOverride\(token\)/);
+  assert.match(pgei, /if \(!active \|\| disposed\) return \{ profiler: null, enabled: false/);
+});
+
 test('PVCS renderer-stage integration remains opt-in and sky assets remain pinned', async () => {
   const fs = require('node:fs');
   const path = require('node:path');
@@ -115,7 +143,7 @@ test('PVCS renderer-stage integration remains opt-in and sky assets remain pinne
   assert.match(html, /togglePStudioPVCSAnalysis/);
   assert.match(html, /pstudio_scene_environment\.js\?v=20261124-daylight-hq-r1/);
   assert.match(html, /pstudio_genesis_environment\.js\?v=20261127-genesis-snap-v2/);
-  assert.match(html, /pstudio_3d_engine\.js\?v=20261128-pvcs-governor-v1/);
+  assert.match(html, /pstudio_3d_engine\.js\?v=20261201-pgei-webgpu-ownership-guard-v1/);
 });
 
 
@@ -332,7 +360,7 @@ test('PVCS instruments individual composer passes without changing quality state
   assert.match(renderer, /originalRender\.apply\(this,args\)/);
   assert.match(renderer, /pvcsPostProcessingPathActive/);
   assert.match(renderer, /pvcsGpuStageSampleTarget=stageGpuSampleTurn\?\(pvcsPostProcessingPathActive\?'post-processing':'scene-render'\):null/);
-  assert.match(renderer, /endGpuTimerQuery\(gpuQuery,null,pvcsActiveFrameContext,pvcsMonitoringEnabled,pvcsActiveFrameGeneration\)/);
+  assert.match(renderer, /endGpuTimerQuery\(gpuQuery,null,gpuFrameMeasurementContext,pvcsMonitoringEnabled,pvcsActiveFrameGeneration,renderFrameSequence\+1\)/);
   assert.match(renderer, /recordGpuFrameMetrics\?\.\(durationMs,entry\.context,entry\.monitoringGeneration\)/);
   assert.match(renderer, /recordGpuStageMetrics\?\.\(entry\.stageId,durationMs,entry\.context,entry\.monitoringGeneration\)/);
   assert.match(renderer, /function discardGpuTimerQuery\(query\)/);

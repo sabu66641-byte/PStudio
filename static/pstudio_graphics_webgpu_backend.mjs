@@ -68,14 +68,33 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
       if (!gpu?.requestAdapter) throw new PStudioGraphicsError('WebGPU is not available in this runtime.', { code: 'PSTUDIO_WEBGPU_UNAVAILABLE' });
       adapter = adapter || await gpu.requestAdapter({ powerPreference: options.powerPreference || 'high-performance' });
       if (!adapter) throw new PStudioGraphicsError('No WebGPU adapter is available.', { code: 'PSTUDIO_WEBGPU_ADAPTER_UNAVAILABLE' });
-      const requiredFeatures = [...new Set(contextOptions.requiredFeatures || options.requiredFeatures || [])].filter(feature => adapter.features?.has?.(feature));
+      const requestedFeatures = [
+        ...(contextOptions.requiredFeatures || []),
+        ...(options.requiredFeatures || [])
+      ];
+      // rgba16float is unfilterable on WebGPU devices unless the optional
+      // float16-filterable feature is requested. PGEI's HDR render graph uses
+      // linear filtering for HDR intermediates, so enable it when supported.
+      const optionalTimestampQuery = options.enableTimestampQuery === true ? ['timestamp-query'] : [];
+      const optionalFloat16Filtering = adapter.features?.has?.('float16-filterable')
+        ? ['float16-filterable']
+        : [];
+      const requiredFeatures = [...new Set([...requestedFeatures, ...optionalTimestampQuery, ...optionalFloat16Filtering])]
+        .filter(feature => adapter.features?.has?.(feature));
       device = await adapter.requestDevice({ requiredFeatures, requiredLimits: options.requiredLimits || {} });
     }
     if (!context && canvas?.getContext) context = canvas.getContext('webgpu');
     if (canvas && !context) throw new PStudioGraphicsError('The supplied canvas could not create a WebGPU context.', { code: 'PSTUDIO_WEBGPU_CONTEXT_UNAVAILABLE' });
     if (context && !configured) {
       format = format || gpu?.getPreferredCanvasFormat?.() || options.preferredFormat || 'bgra8unorm';
-      context.configure({ device, format, usage: resolveTextureUsage(['render-attachment']), alphaMode: options.alphaMode || 'opaque', colorSpace: options.colorSpace || 'srgb' });
+      context.configure({
+        device, format,
+        // COPY_SRC is required for calibrated PVCS GPU readback. It is additive;
+        // render attachment usage remains enabled for normal presentation.
+        usage: resolveTextureUsage(['render-attachment', 'copy-src']),
+        alphaMode: options.alphaMode || 'opaque',
+        colorSpace: options.colorSpace || 'srgb'
+      });
       configured = true;
     }
     lost = false;
@@ -362,6 +381,9 @@ export function createPStudioWebGPUCoreAdapter(options = {}) {
       await backend.initialize({ ...context, canvas: options.canvas || context.canvas });
       return Object.freeze({
         backend: 'webgpu', deviceLost: backend.deviceLost,
+        getDevice: () => backend.device,
+        getCurrentSurfaceView: () => backend.getCurrentSurfaceView(),
+        getCurrentSurfaceTexture: () => backend.getCurrentSurfaceTexture(),
         render: frame => backend.render(frame), resize: (w, h, r) => backend.resize(w, h, r), waitIdle: () => backend.waitIdle(),
         getCapabilities: () => backend.getCapabilities(), dispose: () => backend.dispose()
       });

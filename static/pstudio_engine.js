@@ -17,7 +17,132 @@
   let joystickPointer = null;
   let jumpPointer = null;
   let runtime = null;
+  let pgeiRenderer = null;
+  let pgeiBootPromise = null;
   const requestFrame = window.PStudioPlatform?.requestFrame?.bind(window.PStudioPlatform) || window.requestAnimationFrame.bind(window);
+  const PGEI_OPT_IN = (() => {
+    try {
+      const queryOptIn = new URLSearchParams(String(window.location?.search || '')).get('renderer') === 'pgei';
+      return window.PStudioFeatureFlags?.pgeiRenderer === true || queryOptIn;
+    } catch (_) {
+      return window.PStudioFeatureFlags?.pgeiRenderer === true;
+    }
+  })();
+  function ensurePStudioPGEI() {
+    if (pgeiBootPromise) return pgeiBootPromise;
+    pgeiBootPromise = (async () => {
+      try {
+        const module = await import('/static/pstudio_graphics_ps_command_runtime.mjs?v=20261202-pgei-sky-palette-v2');
+        pgeiRenderer = module.createPStudioPSCommandRenderer({
+          legacyCanvas: $('game-3d-canvas'),
+          enableRenderGraph: window.PStudioFeatureFlags?.pgeiRenderGraph !== false,
+          enableTimestampQuery: window.PStudioFeatureFlags?.pgeiTimestampQuery !== false,
+          getPVCS: () => window.PStudioPVCS || null,
+          getGraphFeatures: () => window.PStudioFeatureFlags?.pgeiGraphFeatures || null,
+          assetStore: () => window.PStudioAssetStore,
+          allowStudioEnvironment: PGEI_OPT_IN,
+          isProtectedEnvironmentActive: () => {
+            try {
+              const active = window.PStudio3D?.getGenesisEnvironment?.();
+              return !!active?.state;
+            } catch (_) {
+              return false;
+            }
+          },
+          getAtmosphereState: () => {
+            const active = window.PStudio3D?.getGenesisEnvironment?.();
+            if (active?.state) return active.state;
+            try {
+              return window.PStudioSceneEnvironment?.getPreset?.(sceneEnvironment?.preset || 'day') || {};
+            } catch (_) {
+              return {};
+            }
+          },
+          onStateChange: state => {
+            const status = $('game-status');
+            if (status) status.dataset.pgeiRuntime = String(state?.state || 'unknown');
+          },
+          onActivation: detail => {
+            const status = $('game-status');
+            if (status) status.dataset.renderer = 'PGEI';
+            try {
+              window.dispatchEvent(new CustomEvent('pstudio-pgei-renderer-changed', { detail: { backend: 'PGEI', active: true, frameId: detail?.frameId || 0 } }));
+            } catch (_) {}
+          },
+          onFallback: detail => {
+            const status = $('game-status');
+            if (status) status.dataset.renderer = 'PStudio3D';
+            const compatibility = detail?.compatibility || null;
+            try {
+              window.PStudioRenderingRuntime = Object.freeze({
+                ...(window.PStudioRenderingRuntime || {}),
+                pgeiCompatibility: compatibility,
+                pgeiFallbackReason: String(detail?.reason || 'PGEI fallback')
+              });
+              window.dispatchEvent(new CustomEvent('pstudio-pgei-compatibility', {
+                detail: { compatibility, reason: String(detail?.reason || 'PGEI fallback') }
+              }));
+              window.dispatchEvent(new CustomEvent('pstudio-pgei-renderer-changed', {
+                detail: { backend: 'PStudio3D', active: false, compatibility }
+              }));
+            } catch (_) {}
+            console.warn('[PStudio] PGEI returned the frame to the preserved renderer:', detail.reason);
+            ensureLegacyPStudio3D().then(ready => {
+              if (!ready || runtime?.running || renderMode !== '3d') return;
+              try { window.PStudio3D?.render?.(buildScenePreview3D()); }
+              catch (error) { console.error('[PStudio] Preserved renderer could not redraw the editor preview:', error); }
+            });
+          }
+        });
+        window.PStudioPGEI = pgeiRenderer;
+        const ready = await pgeiRenderer.initialize();
+        if (ready) {
+          window.dispatchEvent(new CustomEvent('pstudio-pgei-ready'));
+          if (!runtime?.running && renderMode === '3d') {
+            const commands = buildScenePreview3D();
+            if (!pgeiRenderer.render(commands, { timeSeconds: 0, deltaSeconds: 0 })) {
+              renderLegacyOrLoad(commands, true);
+            }
+          }
+        }
+        return ready;
+      } catch (error) {
+        console.warn('[PStudio] Independent PGEI startup did not complete; keeping the existing renderer:', error);
+        return false;
+      }
+    })();
+    window.PStudioPGEIReady = pgeiBootPromise;
+    return pgeiBootPromise;
+  }
+  let legacyPStudioReadyPromise = null;
+  function ensureLegacyPStudio3D() {
+    if (window.THREE && window.PStudio3D) return Promise.resolve(true);
+    if (legacyPStudioReadyPromise) return legacyPStudioReadyPromise;
+    if (typeof window.PStudioLoadLegacyThree !== 'function') return Promise.resolve(false);
+    legacyPStudioReadyPromise = Promise.resolve()
+      .then(() => window.PStudioLoadLegacyThree())
+      .then(() => window.PStudio3DReady || false)
+      .then(ready => !!ready)
+      .catch(error => {
+        console.error('[PStudio] Preserved Three.js fallback failed to load:', error);
+        return false;
+      });
+    return legacyPStudioReadyPromise;
+  }
+  function renderLegacyOrLoad(commands, preview = false) {
+    if (window.THREE && window.PStudio3D) {
+      window.PStudio3D.render(commands);
+      return true;
+    }
+    ensureLegacyPStudio3D().then(ready => {
+      if (!ready) return;
+      if (preview && !runtime?.running && renderMode === '3d') {
+        try { window.PStudio3D?.render?.(buildScenePreview3D()); }
+        catch (error) { setOutput?.('3D fallback error: ' + String(error?.message || error), 'error'); }
+      }
+    });
+    return false;
+  }
   const cancelFrame = window.PStudioPlatform?.cancelFrame?.bind(window.PStudioPlatform) || window.cancelAnimationFrame.bind(window);
   let raf = 0;
   let lastTime = 0;
@@ -671,12 +796,21 @@ function callBuiltin(c, name, a) {
     const c2=$('game-canvas'), c3=$('game-3d-canvas');
     if (mode === '3d') {
       if(c2)c2.style.display='none'; if(c3)c3.style.display='block';
-      if(!window.PStudio3D){setOutput?.('3D renderer is unavailable. Check the Three.js connection.','error');return;}
       try{
-        window.PStudio3D.render(buildScenePreview3D());
+        const commands=buildScenePreview3D();
+        const pgeiRendered=window.PStudioPGEI?.render?.(commands,{timeSeconds:0,deltaSeconds:0})===true;
+        if(!pgeiRendered){
+          if (window.PStudioPGEI?.getState?.().runtime?.state === 'initializing') {
+            ensurePStudioPGEI().then(() => { if (renderMode === '3d' && !runtime?.running) setViewMode('3d'); });
+          } else {
+            renderLegacyOrLoad(commands, true);
+            if (window.THREE) {
+              const modelNames=new Set((sceneObjects||[]).map(object=>sceneRenderableAsset(object)).filter(Boolean).map(String));
+              for(const name of modelNames)window.PStudio3D?.retryModelAsset?.(name);
+            }
+          }
+        }
         window.syncSceneOverlayButtons?.();
-        const modelNames=new Set((sceneObjects||[]).map(object=>sceneRenderableAsset(object)).filter(Boolean).map(String));
-        for(const name of modelNames)window.PStudio3D.retryModelAsset?.(name);
       }catch(err){
         const message='3D view error: '+String(err?.message||err);
         setOutput?.(message,'error');
@@ -704,7 +838,18 @@ function callBuiltin(c, name, a) {
     const has3D=allDraws.some(d=>['cube','box','sphere','plane','cylinder','cone','capsule','grid','camera','environment','model','terrain','water','light','particles','particle_emitter','particle_emitter_stop','postfx','trail','camera_shake','camera_fx'].includes(d.type));
     const use3D=renderMode==='3d'||(renderMode==='auto'&&(!!runtime?.requires3D||has3D));
     const c2=$('game-canvas'),c3=$('game-3d-canvas');
-    if(use3D){if(c2)c2.style.display='none';if(c3)c3.style.display='block';if(!window.PStudio3D)throw new PsRuntimeError('3D renderer is unavailable. Check the Three.js connection.');window.PStudio3D.render(commands);}
+    if(use3D){
+      if(c2)c2.style.display='none';
+      if(c3&&!window.PStudioPGEI?.isActive?.())c3.style.display='block';
+      const pgeiRendered=window.PStudioPGEI?.render?.(commands,{timeSeconds:finite(runtime?.timeSeconds,0),deltaSeconds:finite(runtime?.deltaSeconds,1/60)})===true;
+      if(!pgeiRendered){
+        if (window.PStudioPGEI?.getState?.().runtime?.state === 'initializing') {
+          ensurePStudioPGEI().catch?.(()=>false);
+        } else {
+          renderLegacyOrLoad(commands, false);
+        }
+      }
+    }
     else{if(c3)c3.style.display='none';if(c2)c2.style.display='block';drawScene(drawCommands);}
     renderHud(hudDraws);
     const status=$('game-status'); if(status&&runtime?.running){const m=status.textContent.match(/([0-9.]+) FPS/);status.textContent='RUNNING · '+(m?m[1]:'0')+' FPS · '+(sceneObjects||[]).length+' objects · VIEW '+(use3D?'3D':'2D')+' · '+draws.length+' draw calls';}
@@ -1028,9 +1173,12 @@ function callBuiltin(c, name, a) {
     try {
       const hasECS3D=(sceneObjects||[]).some(object=>!!sceneRenderableAsset(object)||!!object.model||['Camera','Light','Renderable','Animation','WorldPartition','StreamingInterest','Environment','Fog','Water','PostFX','ParticleEmitter','Trail','ToonMaterial','MaterialOverrides','ShaderMaterial','MeshCollider'].some(type=>{const entity=window.PStudioECS?.getEntityForSceneObject?.(String(object.id));return entity!==null&&entity!==undefined&&window.PStudioECS?.hasComponent?.(entity,type)&&window.PStudioECS.getComponent(entity,type).enabled!==false;}));
       const needs3D=hasECS3D||Object.values(scripts).some(source=>/\b(draw_cube|draw_box|draw_sphere|draw_plane|draw_cylinder|draw_cone|draw_capsule|draw_grid|set_camera|set_camera_follow|set_material|set_toon_material|set_background|set_fog|set_light|load_model|physics_body|character_controller|move_character|character_animation|camera_shake|draw_trail|set_god_rays)\s*\(/.test(source));
-      if(needs3D&&window.PStudio3DReady){
-        const ready=await Promise.race([window.PStudio3DReady,new Promise(resolve=>setTimeout(()=>resolve(false),6000))]);
-        if(!ready)throw new Error('3D renderer could not initialize. Check the connection to Three.js / GLTFLoader.');
+      if(needs3D){
+        const pgeiReady=PGEI_OPT_IN?await Promise.race([ensurePStudioPGEI(),new Promise(resolve=>setTimeout(()=>resolve(false),10000))]):false;
+        if(!pgeiReady){
+          const legacyReady=await Promise.race([ensureLegacyPStudio3D(),new Promise(resolve=>setTimeout(()=>resolve(false),10000))]);
+          if(!legacyReady)throw new Error('PGEI and the preserved 3D fallback could not initialize.');
+        }
       }
       const res=await fetch('/game/prepare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scripts})});const data=await res.json();if(!data.success)throw new Error(data.error||'Script validation failed');
       keys.clear();justPressed.clear();resetVirtualControls();touchActive=false;activePointerId=null;window.PStudioECSInput?.reset?.();
@@ -1208,4 +1356,5 @@ function callBuiltin(c, name, a) {
   window.startPStudioGame=startGame;window.stopPStudioGame=stopGame;
   updateViewModeButtons();
   updatePStudioQualityControl();
+  if (PGEI_OPT_IN) ensurePStudioPGEI();
 })();

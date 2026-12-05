@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createPStudioWebGPUGraphicsBackend, createPStudioWebGPUCoreAdapter } = require('../static/pstudio_graphics_webgpu_backend.mjs');
+const { validatePStudioWebGPUSceneAsset } = require('../static/pstudio_graphics_webgpu_scene_renderer.mjs');
 const { createPStudioGraphicsResourceCore } = require('../static/pstudio_graphics_resource_core.mjs');
 const { createPStudioGraphicsShaderCore } = require('../static/pstudio_graphics_shader_core.mjs');
 const { createPStudioGraphicsComputeCore } = require('../static/pstudio_graphics_compute_core.mjs');
@@ -36,6 +37,48 @@ function fakeDevice() {
   };
   return { device, calls };
 }
+
+test('float16-filterable is requested automatically when the adapter supports HDR filtering', async () => {
+  const { device } = fakeDevice();
+  let request = null;
+  const adapter = {
+    features: new Set(['float16-filterable']),
+    async requestDevice(value) { request = value; return device; }
+  };
+  const backend = createPStudioWebGPUGraphicsBackend({ gpu: { async requestAdapter() { return adapter; } } });
+  await backend.initialize();
+  assert.deepEqual(request?.requiredFeatures, ['float16-filterable']);
+  backend.dispose();
+});
+
+test('timestamp-query is opt-in and is not requested by default', async () => {
+  async function requestedFeatures(enableTimestampQuery) {
+    const { device } = fakeDevice();
+    let request = null;
+    const adapter = {
+      features: new Set(['timestamp-query']),
+      async requestDevice(value) { request = value; return device; }
+    };
+    const gpu = { async requestAdapter() { return adapter; } };
+    const backend = createPStudioWebGPUGraphicsBackend({ gpu, enableTimestampQuery });
+    await backend.initialize();
+    backend.dispose();
+    return request?.requiredFeatures || [];
+  }
+  assert.deepEqual(await requestedFeatures(false), []);
+  assert.deepEqual(await requestedFeatures(true), ['timestamp-query']);
+});
+
+test('direct PGEI scene validation allows an omitted shadow target but validates explicit targets', () => {
+  const scene = {
+    kind: 'pstudio-graphics-scene-asset',
+    geometries: [{ id: 'geometry', vertexCount: 3, indices: new Uint16Array([0, 1, 2]) }],
+    materials: [{ id: 'material', model: 'pbr' }],
+    entities: [{ id: 'entity', visible: true, geometryId: 'geometry', materialIds: ['material'], castShadow: true, receiveShadow: true }]
+  };
+  assert.doesNotThrow(() => validatePStudioWebGPUSceneAsset(scene, null));
+  assert.throws(() => validatePStudioWebGPUSceneAsset(scene, {}), /requires a Render Graph shadow map/);
+});
 
 test('direct WebGPU backend creates, writes and destroys GPU-owned resources', async () => {
   const { device, calls } = fakeDevice();
@@ -163,7 +206,12 @@ test('Graphics Core rehydrates GPU resources, shaders, pipelines and lighting on
 test('independent Graphics Core submits a materialized WebGPU render pass to its configured surface', async () => {
   const { device, calls } = fakeDevice();
   const surfaceTexture = { createView() { return { surfaceView: true }; } };
-  const surfaceContext = { configure() {}, getCurrentTexture() { return surfaceTexture; }, unconfigure() {} };
+  let surfaceConfiguration = null;
+  const surfaceContext = {
+    configure(value) { surfaceConfiguration = value; },
+    getCurrentTexture() { return surfaceTexture; },
+    unconfigure() {}
+  };
   const canvas = { width: 64, height: 64, getContext(type) { return type === 'webgpu' ? surfaceContext : null; } };
   const runtime = createPStudioWebGPUGraphicsBackend({ device, canvas, context: surfaceContext, format: 'bgra8unorm' });
   const hal = {
@@ -176,6 +224,10 @@ test('independent Graphics Core submits a materialized WebGPU render pass to its
   const { createPStudioGraphicsCore } = require('../static/pstudio_graphics_core.mjs');
   const core = createPStudioGraphicsCore({ hal, gpuRuntime: runtime });
   await core.renderer.initialize();
+  assert.ok((surfaceConfiguration?.usage & 1) === 1,
+    'PGEI canvas configuration must include COPY_SRC for calibrated PVCS readback');
+  assert.ok((surfaceConfiguration?.usage & 16) === 16,
+    'PGEI canvas configuration must retain RENDER_ATTACHMENT usage');
   core.shaders.register({ id: 'slice.vertex', stage: 'vertex', language: 'wgsl', source: '@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> { var p = array<vec2<f32>, 3>(vec2<f32>(0.0, 0.5), vec2<f32>(-0.5, -0.5), vec2<f32>(0.5, -0.5)); return vec4<f32>(p[i], 0.0, 1.0); }' });
   core.shaders.register({ id: 'slice.fragment', stage: 'fragment', language: 'wgsl', source: '@fragment fn fs() -> @location(0) vec4<f32> { return vec4<f32>(0.2, 0.4, 0.8, 1.0); }' });
   await core.compileShader('slice.vertex', {}, { backend: 'webgpu' });
