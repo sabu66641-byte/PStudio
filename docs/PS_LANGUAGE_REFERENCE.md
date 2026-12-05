@@ -76,7 +76,9 @@ not claim shadow-occlusion parity with the 3D renderer.
     physics_apply_force_2d("player", 0, -1200)
     physics_step_2d(dt)
     state = physics_get_state_2d("player")
-    # state[0] = x, state[1] = y, state[2] = velocityX, state[3] = velocityY
+    stats = physics_get_stats_2d()
+    # state = [x, y, velocityX, velocityY]
+    # stats = [bodyCount, broadphasePairs, contacts, substeps, droppedTime]
     physics_destroy_body_2d("player")
 
 The physics world uses a fixed timestep (1/60 s by default), bounded catch-up
@@ -84,8 +86,8 @@ substeps, spatial-hash broadphase, box/circle narrowphase, restitution and
 friction impulses, and positional correction. Mass zero creates a static body;
 positive mass creates a dynamic body. Call physics_step_2d exactly once from a
 central game update/system per frame, not once per entity callback. Coordinates
-are world-space pixels. The initial PS bridge exposes named axis-aligned box
-bodies. Collision categories and masks are 16-bit bitfields and both bodies must accept each other for a contact to be generated. The JavaScript PhysicsWorld2D API additionally supports circle shapes,
+are world-space pixels. The PS bridge exposes named axis-aligned box
+bodies. Collision categories and masks are 16-bit bitfields and both bodies must accept each other for a contact to be generated. physics_get_stats_2d returns bounded per-step profiling counters for game-side diagnostics. The JavaScript PhysicsWorld2D API additionally supports circle shapes,
 kinematic bodies, sensors, collision listeners and AABB queries.
 
 ## Language and runtime boundaries
