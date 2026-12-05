@@ -210,3 +210,31 @@ Sort deterministically by layer, order, then insertion sequence. Editor preview 
 - The C++ backend now lowers `for ... in range(...)` directly to a counted loop, evaluates range arguments once, and avoids materializing a temporary `std::vector` for this common loop form. The legacy `range()` value API remains available outside loop lowering.
 - Python is an additive build-tool adapter that emits CPython .pyc files; it does not change the PS game scripting model or claim PS/Python runtime parity.
 - Generated C++17 uses explicit `std::` qualification rather than a global `using namespace std;`, reducing namespace collisions and making emitted native code suitable for embedding in larger C++ projects.
+
+## 9. Completed implementation slices after the initial RFC
+
+### A — PS language and native backend
+
+- Added contextual typed declarations `let name: int|float|bool|string = expression` without reserving `let` as a lexer keyword, preserving existing use of `let` as an identifier.
+- Enforced initializer compatibility and typed reassignment rules; int-to-float widening is allowed, narrowing and unrelated type changes are rejected.
+- Added typed storage lowering to C++17, reference interpreter execution, browser game runtime execution, and native ECS system-local analysis/code generation.
+- Added UTF-16 token source spans and structured diagnostics, plus live editor analysis and source navigation.
+- Optimized common PS range loops to allocation-free counted C++17 loops and removed global standard namespace imports.
+
+### B — Editor language service and additional language
+
+- PS and Python are exposed through one trusted language registry; PS remains the only primary language.
+- Python is a practical secondary build-tool language: .py project files, syntax diagnostics, bounded AST validation, CPython hash-based .pyc build output, and artifact download.
+- Python code is never executed by the public service. Python runtime/game-script parity is not claimed.
+- Project backup and local save retain Python files while requiring at least one .ps file.
+
+### C — 2D runtime foundation
+
+- Unified scene SpriteRenderer objects and PS 2D draw commands into a stable owner-ordered render stream.
+- Added Camera2D world/screen transforms, zoom/bounds/follow, shared editor/runtime camera transform, and `set_camera_2d` PS API.
+- Added sparse chunked TileMap2D data, serialization validation, project save/backup/rollback, project explorer creation/inspection, and PS tilemap operations.
+- Added deterministic SpriteAnimation2D and PS play/stop animation APIs.
+- Added bounded 2D point lighting and PS `set_2d_light` API.
+- Added spatial-hash broadphase for 2D collisions with a bounded large-collider fallback.
+
+These implementation slices are not a blanket completion claim for every possible A/B/C capability. Merge readiness still requires the full latest CI matrix, including browser rendering and supported native hosts, plus regression tests for the exact current head.
