@@ -53,10 +53,6 @@ async function captureLegacyReference() {
     });
     await page.goto(buildUrl("webgl2"), { waitUntil: "domcontentloaded", timeout: 60000 });
     const result = await page.evaluate(async (comparisonContract) => {
-      // Explicit GPUDevice.destroy() during renderer disposal resolves device.lost
-      // with reason "destroyed"; that is expected cleanup, not an involuntary loss.
-      const unexpectedDeviceLosses = () => (window.__pgeiDeviceLosses || [])
-        .filter(loss => loss.reason !== "destroyed");
       const waitFrames = async (count = 3) => {
         for (let index = 0; index < count; index += 1) {
           await new Promise(resolve => requestAnimationFrame(resolve));
@@ -364,6 +360,10 @@ async function capturePGEIAlternative() {
     await page.goto(buildUrl("pgei"), { waitUntil: "domcontentloaded", timeout: 60000 });
     const result = await page.evaluate(async (comparisonContract) => {
       let currentStage = "bootstrap";
+      // Explicit GPUDevice.destroy() during renderer disposal resolves device.lost
+      // with reason "destroyed"; that is expected cleanup, not an involuntary loss.
+      const unexpectedDeviceLosses = () => (window.__pgeiDeviceLosses || [])
+        .filter(loss => loss.reason !== "destroyed");
       const waitFrames = async (count = 3) => {
         for (let index = 0; index < count; index += 1) {
           await new Promise(resolve => requestAnimationFrame(resolve));
@@ -719,7 +719,7 @@ async function capturePGEIAlternative() {
         memory: performance.memory ? { usedJSHeapSize: performance.memory.usedJSHeapSize, totalJSHeapSize: performance.memory.totalJSHeapSize, jsHeapSizeLimit: performance.memory.jsHeapSizeLimit, source: "performance.memory" } : { available: false, reason: "performance.memory unavailable" },
         gpuQueueSubmits: window.__pgeiQueueSubmits || [],
         gpuErrors: window.__pgeiGpuErrors || [],
-        deviceLosses: window.__pgeiDeviceLosses || [],
+        deviceLosses: unexpectedDeviceLosses(),
         rendererState: pgei.getState?.() || null,
         rendererStats: pgei.getPerformanceStats?.() || null,
         pvcs: {
