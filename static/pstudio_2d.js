@@ -320,7 +320,7 @@
         b.x+=b.vx*dt;b.y+=b.vy*dt;b.forceX=0;b.forceY=0;
       }else{b.forceX=0;b.forceY=0;if(b.type==='kinematic'){b.x+=b.vx*dt;b.y+=b.vy*dt;}}
       const pairs=this.broadphase.pairs(bodies,b=>this._bounds(b)),next=new Map(),manifolds=[];
-      this.lastPairCount=pairs.length;
+      this.lastPairCount+=pairs.length;
       for(const [i,j] of pairs){const a=bodies[i],b=bodies[j];if(a.type==='static'&&b.type==='static')continue;
         if((a.maskBits&b.categoryBits)===0||(b.maskBits&a.categoryBits)===0)continue;
         const m=this._manifold(a,b);if(!m)continue;const key=a.id+':'+b.id;next.set(key,{a,b,normal:m.normal,penetration:m.penetration,sensor:a.sensor||b.sensor});manifolds.push(next.get(key));}
@@ -337,7 +337,7 @@
       const dt=clamp(finite(deltaTime),0,0.25);this.accumulator+=dt;
       const maxAccum=this.fixedTimeStep*this.maxSubSteps;
       if(this.accumulator>maxAccum){this.droppedTime+=this.accumulator-maxAccum;this.accumulator=maxAccum;}
-      const events=[];let substeps=0;this.stepping=true;
+      const events=[];let substeps=0;this.lastPairCount=0;this.lastContactCount=this.contacts.size;this.stepping=true;
       try{while(this.accumulator+1e-12>=this.fixedTimeStep&&substeps<this.maxSubSteps){events.push(...this._substep(this.fixedTimeStep));this.accumulator-=this.fixedTimeStep;substeps++;}}
       finally{this.stepping=false;}
       // Dispatch only after solver iteration; callbacks may safely mutate the world.
