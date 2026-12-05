@@ -89,7 +89,7 @@ class LanguageRegistryTests(unittest.TestCase):
         self.assertEqual(payload["languages"][0]["id"], "ps")
         self.assertTrue(payload["languages"][0]["primary"])
 
-        compiled = client.post("/compile", json={"code": "ps 42\\n"})
+        compiled = client.post("/compile", json={"code": "ps 42\n"})
         self.assertEqual(compiled.status_code, 200)
         self.assertEqual(compiled.get_json()["language"], "ps")
         self.assertIn("cpp", compiled.get_json())
