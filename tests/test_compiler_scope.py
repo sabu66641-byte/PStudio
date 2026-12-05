@@ -242,7 +242,7 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             "    score = score + value\n"
             "increase(score)\n"
         )
-        ir = app.build_typed_ir(app.parse(app.tokenize(source)), source_name="main.ps")
+        ir = app.build_typed_ir(app.parse(app.tokenize(source)), allow_game=True, source_name="main.ps")
         score = next(item for item in ir["symbols"] if item["name"] == "score")
         score_refs = [item for item in ir["references"] if item["symbol_id"] == score["id"]]
         self.assertGreaterEqual(len(score_refs), 4)
