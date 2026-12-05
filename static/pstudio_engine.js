@@ -643,6 +643,14 @@ function callBuiltin(c, name, a) {
         (Number(a.sprite.sortOrder)||0)-(Number(b.sprite.sortOrder)||0)||
         a.index-b.index
       );
+    const draw2DCommand=draw=>{
+      if(draw.type==='rect'){ctx.fillStyle=draw.color;ctx.fillRect(draw.x,draw.y,draw.w,draw.h);}
+      else if(draw.type==='circle'){ctx.fillStyle=draw.color;ctx.beginPath();ctx.arc(draw.x,draw.y,draw.r,0,Math.PI*2);ctx.fill();}
+      else if(draw.type==='sprite'){const image=imageByName(draw.name);if(image)ctx.drawImage(image,draw.x,draw.y);}
+    };
+    // Scene sprites and PS draw commands share one owner-ordered stream.
+    // Commands from an owner are emitted immediately after that owner's sprite,
+    // preserving stable layer/order semantics instead of forcing all script draws on top.
     for(const entry of orderedObjects){
       const object=entry.object;
       const sprite=entry.sprite;
@@ -657,11 +665,7 @@ function callBuiltin(c, name, a) {
         }
       }
       ctx.fillStyle='#e5e7eb';ctx.font='12px sans-serif';ctx.fillText(object.name||'',object.x,object.y-8);
-    }
-    for(const list of commandsByObject.values())for(const draw of list){
-      if(draw.type==='rect'){ctx.fillStyle=draw.color;ctx.fillRect(draw.x,draw.y,draw.w,draw.h);}
-      else if(draw.type==='circle'){ctx.fillStyle=draw.color;ctx.beginPath();ctx.arc(draw.x,draw.y,draw.r,0,Math.PI*2);ctx.fill();}
-      else if(draw.type==='sprite'){const image=imageByName(draw.name);if(image)ctx.drawImage(image,draw.x,draw.y);}
+      for(const draw of commandsByObject.get(object.id)||[])draw2DCommand(draw);
     }
     const selected=(sceneObjects||[]).find(object=>object.id===selectedObjectId);
     if(selected){
