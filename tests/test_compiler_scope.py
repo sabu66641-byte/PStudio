@@ -191,6 +191,34 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             self.assertNotEqual(compiled.returncode, 0, msg="The deliberately incompatible comparison unexpectedly compiled.")
             self.assertRegex(compiled.stderr, r"main\.ps:3(?::|\b)")
 
+    def test_typed_ir_resolves_symbols_and_preserves_source_map(self):
+        source = (
+            "let count: int = 2\n"
+            "total = count + 1\n"
+            "ps total\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        ir = app.build_typed_ir(tree, source_name="main.ps")
+        self.assertEqual(ir["kind"], "PStudioTypedIR")
+        self.assertEqual(ir["version"], 1)
+        self.assertEqual(ir["language"], "ps")
+        count = next(symbol for symbol in ir["symbols"] if symbol["name"] == "count")
+        total = next(symbol for symbol in ir["symbols"] if symbol["name"] == "total")
+        self.assertEqual(count["type"], "int")
+        self.assertEqual(count["kind"], "variable")
+        assignment = ir["ast"]["body"][1]
+        self.assertEqual(assignment["symbol_id"], total["id"])
+        self.assertEqual(assignment["value"]["left"]["symbol_id"], count["id"])
+        self.assertEqual(ir["source_map"][0]["line"], 1)
+
+    def test_cpp_backend_and_reference_interpreter_accept_typed_ir(self):
+        source = "let count: int = 5\nps count\n"
+        tree = app.parse(app.tokenize(source))
+        ir = app.build_typed_ir(tree)
+        self.assertIn("std::optional<int> count;", app.generate_cpp(ir))
+        interpreter = app.PsInterpreter(ir)
+        self.assertEqual(interpreter.run(), "5")
+
     def test_new_2d_runtime_apis_validate_inside_game_lifecycle_functions(self):
         source = (
             "func update(dt)\n"
