@@ -138,7 +138,7 @@ test('2D lighting respects the configured light budget and restores canvas state
 test('NavigationGrid2D finds deterministic paths around blocked TileMap cells', () => {
   const api = load2D();
   const map = api.createTileMap('nav');
-  for (let x = 0; x < 4; x++) map.setTile(x, 1, 1);
+  for (let x = 1; x < 4; x++) map.setTile(x, 0, 1);
   const path = api.NavigationGrid2D.findPath(map, { x: 0, y: 0 }, { x: 4, y: 0 });
   assert.equal(path[0].x, 0);
   assert.equal(path[0].y, 0);
