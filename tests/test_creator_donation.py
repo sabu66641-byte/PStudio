@@ -45,6 +45,14 @@ class CreatorDonationAmountTests(unittest.TestCase):
         with self.assertRaises(DonationAmountError):
             validate_donation_amount("9" * 100_000)
 
+    def test_order_constructor_cannot_bypass_validation_or_change_fixed_terms(self):
+        for value in (True, 100.5, 99, 101, 10_001):
+            with self.subTest(value=value):
+                with self.assertRaises(DonationAmountError):
+                    CreatorDonationOrder(amount_jpy=value)
+        with self.assertRaises(TypeError):
+            CreatorDonationOrder(amount_jpy=1000, currency="USD")
+
     def test_order_is_one_time_and_does_not_grant_product_entitlements(self):
         order = create_donation_order("1 000".replace(" ", ""))
         self.assertEqual(
