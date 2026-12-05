@@ -28,6 +28,12 @@ class ParserResourceLimitTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "式のネスト上限"):
             app.parse(app.tokenize(source))
 
+    def test_mismatched_closers_cannot_bypass_expression_nesting_limit(self):
+        depth = app.MAX_PS_EXPRESSION_NESTING + 1
+        source = "value = " + ("(" * depth) + ("]" * depth) + "\n"
+        with self.assertRaisesRegex(Exception, "式のネスト上限"):
+            app.parse(app.tokenize(source))
+
     def test_power_operator_remains_right_associative(self):
         tree = app.parse(app.tokenize("value = 2 ** 3 ** 2\n"))
         expression = tree["body"][0]["value"]
