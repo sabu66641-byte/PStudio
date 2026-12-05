@@ -277,6 +277,12 @@ def index():
 # Lexer
 # ====================================================
 
+MAX_PS_TOKEN_COUNT = 50000
+MAX_PS_TOKENS_PER_LINE = 512
+MAX_PS_INDENT_LEVEL = 64
+MAX_PS_EXPRESSION_NESTING = 128
+
+
 def tokenize(source_code):
     token_specification = [
         ("COMMENT", r"#.*"),
@@ -306,6 +312,7 @@ def tokenize(source_code):
     for line_num, line in enumerate(source_code.split("\n"), 1):
         if not line.strip() or line.strip().startswith("#"):
             continue
+        line_token_count = 0
 
         indent_match = re.match(r"^(\s*)", line)
         indent_len = len(indent_match.group(1)) if indent_match else 0
@@ -317,6 +324,11 @@ def tokenize(source_code):
             )
 
         indent_level = indent_len // 4
+        if indent_level > MAX_PS_INDENT_LEVEL:
+            raise Exception(
+                f"インデント上限エラー (行 {line_num}): "
+                f"ネストは最大{MAX_PS_INDENT_LEVEL}段です。"
+            )
 
         for mo in re.finditer(tok_regex, line):
             kind = mo.lastgroup
@@ -331,6 +343,16 @@ def tokenize(source_code):
                     f"不正な文字 '{value}' があります。"
                 )
 
+            line_token_count += 1
+            if line_token_count > MAX_PS_TOKENS_PER_LINE:
+                raise Exception(
+                    f"トークン上限エラー (行 {line_num}): "
+                    f"1行は最大{MAX_PS_TOKENS_PER_LINE}トークンです。"
+                )
+            if len(tokens) >= MAX_PS_TOKEN_COUNT:
+                raise Exception(
+                    f"トークン上限エラー: ソース全体は最大{MAX_PS_TOKEN_COUNT}トークンです。"
+                )
             tokens.append({
                 "type": kind,
                 "value": value,
@@ -338,6 +360,10 @@ def tokenize(source_code):
                 "indent": indent_level
             })
 
+        if len(tokens) >= MAX_PS_TOKEN_COUNT:
+            raise Exception(
+                f"トークン上限エラー: ソース全体は最大{MAX_PS_TOKEN_COUNT}トークンです。"
+            )
         tokens.append({
             "type": "NL",
             "value": "\n",
@@ -358,6 +384,16 @@ class ExpressionParser:
     def __init__(self, tokens):
         self.tokens = tokens
         self.pos = 0
+        nesting = 0
+        for token in tokens:
+            if token["type"] in ("LPAREN", "LBRACK"):
+                nesting += 1
+                if nesting > MAX_PS_EXPRESSION_NESTING:
+                    raise Exception(
+                        f"式のネスト上限エラー: 括弧の深さは最大{MAX_PS_EXPRESSION_NESTING}段です。"
+                    )
+            elif token["type"] in ("RPAREN", "RBRACK"):
+                nesting = max(0, nesting - 1)
 
     def peek(self):
         if self.pos < len(self.tokens) and self.tokens[self.pos]["type"] != "NL":
@@ -457,22 +493,34 @@ class ExpressionParser:
         return node
 
     def parse_power(self):
-        node = self.parse_unary()
-        # ** is right-associative: a ** b ** c == a ** (b ** c)
-        if self.peek() and self.peek()["type"] == "OP" and self.peek()["value"] == "**":
+        # Build exponentiation iteratively while preserving right associativity:
+        # a ** b ** c == a ** (b ** c). This avoids Python recursion on long chains.
+        operands = [self.parse_unary()]
+        while self.peek() and self.peek()["type"] == "OP" and self.peek()["value"] == "**":
             self.consume()
-            node = {"type": "BinaryExpr", "op": "**", "left": node, "right": self.parse_power()}
+            operands.append(self.parse_unary())
+        node = operands.pop()
+        while operands:
+            node = {"type": "BinaryExpr", "op": "**", "left": operands.pop(), "right": node}
         return node
 
     def parse_unary(self):
-        tok = self.peek()
-        if tok and tok["type"] == "LOGIC" and tok["value"] == "not":
-            self.consume()
-            return {"type": "UnaryExpr", "op": "!", "right": self.parse_unary()}
-        if tok and tok["type"] == "OP" and tok["value"] in ["!", "+", "-", "~", "++", "--"]:
-            op = self.consume()["value"]
-            return {"type": "UnaryExpr", "op": op, "right": self.parse_unary()}
-        return self.parse_postfix()
+        # Prefix operators are also collected iteratively to avoid recursion.
+        operators = []
+        while True:
+            tok = self.peek()
+            if tok and tok["type"] == "LOGIC" and tok["value"] == "not":
+                self.consume()
+                operators.append("!")
+                continue
+            if tok and tok["type"] == "OP" and tok["value"] in ["!", "+", "-", "~", "++", "--"]:
+                operators.append(self.consume()["value"])
+                continue
+            break
+        node = self.parse_postfix()
+        for op in reversed(operators):
+            node = {"type": "UnaryExpr", "op": op, "right": node}
+        return node
 
     def parse_postfix(self):
         node = self.parse_primary()
