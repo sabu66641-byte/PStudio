@@ -564,7 +564,10 @@ class ExpressionParser:
             return None
 
         if tok["type"] in ("NUMBER", "STRING"):
-            return {"type": "Literal", "value": self.consume()["value"]}
+            token = self.consume()
+            return {"type": "Literal", "value": token["value"],
+                    "line": token["line"], "column": token.get("column", 1),
+                    "start_column": token.get("start_column", 0), "end_column": token.get("end_column", 0)}
 
         if tok["type"] == "LBRACK":
             self.consume("LBRACK")
@@ -578,7 +581,10 @@ class ExpressionParser:
             return {"type": "ArrayLiteral", "elements": elements}
 
         if tok["type"] == "ID":
-            name = self.consume()["value"]
+            name_token = self.consume()
+            name = name_token["value"]
+            location = {"line": name_token["line"], "column": name_token.get("column", 1),
+                        "start_column": name_token.get("start_column", 0), "end_column": name_token.get("end_column", 0)}
             if self.consume("LPAREN"):
                 args = []
                 if self.peek() and self.peek()["type"] != "RPAREN":
@@ -587,12 +593,12 @@ class ExpressionParser:
                         if not self.consume("COMMA"):
                             break
                 self.expect("RPAREN")
-                return {"type": "CallExpr", "name": name, "args": args}
+                return {"type": "CallExpr", "name": name, "args": args, **location}
             if self.consume("LBRACK"):
                 index_node = self.parse_or()
                 self.expect("RBRACK")
-                return {"type": "IndexExpr", "name": name, "index": index_node}
-            return {"type": "Variable", "value": name}
+                return {"type": "IndexExpr", "name": name, "index": index_node, **location}
+            return {"type": "Variable", "value": name, **location}
 
         if tok["type"] == "LPAREN":
             self.consume("LPAREN")
@@ -746,7 +752,9 @@ def parse(tokens):
             node.update({
                 "type": "FunctionDef",
                 "name": func_name,
+                "name_location": {"line": line_tokens[1]["line"], "column": line_tokens[1].get("column", 1), "start_column": line_tokens[1].get("start_column", 0), "end_column": line_tokens[1].get("end_column", 0)},
                 "params": params,
+                "parameter_locations": [{"line": tok["line"], "column": tok.get("column", 1), "start_column": tok.get("start_column", 0), "end_column": tok.get("end_column", 0)} for tok in inner[::2]] if rest else [],
                 "body": []
             })
 
@@ -778,6 +786,7 @@ def parse(tokens):
             node.update({
                 "type": "VariableDeclaration",
                 "variable": line_tokens[1]["value"],
+                "name_location": {"line": line_tokens[1]["line"], "column": line_tokens[1].get("column", 1), "start_column": line_tokens[1].get("start_column", 0), "end_column": line_tokens[1].get("end_column", 0)},
                 "annotation": annotation,
                 "value": value_ast,
             })
@@ -846,6 +855,7 @@ def parse(tokens):
             node.update({
                 "type": "ForStatement",
                 "variable": loop_var,
+                "name_location": {"line": line_tokens[1]["line"], "column": line_tokens[1].get("column", 1), "start_column": line_tokens[1].get("start_column", 0), "end_column": line_tokens[1].get("end_column", 0)},
                 "range": range_ast,
                 "body": []
             })
@@ -1000,6 +1010,7 @@ def parse(tokens):
                 node.update({
                     "type": "AssignmentExpression" if op == "=" else "CompoundAssignment",
                     "variable": first["value"],
+                    "target_location": {"line": first["line"], "column": first.get("column", 1), "start_column": first.get("start_column", 0), "end_column": first.get("end_column", 0)},
                     "op": op,
                     "value": expr_parser.parse()
                 })
@@ -1566,8 +1577,27 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
     typed_ast = copy.deepcopy(tree)
     symbols = []
     source_map = []
+    references = []
+    pending_variables = []
+    pending_calls = []
     scopes = [{}]
     next_symbol = [1]
+
+    def source_range(location):
+        location = location if isinstance(location, dict) else {}
+        line = max(0, int(location.get("line", 1) or 1) - 1)
+        start = max(0, int(location.get("start_column", max(0, int(location.get("column", 1) or 1) - 1)) or 0))
+        end = max(start + 1, int(location.get("end_column", start + 1) or start + 1))
+        return {"start": {"line": line, "character": start}, "end": {"line": line, "character": end}}
+
+    def add_reference(symbol, location, kind):
+        if symbol and isinstance(location, dict):
+            references.append({
+                "symbol_id": symbol["id"],
+                "name": symbol["name"],
+                "kind": kind,
+                "range": source_range(location),
+            })
 
     def lookup(name):
         for scope in reversed(scopes):
@@ -1575,10 +1605,11 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                 return scope[name]
         return None
 
-    def declare(name, type_name, kind, node, scope_id):
+    def declare(name, type_name, kind, node, scope_id, location=None):
         existing = scopes[-1].get(name)
         if existing:
             return existing
+        location = location or node.get("name_location") or node.get("target_location") or node
         symbol = {
             "id": "ps" + str(next_symbol[0]).zfill(6),
             "name": name,
@@ -1586,14 +1617,16 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             "kind": kind,
             "scope": scope_id,
             "mutable": kind not in ("function", "parameter"),
-            "line": int(node.get("line", 1) or 1),
-            "column": int(node.get("column", 1) or 1),
+            "line": int(location.get("line", node.get("line", 1)) or 1),
+            "column": int(location.get("column", node.get("column", 1)) or 1),
+            "declaration_range": source_range(location),
         }
         next_symbol[0] += 1
         scopes[-1][name] = symbol
         symbols.append(symbol)
         node["symbol_id"] = symbol["id"]
         node["resolved_type"] = symbol["type"]
+        add_reference(symbol, location, "declaration")
         return symbol
 
     def resolve_expr(node):
@@ -1605,11 +1638,17 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             if symbol:
                 node["symbol_id"] = symbol["id"]
                 node["resolved_type"] = symbol["type"]
+                add_reference(symbol, node, "read")
+            else:
+                pending_variables.append((node, scopes[-1]))
             return
         if kind == "CallExpr":
             function_symbol = lookup(node.get("name"))
             if function_symbol:
                 node["symbol_id"] = function_symbol["id"]
+                add_reference(function_symbol, node, "call")
+            else:
+                pending_calls.append((node, scopes[-1]))
             for arg in node.get("args", []):
                 resolve_expr(arg)
             return
@@ -1631,6 +1670,9 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             symbol = lookup(node.get("name"))
             if symbol:
                 node["symbol_id"] = symbol["id"]
+                add_reference(symbol, node, "read")
+            else:
+                pending_variables.append((node, scopes[-1]))
             resolve_expr(node.get("index"))
 
     def visit_block(nodes, scope_id):
@@ -1646,17 +1688,18 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             })
             if kind == "VariableDeclaration":
                 resolve_expr(node.get("value"))
-                symbol = declare(node["variable"], node.get("annotation"), "variable", node, scope_id)
+                symbol = declare(node["variable"], node.get("annotation"), "variable", node, scope_id, node.get("name_location"))
                 source_map[-1]["symbol_id"] = symbol["id"]
                 continue
             if kind == "AssignmentExpression":
                 resolve_expr(node.get("value"))
                 symbol = lookup(node["variable"])
                 if symbol is None:
-                    symbol = declare(node["variable"], _ps_ir_expression_type(node.get("value"), scopes), "variable", node, scope_id)
+                    symbol = declare(node["variable"], _ps_ir_expression_type(node.get("value"), scopes), "variable", node, scope_id, node.get("target_location"))
                 else:
                     node["symbol_id"] = symbol["id"]
                     node["resolved_type"] = symbol["type"]
+                    add_reference(symbol, node.get("target_location") or node, "write")
                 source_map[-1]["symbol_id"] = symbol["id"]
                 continue
             if kind == "CompoundAssignment":
@@ -1664,26 +1707,30 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                 if symbol:
                     node["symbol_id"] = symbol["id"]
                     source_map[-1]["symbol_id"] = symbol["id"]
+                    add_reference(symbol, node.get("target_location") or node, "write")
                 resolve_expr(node.get("value"))
                 continue
             if kind == "ForStatement":
                 resolve_expr(node.get("range"))
                 symbol = lookup(node["variable"])
                 if symbol is None:
-                    symbol = declare(node["variable"], "int", "loop-variable", node, scope_id)
+                    symbol = declare(node["variable"], "int", "loop-variable", node, scope_id, node.get("name_location"))
                 else:
                     node["symbol_id"] = symbol["id"]
+                    add_reference(symbol, node.get("name_location") or node, "write")
                 source_map[-1]["symbol_id"] = symbol["id"]
                 visit_block(node.get("body", []), scope_id)
                 continue
             if kind == "FunctionDef":
-                symbol = declare(node["name"], "function", "function", node, scope_id)
+                symbol = declare(node["name"], "function", "function", node, scope_id, node.get("name_location"))
                 source_map[-1]["symbol_id"] = symbol["id"]
                 function_scope = "function:" + node["name"]
                 scopes.append({})
                 for parameter in node.get("params", []):
+                    parameter_location = node.get("parameter_locations", [])
+                    parameter_location = parameter_location[len(scopes[-1])] if len(parameter_location) > len(scopes[-1]) else {"line": node.get("line", 1), "column": node.get("column", 1)}
                     parameter_node = {"line": node.get("line", 1), "column": node.get("column", 1)}
-                    declare(parameter, "float" if allow_game and parameter == "dt" else "unknown", "parameter", parameter_node, function_scope)
+                    declare(parameter, "float" if allow_game and parameter == "dt" else "unknown", "parameter", parameter_node, function_scope, parameter_location)
                 visit_block(node.get("body", []), function_scope)
                 scopes.pop()
                 continue
@@ -1698,6 +1745,20 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                 visit_block(branch.get("body", []), scope_id)
 
     visit_block(typed_ast.get("body", []), "module")
+    # Resolve forward references after declarations have been collected. Each
+    # pending node retains its lexical scope dictionary even after a function
+    # scope is popped from the active traversal stack.
+    for node, lexical_scope in pending_variables:
+        symbol = lexical_scope.get(node.get("value") or node.get("name")) or scopes[0].get(node.get("value") or node.get("name"))
+        if symbol:
+            node["symbol_id"] = symbol["id"]
+            node["resolved_type"] = symbol["type"]
+            add_reference(symbol, node, "read")
+    for node, lexical_scope in pending_calls:
+        symbol = lexical_scope.get(node.get("name")) or scopes[0].get(node.get("name"))
+        if symbol and symbol.get("kind") == "function":
+            node["symbol_id"] = symbol["id"]
+            add_reference(symbol, node, "call")
     return {
         "kind": "PStudioTypedIR",
         "version": 1,
@@ -1706,6 +1767,7 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
         "ast": typed_ast,
         "symbols": symbols,
         "source_map": source_map,
+        "references": references,
     }
 
 
@@ -3515,6 +3577,7 @@ def analyze_ps_source():
             "ir_version": typed_ir["version"],
             "symbols": typed_ir["symbols"],
             "source_map": typed_ir["source_map"],
+            "references": typed_ir["references"],
         })
     except Exception as exc:
         return jsonify({
@@ -3523,6 +3586,98 @@ def analyze_ps_source():
             "filename": source_name,
             "diagnostics": [_ps_diagnostic_from_exception(exc)],
         })
+
+
+
+def _ps_editor_ir_for_request(data):
+    source = data.get("code", "")
+    source_name = data.get("filename") or "main.ps"
+    if not isinstance(source, str) or not isinstance(source_name, str):
+        raise ValueError("code と filename は文字列で指定してください。")
+    if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
+        raise OverflowError("ソースコードの上限を超えています。")
+    return source, build_typed_ir(parse(tokenize(source)), allow_game=True, source_name=source_name)
+
+
+def _ps_symbol_at_offset(source, typed_ir, offset):
+    try:
+        offset = max(0, min(len(source.encode("utf-16-le")) // 2, int(offset)))
+    except (TypeError, ValueError):
+        raise ValueError("offset はUTF-16コード単位の整数で指定してください。")
+    prefix = source.encode("utf-16-le")[:offset * 2].decode("utf-16-le", errors="ignore")
+    line = prefix.count("\n")
+    character = len(prefix.rsplit("\n", 1)[-1].encode("utf-16-le")) // 2
+    for reference in typed_ir.get("references", []):
+        source_range = reference.get("range", {})
+        start = source_range.get("start", {})
+        end = source_range.get("end", {})
+        if start.get("line") == line and start.get("character", 0) <= character <= end.get("character", 0):
+            symbol = next((item for item in typed_ir.get("symbols", []) if item.get("id") == reference.get("symbol_id")), None)
+            if symbol:
+                return symbol
+    return None
+
+
+@app.route("/definition", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def ps_go_to_definition():
+    data = request.get_json(silent=True) or {}
+    try:
+        source, typed_ir = _ps_editor_ir_for_request(data)
+        symbol = _ps_symbol_at_offset(source, typed_ir, data.get("offset", 0))
+    except OverflowError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 413
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    if not symbol:
+        return jsonify({"success": False, "error": "カーソル位置に解決可能なPSシンボルがありません。"}), 404
+    return jsonify({"success": True, "symbol": symbol, "target": symbol.get("declaration_range")})
+
+
+@app.route("/references", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def ps_find_references():
+    data = request.get_json(silent=True) or {}
+    try:
+        source, typed_ir = _ps_editor_ir_for_request(data)
+        symbol = _ps_symbol_at_offset(source, typed_ir, data.get("offset", 0))
+    except OverflowError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 413
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    if not symbol:
+        return jsonify({"success": False, "error": "カーソル位置に解決可能なPSシンボルがありません。"}), 404
+    locations = [item for item in typed_ir.get("references", []) if item.get("symbol_id") == symbol.get("id")]
+    return jsonify({"success": True, "symbol": symbol, "references": locations})
+
+
+@app.route("/rename", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def ps_rename_symbol():
+    data = request.get_json(silent=True) or {}
+    new_name = data.get("new_name", "")
+    if not isinstance(new_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", new_name):
+        return jsonify({"success": False, "error": "new_name は英数字とアンダースコアからなるPS識別子で指定してください。"}), 400
+    ps_keywords = {"if", "elif", "else", "while", "for", "in", "break", "continue", "func", "return", "let", "true", "false"}
+    if new_name in ps_keywords or new_name in BUILTIN_FUNCTIONS or new_name in GAME_FUNCTIONS:
+        return jsonify({"success": False, "error": "PSの予約語または組み込みAPI名には変更できません。"}), 400
+    try:
+        _validate_cpp_identifier(new_name, 1)
+        source, typed_ir = _ps_editor_ir_for_request(data)
+        symbol = _ps_symbol_at_offset(source, typed_ir, data.get("offset", 0))
+    except OverflowError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 413
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    if not symbol:
+        return jsonify({"success": False, "error": "カーソル位置に解決可能なPSシンボルがありません。"}), 404
+    if any(item.get("name") == new_name and item.get("scope") == symbol.get("scope") and item.get("id") != symbol.get("id") for item in typed_ir.get("symbols", [])):
+        return jsonify({"success": False, "error": "同じスコープに同名のシンボルが存在します。"}), 409
+    edits = [{"range": item["range"], "newText": new_name} for item in typed_ir.get("references", []) if item.get("symbol_id") == symbol.get("id")]
+    return jsonify({"success": True, "symbol": symbol, "new_name": new_name, "edits": edits, "edit_count": len(edits)})
 
 
 @app.route("/complete", methods=["POST"])

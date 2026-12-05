@@ -234,6 +234,50 @@ class CompilerScopeRegressionTests(unittest.TestCase):
         app.validate_ast(tree, allow_game=True)
 
 
+
+    def test_typed_ir_tracks_declarations_reads_writes_and_calls(self):
+        source = (
+            "score = 1\n"
+            "increase(score)\n"
+            "func increase(value)\n"
+            "    score = score + value\n"
+        )
+        ir = app.build_typed_ir(app.parse(app.tokenize(source)), allow_game=True, source_name="main.ps")
+        score = next(item for item in ir["symbols"] if item["name"] == "score")
+        score_refs = [item for item in ir["references"] if item["symbol_id"] == score["id"]]
+        self.assertGreaterEqual(len(score_refs), 4)
+        self.assertEqual(score_refs[0]["kind"], "declaration")
+        self.assertIn("read", {item["kind"] for item in score_refs})
+        self.assertIn("write", {item["kind"] for item in score_refs})
+        self.assertEqual(score["declaration_range"]["start"], {"line": 0, "character": 0})
+
+    def test_ps_definition_references_and_rename_endpoints_use_utf16_offsets(self):
+        client = app.app.test_client()
+        source = 'ps "😀"\nscore = 1\nps score\n'
+        cursor = len(source[:source.rindex("score")].encode("utf-16-le")) // 2
+        payload = {"code": source, "filename": "main.ps", "offset": cursor}
+        definition = client.post("/definition", json=payload)
+        self.assertEqual(definition.status_code, 200, definition.get_json())
+        self.assertEqual(definition.get_json()["target"]["start"], {"line": 1, "character": 0})
+        references = client.post("/references", json=payload)
+        self.assertEqual(references.status_code, 200, references.get_json())
+        self.assertGreaterEqual(len(references.get_json()["references"]), 2)
+        renamed = client.post("/rename", json={**payload, "new_name": "points"})
+        self.assertEqual(renamed.status_code, 200, renamed.get_json())
+        self.assertGreaterEqual(renamed.get_json()["edit_count"], 2)
+
+    def test_ps_rename_rejects_same_scope_collisions_and_invalid_names(self):
+        client = app.app.test_client()
+        source = "score = 1\nincrease = 2\nps score\n"
+        cursor = len(source[:source.index("score")].encode("utf-16-le")) // 2
+        payload = {"code": source, "filename": "main.ps", "offset": cursor}
+        collision = client.post("/rename", json={**payload, "new_name": "increase"})
+        self.assertEqual(collision.status_code, 409)
+        invalid = client.post("/rename", json={**payload, "new_name": "not-valid"})
+        self.assertEqual(invalid.status_code, 400)
+        reserved = client.post("/rename", json={**payload, "new_name": "if"})
+        self.assertEqual(reserved.status_code, 400)
+
     def test_2d_physics_apis_validate_inside_game_lifecycle_functions(self):
         source = (
             "func update(dt)\n"
