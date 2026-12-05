@@ -250,6 +250,7 @@ export function createPStudioGraphicsProductionRuntime(options = {}) {
       deltaSeconds: deltaMs / 1000,
       animation: input.animation || null,
       gi: input.gi || null,
+      toneMapping: input.toneMapping || null,
       renderTarget: input.renderTarget || null,
       readbackRequest: input.readbackRequest || null,
       signal: input.signal || null
