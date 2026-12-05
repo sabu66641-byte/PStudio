@@ -283,6 +283,11 @@ test('PhysicsWorld2D reports bounded profiling counters and resets them', () => 
   assert.ok(stats.broadphasePairs>=1);
   assert.ok(stats.contacts>=1);
   assert.equal(stats.substeps,1);
+  world.step(1/120);
+  const idleStats=world.getStats();
+  assert.equal(idleStats.broadphasePairs,0);
+  assert.equal(idleStats.contacts,1);
+  assert.equal(idleStats.substeps,0);
   world.clear();
   assert.equal(world.getStats().bodyCount,0);
   assert.equal(world.getStats().contacts,0);
