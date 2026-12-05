@@ -17,7 +17,7 @@ class LanguageRegistryTests(unittest.TestCase):
                 display_name="PS",
                 extensions=(".ps",),
                 primary=True,
-                capabilities=("compile-cpp17", "analyze"),
+                capabilities=("parse-validate", "emit-cpp17"),
             ),
             compile_source=lambda source, filename: {
                 "success": True, "cpp": "int main() {}", "mode": "cpp17"
