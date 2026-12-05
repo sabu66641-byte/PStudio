@@ -151,8 +151,8 @@ class CompilerScopeRegressionTests(unittest.TestCase):
                 )
                 self.assertEqual(
                     compiled.returncode, 0,
-                    msg="Generated C++ with source mapping failed to compile:\\n"
-                        + compiled.stderr + "\\n--- C++ ---\\n" + cpp,
+                    msg="Generated C++ with source mapping failed to compile:\n"
+                        + compiled.stderr + "\n--- C++ ---\n" + cpp,
                 )
 
     def test_generated_cpp_uses_safe_ps_source_basename(self):
@@ -193,14 +193,14 @@ class CompilerScopeRegressionTests(unittest.TestCase):
 
     def test_range_loops_lower_to_allocation_free_counted_loops(self):
         source = (
-            "total = 0\\n"
-            "for item in range(5)\\n"
-            "    total += item\\n"
-            "for item in range(5, 0, -2)\\n"
-            "    total += item\\n"
-            "for item in range(3, 8, 0)\\n"
-            "    total += 100\\n"
-            "ps total\\n"
+            "total = 0\n"
+            "for item in range(5)\n"
+            "    total += item\n"
+            "for item in range(5, 0, -2)\n"
+            "    total += item\n"
+            "for item in range(3, 8, 0)\n"
+            "    total += 100\n"
+            "ps total\n"
         )
         tree = app.parse(app.tokenize(source))
         app.validate_ast(tree)
