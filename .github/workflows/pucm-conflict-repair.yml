@@ -17,7 +17,7 @@ permissions:
 jobs:
   repair:
     name: Safely synchronize or remediate a P.A.E.M. branch
-    if: vars.PUCM_PAUSED != 'true'
+    if: vars.PUCM_ENABLED == 'true' && vars.PUCM_PAUSED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
