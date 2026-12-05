@@ -73,6 +73,38 @@ class LanguageRegistryTests(unittest.TestCase):
         with self.assertRaisesRegex(LanguageRegistryError, "未登録"):
             self.registry.resolve(language_id="arbitrary-plugin")
 
+
+    def test_unknown_extension_is_not_silently_treated_as_ps(self):
+        with self.assertRaisesRegex(LanguageRegistryError, "対応する言語アダプター"):
+            self.registry.resolve(filename="script.py")
+
+    def test_api_lists_ps_as_primary_and_keeps_legacy_compile_default(self):
+        import app
+
+        client = app.app.test_client()
+        languages = client.get("/languages")
+        self.assertEqual(languages.status_code, 200)
+        payload = languages.get_json()
+        self.assertEqual(payload["primary"], "ps")
+        self.assertEqual(payload["languages"][0]["id"], "ps")
+        self.assertTrue(payload["languages"][0]["primary"])
+
+        compiled = client.post("/compile", json={"code": "ps 42\\n"})
+        self.assertEqual(compiled.status_code, 200)
+        self.assertEqual(compiled.get_json()["language"], "ps")
+        self.assertIn("cpp", compiled.get_json())
+
+    def test_compile_api_rejects_unregistered_language_before_dispatch(self):
+        import app
+
+        response = app.app.test_client().post(
+            "/compile",
+            json={"code": "print('not executed')", "filename": "main.py"},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertFalse(response.get_json()["success"])
+        self.assertIn("available_languages", response.get_json())
+
     def test_unconnected_adapter_fails_closed(self):
         self.registry.register(LanguageAdapter(
             LanguageDescriptor("rust", "Rust", (".rs",), False, ())
