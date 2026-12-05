@@ -81,7 +81,7 @@ jobs:
           fi
 
       - name: Prepare a dedicated unprivileged Codex account
-        if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true
+        if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true'
         shell: bash
         run: |
           sudo adduser --system --home /home/guest --shell /bin/bash --group guest
