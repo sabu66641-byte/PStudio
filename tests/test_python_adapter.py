@@ -1,6 +1,7 @@
 import base64
 import marshal
 import unittest
+import importlib.util
 
 from pstudio_python_adapter import analyze_python_source, compile_python_source
 
@@ -18,7 +19,9 @@ class PythonBuildAdapterTests(unittest.TestCase):
         self.assertFalse(result["executed"])
         artifact = base64.b64decode(result["bytecode_base64"], validate=True)
         self.assertEqual(len(artifact), result["artifact_bytes"])
-        code = marshal.loads(artifact)
+        self.assertEqual(artifact[:4], importlib.util.MAGIC_NUMBER)
+        self.assertEqual(result["artifact_format"], "cpython-pyc-hash-v1")
+        code = marshal.loads(artifact[16:])
         self.assertEqual(code.co_filename, "math.py")
 
     def test_python_syntax_errors_return_structured_utf16_diagnostics(self):
