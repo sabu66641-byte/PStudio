@@ -1424,7 +1424,12 @@ def validate_ast(tree, allow_game=False, external_components=None):
 # C++ Generator
 # ====================================================
 
-def generate_cpp(ast):
+def generate_cpp(ast, source_name="main.ps"):
+    source_name = os.path.basename(str(source_name or "main.ps").replace("\\\\", "/"))
+    source_name = re.sub(r"[^A-Za-z0-9_.-]", "_", source_name)[:128]
+    if not source_name.lower().endswith(".ps"):
+        source_name = "main.ps"
+    source_marker = json.dumps(source_name)
     cpp_lines = [
         "#include <iostream>",
         "#include <string>",
@@ -1646,7 +1651,7 @@ def generate_cpp(ast):
                 source_line = node.get("line", 1)
                 if not isinstance(source_line, int) or source_line < 1:
                     source_line = 1
-                lines.append(f'#line {source_line} "main.ps"')
+                lines.append(f"#line {source_line} {source_marker}")
 
             if typ == "AssignmentExpression":
                 var = node["variable"]
@@ -1743,7 +1748,7 @@ def generate_cpp(ast):
                 source_line = node.get("line", 1)
                 if not isinstance(source_line, int) or source_line < 1:
                     source_line = 1
-                func_lines = [f'#line {source_line} "main.ps"'] + header + [f"{ret_type} {node['name']}({param_str}) {{"]
+                func_lines = [f"#line {source_line} {source_marker}"] + header + [f"{ret_type} {node['name']}({param_str}) {{"]
                 func_lines.extend(local_declarations)
                 func_lines.extend(walk(
                     node.get("body", []), local_scoped_vars,
@@ -3015,8 +3020,11 @@ def native_ecs_export():
 def compile_code():
     data = request.get_json(silent=True) or {}
     source = data.get("code", "")
+    source_name = data.get("filename", "main.ps")
     if not isinstance(source, str):
         return jsonify({"success": False, "error": "code は文字列で指定してください。"}), 400
+    if not isinstance(source_name, str):
+        return jsonify({"success": False, "error": "filename は文字列で指定してください。"}), 400
     if not source.strip():
         return jsonify({"success": False, "error": "コードが空です。"}), 400
     if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
@@ -3027,7 +3035,7 @@ def compile_code():
     try:
         tree = parse(tokenize(source))
         validate_ast(tree)
-        return jsonify({"success": True, "cpp": generate_cpp(tree), "mode": "cpp17"})
+        return jsonify({"success": True, "cpp": generate_cpp(tree, source_name), "mode": "cpp17"})
     except Exception as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
 
