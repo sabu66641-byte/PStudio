@@ -380,6 +380,17 @@ async function capturePGEIAlternative() {
       // with reason "destroyed"; that is expected cleanup, not an involuntary loss.
       const unexpectedDeviceLosses = () => (window.__pgeiDeviceLosses || [])
         .filter(loss => loss.reason !== "destroyed");
+      const lockCanvasContract = canvas => {
+        const width = comparisonContract.cssCanvas.width + "px";
+        const height = comparisonContract.cssCanvas.height + "px";
+        canvas.style.setProperty("width", width, "important");
+        canvas.style.setProperty("min-width", width, "important");
+        canvas.style.setProperty("max-width", "none", "important");
+        canvas.style.setProperty("height", height, "important");
+        canvas.style.setProperty("min-height", height, "important");
+        canvas.style.setProperty("max-height", height, "important");
+        canvas.style.setProperty("flex", "0 0 " + width, "important");
+      };
       const waitFrames = async (count = 3) => {
         for (let index = 0; index < count; index += 1) {
           await new Promise(resolve => requestAnimationFrame(resolve));
