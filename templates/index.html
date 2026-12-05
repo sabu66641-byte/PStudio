@@ -2056,8 +2056,11 @@ function renderGamePreview(){
  ctx.fillStyle='#171d26';ctx.fillRect(0,0,canvas.width,canvas.height);
  const camera2D=window.PStudio2D?.getCamera?.();camera2D?.resize?.(canvas.width,canvas.height);ctx.save();camera2D?.apply?.(ctx);
  ctx.strokeStyle='#28313d';ctx.lineWidth=1;
- for(let x=0;x<canvas.width;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
- for(let y=0;y<canvas.height;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
+ const visibleGridBounds=camera2D?.visibleBounds?.()||{minX:0,minY:0,maxX:canvas.width,maxY:canvas.height};
+ const gridStepX=Math.max(40,Math.ceil((visibleGridBounds.maxX-visibleGridBounds.minX)/(40*512))*40);
+ const gridStepY=Math.max(40,Math.ceil((visibleGridBounds.maxY-visibleGridBounds.minY)/(40*512))*40);
+ for(let x=Math.floor(visibleGridBounds.minX/gridStepX)*gridStepX;x<=visibleGridBounds.maxX;x+=gridStepX){ctx.beginPath();ctx.moveTo(x,visibleGridBounds.minY);ctx.lineTo(x,visibleGridBounds.maxY);ctx.stroke();}
+ for(let y=Math.floor(visibleGridBounds.minY/gridStepY)*gridStepY;y<=visibleGridBounds.maxY;y+=gridStepY){ctx.beginPath();ctx.moveTo(visibleGridBounds.minX,y);ctx.lineTo(visibleGridBounds.maxX,y);ctx.stroke();}
  const orderedObjects=sceneObjects.map((object,index)=>({object,index,sprite:getSceneSpriteRenderer(object)||{enabled:true,spriteAsset:'',width:64,height:64,color:'#d1d5db',shape:'rect',layer:0,sortOrder:0}})).sort((a,b)=>(Number(a.sprite.layer)||0)-(Number(b.sprite.layer)||0)||(Number(a.sprite.sortOrder)||0)-(Number(b.sprite.sortOrder)||0)||a.index-b.index);
  for(const entry of orderedObjects){
   const object=entry.object;
