@@ -17,6 +17,7 @@
   let joystickPointer = null;
   let jumpPointer = null;
   let runtime = null;
+  const spriteAnimations = new Map();
   let pgeiRenderer = null;
   let pgeiBootPromise = null;
   const requestFrame = window.PStudioPlatform?.requestFrame?.bind(window.PStudioPlatform) || window.requestAnimationFrame.bind(window);
@@ -382,8 +383,8 @@ function callBuiltin(c, name, a) {
         break;
       }
       case 'is_touched': if (!a.length) return touchActive; break;
-      case 'get_touch_x': if (!a.length) return pointerPosition.x; break;
-      case 'get_touch_y': if (!a.length) return pointerPosition.y; break;
+      case 'get_touch_x': if (!a.length) return window.PStudio2D?.getCamera?.()?.screenToWorld?.(pointerPosition)?.x ?? pointerPosition.x; break;
+      case 'get_touch_y': if (!a.length) return window.PStudio2D?.getCamera?.()?.screenToWorld?.(pointerPosition)?.y ?? pointerPosition.y; break;
       case 'play_sound': if(a.length===3)return playOwnerSound(o.id,String(a[0]),a[1],a[2]); break;
       case 'stop_sound': if(a.length===1)return stopOwnerSound(o.id,String(a[0])); break;
       case 'is_touched': if (!a.length) return window.PStudioECSInput?.isTouched?.()??touchActive; break;
@@ -397,6 +398,16 @@ function callBuiltin(c, name, a) {
       case 'get_height': if (!a.length) return Number(o.h)||0; break;
       case 'get_width': if (!a.length) return Number(sprite.width)||0; break;
       case 'get_height': if (!a.length) return Number(sprite.height)||0; break;
+      case 'play_sprite_animation': if(a.length===2&&Array.isArray(a[0])){const Animation=window.PStudio2D?.SpriteAnimation2D;if(!Animation)throw new PsRuntimeError('PStudio 2D animation module is unavailable.');const frames=a[0].map(sprite=>({sprite:String(sprite),duration:Math.max(0.001,finite(a[1]))}));spriteAnimations.set(String(o.id),new Animation(frames,{loop:true}));return true;} break;
+      case 'play_sprite_animation_once': if(a.length===2&&Array.isArray(a[0])){const Animation=window.PStudio2D?.SpriteAnimation2D;if(!Animation)throw new PsRuntimeError('PStudio 2D animation module is unavailable.');const frames=a[0].map(sprite=>({sprite:String(sprite),duration:Math.max(0.001,finite(a[1]))}));spriteAnimations.set(String(o.id),new Animation(frames,{loop:false}));return true;} break;
+      case 'stop_sprite_animation': if(!a.length)return spriteAnimations.delete(String(o.id)); break;
+      case 'find_path_2d': if(a.length===5){const map=window.PStudio2D?.getTileMap?.(String(a[0]));if(!map)return [];const Navigation=window.PStudio2D?.NavigationGrid2D;if(!Navigation)return [];return Navigation.findPath(map,{x:a[1],y:a[2]},{x:a[3],y:a[4]}).map(point=>[point.x,point.y]);} break;
+      case 'tilemap_set': if(a.length===4){const map=window.PStudio2D?.createTileMap?.(String(a[0]));if(!map)throw new PsRuntimeError('PStudio TileMap module is unavailable.');map.setTile(a[1],a[2],a[3]);return true;} break;
+      case 'tilemap_get': if(a.length===3){return window.PStudio2D?.getTileMap?.(String(a[0]))?.getTile(a[1],a[2])??0;} break;
+      case 'tilemap_clear': if(a.length===1){window.PStudio2D?.getTileMap?.(String(a[0]))?.clear?.();return true;} break;
+      case 'tilemap_define_tile': if(a.length===3){return window.PStudio2D?.setTileAsset?.(String(a[0]),a[1],String(a[2]))??false;} break;
+      case 'tilemap_draw': if(a.length===3){if(!window.PStudio2D?.getTileMap?.(String(a[0])))throw new PsRuntimeError('TileMapが存在しません: '+String(a[0]));c.draw.push({type:'tilemap',mapName:String(a[0]),x:finite(a[1]),y:finite(a[2])});return true;} break;
+      case 'set_2d_light': if(a.length===5){c.draw.push({type:'light2d',x:finite(a[0]),y:finite(a[1]),radius:Math.max(1,finite(a[2])),color:String(a[3]),intensity:Math.max(0,Math.min(4,finite(a[4])))});return true;} break;
       case 'draw_rect': if (a.length===4) { c.draw.push({type:'rect',x:finite(a[0]),y:finite(a[1]),w:finite(a[2]),h:finite(a[3]),color:sprite.color||'#d1d5db'}); return null; } break;
       case 'draw_hud_text': if(a.length===5){c.draw.push({type:'hud_text',text:String(a[0]),x:finite(a[1]),y:finite(a[2]),size:Math.max(8,Math.min(96,finite(a[3]))),color:String(a[4])});return null;} break;
       case 'draw_hud_bar': if(a.length===7){c.draw.push({type:'hud_bar',value:finite(a[0]),max:Math.max(0.001,finite(a[1])),x:finite(a[2]),y:finite(a[3]),w:Math.max(1,finite(a[4])),h:Math.max(1,finite(a[5])),color:String(a[6])});return null;} break;
@@ -563,6 +574,7 @@ function callBuiltin(c, name, a) {
         c.draw.push({type:'camera_fx'});
         return result;
       } break;
+      case 'set_camera_2d': if(a.length===3){window.PStudio2D?.getCamera?.()?.setView?.(a[0],a[1],a[2]);return null;} break;
       case 'set_camera': if (a.length===6) { c.draw.push({type:'camera',x:finite(a[0]),y:finite(a[1]),z:finite(a[2]),targetX:finite(a[3]),targetY:finite(a[4]),targetZ:finite(a[5]),smoothing:0,dt:c.dt,cameraOwnerId:o.id}); return null; } break;
       case 'set_camera_follow': if (a.length===7) { c.draw.push({type:'camera',x:finite(a[0]),y:finite(a[1]),z:finite(a[2]),targetX:finite(a[3]),targetY:finite(a[4]),targetZ:finite(a[5]),smoothing:Math.max(0,Math.min(30,finite(a[6]))),dt:c.dt,cameraOwnerId:o.id}); return null; } break;
       case 'ps': c.output.push(String(a[0] ?? '')); return null;
@@ -605,6 +617,7 @@ function callBuiltin(c, name, a) {
       if(n.type==='ElifStatement'||n.type==='ElseStatement') continue;
       switch(n.type) {
         case 'FunctionDef': break;
+        case 'VariableDeclaration': env[n.variable]=evalExpr(c,env,n.value);break;
         case 'AssignmentExpression': env[n.variable]=evalExpr(c,env,n.value);break;
         case 'CompoundAssignment': {const v=getVar(c,env,n.variable),r=evalExpr(c,env,n.value),op=n.op.slice(0,-1);env[n.variable]=binary(op,v,r);break;}
         case 'ArrayAssignStatement': {getVar(c,env,n.name)[evalExpr(c,env,n.index)]=evalExpr(c,env,n.value);break;}
@@ -633,11 +646,52 @@ function callBuiltin(c, name, a) {
   function drawScene(commandsByObject) {
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.fillStyle='#171d26';ctx.fillRect(0,0,canvas.width,canvas.height);
+    const camera2D=window.PStudio2D?.getCamera?.();
+    camera2D?.resize?.(canvas.width,canvas.height);
+    ctx.save();
+    camera2D?.apply?.(ctx);
     ctx.strokeStyle='#28313d';ctx.lineWidth=1;
-    for(let x=0;x<canvas.width;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
-    for(let y=0;y<canvas.height;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
-    for(const object of sceneObjects||[]){
-      const sprite=sceneSpriteConfig(object);
+    const visibleGridBounds=camera2D?.visibleBounds?.()||{minX:0,minY:0,maxX:canvas.width,maxY:canvas.height};
+    const gridStepX=Math.max(40,Math.ceil((visibleGridBounds.maxX-visibleGridBounds.minX)/(40*512))*40);
+    const gridStepY=Math.max(40,Math.ceil((visibleGridBounds.maxY-visibleGridBounds.minY)/(40*512))*40);
+    for(let x=Math.floor(visibleGridBounds.minX/gridStepX)*gridStepX;x<=visibleGridBounds.maxX;x+=gridStepX){ctx.beginPath();ctx.moveTo(x,visibleGridBounds.minY);ctx.lineTo(x,visibleGridBounds.maxY);ctx.stroke();}
+    for(let y=Math.floor(visibleGridBounds.minY/gridStepY)*gridStepY;y<=visibleGridBounds.maxY;y+=gridStepY){ctx.beginPath();ctx.moveTo(visibleGridBounds.minX,y);ctx.lineTo(visibleGridBounds.maxX,y);ctx.stroke();}
+    const orderedObjects=(sceneObjects||[])
+      .map((object,index)=>({object,index,sprite:sceneSpriteConfig(object)}))
+      .sort((a,b)=>
+        (Number(a.sprite.layer)||0)-(Number(b.sprite.layer)||0)||
+        (Number(a.sprite.sortOrder)||0)-(Number(b.sprite.sortOrder)||0)||
+        a.index-b.index
+      );
+    const lights=[];
+    for(const list of commandsByObject.values())for(const draw of list)if(draw.type==='light2d')lights.push(draw);
+    const draw2DCommand=draw=>{
+      if(draw.type==='rect'){ctx.fillStyle=draw.color;ctx.fillRect(draw.x,draw.y,draw.w,draw.h);}
+      else if(draw.type==='circle'){ctx.fillStyle=draw.color;ctx.beginPath();ctx.arc(draw.x,draw.y,draw.r,0,Math.PI*2);ctx.fill();}
+      else if(draw.type==='sprite'){const image=imageByName(draw.name);if(image)ctx.drawImage(image,draw.x,draw.y);}
+      else if(draw.type==='tilemap'){
+        const map=window.PStudio2D?.getTileMap?.(draw.mapName);
+        if(map){
+          const bounds=camera2D?.visibleBounds?.()||{minX:0,minY:0,maxX:canvas.width,maxY:canvas.height};
+          let tiles=[];
+          try{tiles=map.queryVisible({minX:bounds.minX-draw.x,minY:bounds.minY-draw.y,maxX:bounds.maxX-draw.x,maxY:bounds.maxY-draw.y},100000);}
+          catch(_){return;}
+          for(const tile of tiles){
+            const x=draw.x+tile.x*map.tileWidth,y=draw.y+tile.y*map.tileHeight;
+            const assetName=window.PStudio2D.getTileAsset(draw.mapName,tile.id),image=assetName?imageByName(assetName):null;
+            if(image)ctx.drawImage(image,x,y,map.tileWidth,map.tileHeight);
+            else{ctx.fillStyle='hsl('+((tile.id*47)%360)+' 28% 48%)';ctx.fillRect(x,y,map.tileWidth,map.tileHeight);}
+          }
+        }
+      }
+    };
+    // Scene sprites and PS draw commands share one owner-ordered stream.
+    // Commands from an owner are emitted immediately after that owner's sprite,
+    // preserving stable layer/order semantics instead of forcing all script draws on top.
+    for(const entry of orderedObjects){
+      const object=entry.object;
+      const animation=spriteAnimations.get(String(object.id));
+      const sprite=animation?{...entry.sprite,spriteAsset:animation.current?.sprite||entry.sprite.spriteAsset}:entry.sprite;
       if(sprite.enabled!==false){
         const img=sprite.spriteAsset?imageByName(sprite.spriteAsset):null;
         if(img)ctx.drawImage(img,object.x,object.y,sprite.width,sprite.height);
@@ -649,11 +703,11 @@ function callBuiltin(c, name, a) {
         }
       }
       ctx.fillStyle='#e5e7eb';ctx.font='12px sans-serif';ctx.fillText(object.name||'',object.x,object.y-8);
+      for(const draw of commandsByObject.get(object.id)||[])draw2DCommand(draw);
     }
-    for(const list of commandsByObject.values())for(const draw of list){
-      if(draw.type==='rect'){ctx.fillStyle=draw.color;ctx.fillRect(draw.x,draw.y,draw.w,draw.h);}
-      else if(draw.type==='circle'){ctx.fillStyle=draw.color;ctx.beginPath();ctx.arc(draw.x,draw.y,draw.r,0,Math.PI*2);ctx.fill();}
-      else if(draw.type==='sprite'){const image=imageByName(draw.name);if(image)ctx.drawImage(image,draw.x,draw.y);}
+    if(lights.length&&window.PStudio2D?.drawLights){
+      const bounds=camera2D?.visibleBounds?.()||{minX:0,minY:0,maxX:canvas.width,maxY:canvas.height};
+      window.PStudio2D.drawLights(ctx,lights,{x:bounds.minX,y:bounds.minY,width:bounds.maxX-bounds.minX,height:bounds.maxY-bounds.minY},{ambient:'rgba(0,0,0,0.28)',maxLights:64});
     }
     const selected=(sceneObjects||[]).find(object=>object.id===selectedObjectId);
     if(selected){
@@ -663,6 +717,7 @@ function callBuiltin(c, name, a) {
       else ctx.strokeRect(selected.x-4,selected.y-4,sprite.width+8,sprite.height+8);
       ctx.setLineDash([]);
     }
+    ctx.restore();
   }
   function collides(a,b) {
     const left=sceneObjectBounds2D(a),right=sceneObjectBounds2D(b);
@@ -687,11 +742,44 @@ function callBuiltin(c, name, a) {
   function updateCollisions() {
     const objs=(sceneObjects||[]).filter(o=>sceneCollider2DEnabled(o)&&window.PStudio3D?.isOwnerChunkActive?.(o.id)!==false);
     const now=new Set();
-    for(let i=0;i<objs.length;i++)for(let j=i+1;j<objs.length;j++){const a=objs[i],b=objs[j];if(collides(a,b)){const key=[a.id,b.id].sort().join('|');now.add(key);window.PStudioECSCollision?.observePair?.('2d',a,b);if(!collisionPairs.has(key)){dispatchCollision(a,b);dispatchCollision(b,a);}}}
+    const cellSize=128;
+    const maxCellsPerCollider=256;
+    const buckets=new Map();
+    const large=[];
+    const candidatePairs=new Map();
+    const addPair=(i,j)=>{
+      if(i===j)return;
+      const first=Math.min(i,j),second=Math.max(i,j);
+      candidatePairs.set(first+':'+second,[first,second]);
+    };
+    for(let index=0;index<objs.length;index++){
+      const bounds=sceneObjectBounds2D(objs[index]);
+      const minCellX=Math.floor(bounds.x/cellSize),maxCellX=Math.floor((bounds.x+bounds.w)/cellSize);
+      const minCellY=Math.floor(bounds.y/cellSize),maxCellY=Math.floor((bounds.y+bounds.h)/cellSize);
+      const cellCount=(maxCellX-minCellX+1)*(maxCellY-minCellY+1);
+      if(!Number.isFinite(cellCount)||cellCount>maxCellsPerCollider){large.push(index);continue;}
+      for(let y=minCellY;y<=maxCellY;y++)for(let x=minCellX;x<=maxCellX;x++){
+        const key=x+':'+y;
+        let bucket=buckets.get(key);if(!bucket){bucket=[];buckets.set(key,bucket);}
+        bucket.push(index);
+      }
+    }
+    for(const bucket of buckets.values()){
+      for(let i=0;i<bucket.length;i++)for(let j=i+1;j<bucket.length;j++)addPair(bucket[i],bucket[j]);
+    }
+    // Very large colliders use a bounded fallback path instead of flooding the grid.
+    for(const index of large)for(let other=0;other<objs.length;other++)if(index!==other)addPair(index,other);
+    const orderedPairs=[...candidatePairs.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    for(const [i,j] of orderedPairs){
+      const a=objs[i],b=objs[j];
+      if(!collides(a,b))continue;
+      const key=[String(a.id),String(b.id)].sort().join('|');
+      now.add(key);
+      window.PStudioECSCollision?.observePair?.('2d',a,b);
+      if(!collisionPairs.has(key)){dispatchCollision(a,b);dispatchCollision(b,a);}
+    }
     collisionPairs=now;
   }
-
-  // 3D AABB collision is isolated from the existing 2D collider system.
   function bounds3D(command) {
     const x=Number(command.x)||0, y=Number(command.y)||0, z=Number(command.z)||0;
     let hx=0,hy=0,hz=0;
@@ -901,6 +989,8 @@ function callBuiltin(c, name, a) {
         commands.set(o.id,objectDraws);
         if(c.output.length)setOutput?.(c.output.join('\n'),'normal');
       }
+
+      for(const animation of spriteAnimations.values())animation.update(dt);
 
       // Persistent Renderable/Visual FX Components are collected for every Entity below.
       const ecsAfterScripts = window.PStudioECS;
@@ -1187,7 +1277,7 @@ function callBuiltin(c, name, a) {
       if(!window.PStudioECSScript)throw new PsRuntimeError('PStudio ECS Script Runtime bridge is unavailable.');
       window.PStudioECS?.syncSceneObjects?.(sceneObjects || []);
       window.syncEcsSceneMaterials?.();
-      runtime={running:true,asts:data.scripts,contexts:new Map(),nextLandSequence:0,requires3D:needs3D,ecsSystemIds:[],ecsComponentTypes:[]};collisionPairs=new Set();collision3DPairs=new Set();window.PStudioECSCollision?.clear?.();window.PStudioECSAudio?.clear?.();lastTime=0;
+      spriteAnimations.clear();runtime={running:true,asts:data.scripts,contexts:new Map(),nextLandSequence:0,requires3D:needs3D,ecsSystemIds:[],ecsComponentTypes:[]};collisionPairs=new Set();collision3DPairs=new Set();window.PStudioECSCollision?.clear?.();window.PStudioECSAudio?.clear?.();lastTime=0;
       if(typeof window.PStudioECSTime?.start!=='function')throw new PsRuntimeError('PStudio ECS Time bridge is unavailable.');
       window.PStudioECSTime.start();
       window.PStudioECSScript.sync(sceneObjects || []);

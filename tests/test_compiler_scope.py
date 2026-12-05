@@ -120,6 +120,207 @@ class CompilerScopeRegressionTests(unittest.TestCase):
         )
         self.assertEqual(output, ["false"])
 
+    def test_generated_cpp_preserves_ps_source_line_locations(self):
+        source = (
+            'value = 3\n'
+            'func calculate(amount)\n'
+            '    result = amount * 2\n'
+            '    return result\n'
+            'ps calculate(value)\n'
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+
+        self.assertIn('#line 1 "main.ps"', cpp)
+        self.assertIn('#line 2 "main.ps"', cpp)
+        self.assertIn('#line 3 "main.ps"', cpp)
+        self.assertIn('#line 4 "main.ps"', cpp)
+        self.assertIn('#line 5 "main.ps"', cpp)
+
+        # The standard source-location directives must remain valid C++17.
+        if self.compiler:
+            with tempfile.TemporaryDirectory(prefix="pstudio_source_map_test_") as workdir:
+                source_path = pathlib.Path(workdir) / "main.cpp"
+                executable_path = pathlib.Path(workdir) / "main"
+                source_path.write_text(cpp, encoding="utf-8")
+                compiled = subprocess.run(
+                    [self.compiler, "-std=c++17", str(source_path), "-o", str(executable_path)],
+                    capture_output=True, text=True, encoding="utf-8",
+                    errors="replace", timeout=20, check=False,
+                )
+                self.assertEqual(
+                    compiled.returncode, 0,
+                    msg="Generated C++ with source mapping failed to compile:\n"
+                        + compiled.stderr + "\n--- C++ ---\n" + cpp,
+                )
+
+    def test_generated_cpp_uses_safe_ps_source_basename(self):
+        tree = app.parse(app.tokenize("ps 1\n"))
+
+        cpp = app.generate_cpp(tree, "Scripts\\player.ps")
+        self.assertIn('#line 1 "player.ps"', cpp)
+
+        sanitized = app.generate_cpp(tree, '../../bad".ps')
+        self.assertIn('#line 1 "bad_.ps"', sanitized)
+        self.assertNotIn('../../', sanitized)
+
+    def test_cpp_compiler_diagnostic_points_to_original_ps_line(self):
+        if not self.compiler:
+            self.skipTest("g++ is not installed; C++ diagnostic mapping test skipped.")
+
+        source = (
+            'func get_value()\n'
+            '    return "x"\n'
+            'if get_value() == 1\n'
+            '    ps "unreachable"\n'
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+
+        with tempfile.TemporaryDirectory(prefix="pstudio_source_error_test_") as workdir:
+            source_path = pathlib.Path(workdir) / "main.cpp"
+            executable_path = pathlib.Path(workdir) / "main"
+            source_path.write_text(cpp, encoding="utf-8")
+            compiled = subprocess.run(
+                [self.compiler, "-std=c++17", str(source_path), "-o", str(executable_path)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=20, check=False,
+            )
+            self.assertNotEqual(compiled.returncode, 0, msg="The deliberately incompatible comparison unexpectedly compiled.")
+            self.assertRegex(compiled.stderr, r"main\.ps:3(?::|\b)")
+
+    def test_typed_ir_resolves_symbols_and_preserves_source_map(self):
+        source = (
+            "let count: int = 2\n"
+            "total = count + 1\n"
+            "ps total\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        ir = app.build_typed_ir(tree, source_name="main.ps")
+        self.assertEqual(ir["kind"], "PStudioTypedIR")
+        self.assertEqual(ir["version"], 1)
+        self.assertEqual(ir["language"], "ps")
+        count = next(symbol for symbol in ir["symbols"] if symbol["name"] == "count")
+        total = next(symbol for symbol in ir["symbols"] if symbol["name"] == "total")
+        self.assertEqual(count["type"], "int")
+        self.assertEqual(count["kind"], "variable")
+        assignment = ir["ast"]["body"][1]
+        self.assertEqual(assignment["symbol_id"], total["id"])
+        self.assertEqual(assignment["value"]["left"]["symbol_id"], count["id"])
+        self.assertEqual(ir["source_map"][0]["line"], 1)
+
+    def test_cpp_backend_and_reference_interpreter_accept_typed_ir(self):
+        source = "let count: int = 5\nps count\n"
+        tree = app.parse(app.tokenize(source))
+        ir = app.build_typed_ir(tree)
+        self.assertIn("std::optional<int> count;", app.generate_cpp(ir))
+        interpreter = app.PsInterpreter(ir)
+        self.assertEqual(interpreter.run(), "5")
+
+    def test_new_2d_runtime_apis_validate_inside_game_lifecycle_functions(self):
+        source = (
+            "func update(dt)\n"
+            "    set_camera_2d(480, 270, 1.0)\n"
+            '    tilemap_set("world", 2, 3, 1)\n'
+            '    tilemap_define_tile("world", 1, "grass.png")\n'
+            '    tilemap_draw("world", 0, 0)\n'
+            '    play_sprite_animation(["idle_0.png", "idle_1.png"], 0.12)\n'
+            '    set_2d_light(480, 270, 180, "#ffe2b0", 1.2)\n'
+            "    stop_sprite_animation()\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree, allow_game=True)
+
+    def test_typed_let_declarations_compile_and_preserve_float_widening(self):
+        source = (
+            "let count: int = 4\n"
+            "let total: float = 1.5\n"
+            "total = count + 0\n"
+            "ps total\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+        self.assertIn("std::optional<int> count;", cpp)
+        self.assertIn("std::optional<double> total;", cpp)
+        self.assertEqual(self.compile_and_run(source), ["4"])
+
+    def test_typed_let_rejects_incompatible_initializers(self):
+        source = 'let count: int = "four"\n'
+        with self.assertRaisesRegex(Exception, "型注釈と初期値が一致しません"):
+            app.validate_ast(app.parse(app.tokenize(source)))
+
+    def test_typed_let_rejects_incompatible_reassignment(self):
+        source = 'let count: int = 4\ncount = "four"\n'
+        with self.assertRaisesRegex(Exception, "型付き変数"):
+            app.validate_ast(app.parse(app.tokenize(source)))
+
+    def test_typed_game_global_can_be_updated_from_a_lifecycle_function(self):
+        source = (
+            "let attack_timer: float = 0.0\n"
+            "func update(dt)\n"
+            "    attack_timer += dt\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree, allow_game=True)
+
+    def test_typed_integer_rejects_float_compound_assignment(self):
+        source = "let count: int = 1\ncount += 0.5\n"
+        with self.assertRaisesRegex(Exception, "複合代入型"):
+            app.validate_ast(app.parse(app.tokenize(source)))
+
+    def test_let_remains_available_as_an_untyped_variable_name(self):
+        source = "let = 7\nps let\n"
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        self.assertEqual(self.compile_and_run(source), ["7"])
+
+    def test_typed_let_rejects_duplicate_declarations(self):
+        source = "let count: int = 4\nlet count: int = 5\n"
+        with self.assertRaisesRegex(Exception, "既に宣言"):
+            app.validate_ast(app.parse(app.tokenize(source)))
+
+    def test_generated_cpp_qualifies_standard_library_symbols(self):
+        source = (
+            'values = [1, 2]\n'
+            'message = "ready"\n'
+            'ps len(values)\n'
+            'ps message\n'
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+
+        self.assertNotIn("using namespace std;", cpp)
+        self.assertIn("std::vector<int>", cpp)
+        self.assertIn("std::string", cpp)
+        self.assertIn("std::optional", cpp)
+        self.assertIn("std::cout", cpp)
+        self.assertEqual(self.compile_and_run(source), ["2", "ready"])
+
+    def test_range_loops_lower_to_allocation_free_counted_loops(self):
+        source = (
+            "total = 0\n"
+            "for item in range(5)\n"
+            "    total += item\n"
+            "for item in range(5, 0, -2)\n"
+            "    total += item\n"
+            "for item in range(3, 8, 0)\n"
+            "    total += 100\n"
+            "ps total\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+
+        self.assertIn("const int __pstudio_range_start_0", cpp)
+        self.assertIn("const int __pstudio_range_stop_0", cpp)
+        self.assertIn("const int __pstudio_range_step_0", cpp)
+        self.assertNotIn(": range(", cpp)
+        self.assertEqual(self.compile_and_run(source), ["19"])
+
     def test_cpp_reserved_identifier_is_rejected_as_ps_semantic_error(self):
         tree = app.parse(app.tokenize("class = 1\n"))
         with self.assertRaisesRegex(Exception, r"C\+\+予約語"):

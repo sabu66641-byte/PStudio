@@ -998,11 +998,19 @@ test('runtime and Editor preview use ECS Scene Components for scripts, sprite bo
   assert.ok(engine.includes('astForScript(sceneScriptFile(object))'));
   assert.ok(engine.includes('astForScript(sceneScriptFile(o))'));
   assert.ok(engine.includes('sceneSpriteConfig(object)'));
+  assert.ok(engine.includes('const orderedObjects=(sceneObjects||[])'));
+  assert.ok(engine.includes('(Number(a.sprite.layer)||0)-(Number(b.sprite.layer)||0)'));
+  assert.ok(engine.includes('(Number(a.sprite.sortOrder)||0)-(Number(b.sprite.sortOrder)||0)'));
   assert.ok(engine.includes('sceneObjectBounds2D(a)'));
   assert.ok(engine.includes('sceneCollider2DEnabled(o)'));
   assert.ok(engine.includes('sceneRenderableAsset(object)'));
   assert.ok(engine.includes('window.PStudioECSMaterials?.collectCommands?.(commands, sceneObjects || [])'));
   assert.ok(html.includes('getSceneSpriteRenderer(object)'));
+  assert.ok(html.includes('id="obj-layer"'));
+  assert.ok(html.includes('id="obj-sort-order"'));
+  assert.ok(html.includes("config.layer=Math.max(-32768"));
+  assert.ok(html.includes("config.sortOrder=Math.max(-1000000"));
+  assert.ok(html.includes('const orderedObjects=sceneObjects.map((object,index)'));
   assert.ok(html.includes('getSceneScriptFile(object)'));
   assert.ok(html.includes('setSceneScriptFile(object,fileName)'));
   assert.ok(html.includes('setSceneRenderableAsset(object,asset)'));
@@ -2348,4 +2356,139 @@ test('explicit PGEI ownership prevents a competing legacy WebGPU promotion while
   assert.match(renderer, /if\(!PGEI_RENDERER_OPT_IN&&!FORCE_LEGACY_WEBGL2&&!productionRendererPromotionStarted\)/);
   assert.match(renderer, /requestProductionWebGPUMigration\(\{automatic:true\}\)/);
   assert.match(renderer, /PGEI_RENDERER_OPT_IN/);
+});
+
+test('PS compile diagnostics focus the corresponding source line in the editor', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('function focusEditorLine(line)'));
+  assert.ok(html.includes('const filename=projectFiles[activeProjectFile]?.type===(python?"python":"ps")?activeProjectFile:(python?"main.py":"main.ps")'));
+  assert.ok(html.includes('JSON.stringify({code,filename,language})'));
+  assert.ok(html.includes('const location=message.match(/(?:行|line)\\s*([0-9]+)/i)'));
+  assert.ok(html.includes('if(location)focusEditorLine(Number(location[1]))'));
+});
+
+test('2D runtime interleaves owner draw commands with scene sprites in stable sort order', () => {
+  const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
+  const drawStart = engine.indexOf('function drawScene(commandsByObject)');
+  const drawEnd = engine.indexOf('function collides(', drawStart);
+  const drawScene = engine.slice(drawStart, drawEnd);
+  assert.ok(drawScene.includes('for(const entry of orderedObjects)'));
+  assert.ok(drawScene.includes('for(const draw of commandsByObject.get(object.id)||[])draw2DCommand(draw)'));
+  assert.ok(drawScene.includes('for(const list of commandsByObject.values())for(const draw of list)if(draw.type===\'light2d\')lights.push(draw)'));
+  assert.ok(drawScene.includes('camera2D?.apply?.(ctx)'));
+});
+
+test('2D collision broadphase uses bounded spatial cells and deterministic candidate order', () => {
+  const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
+  const start = engine.indexOf('function updateCollisions()');
+  const end = engine.indexOf('function ', start + 20);
+  const update = engine.slice(start, end);
+  assert.ok(update.includes('const cellSize=128'));
+  assert.ok(update.includes('maxCellsPerCollider=256'));
+  assert.ok(update.includes('candidatePairs'));
+  assert.ok(update.includes('orderedPairs'));
+  assert.ok(update.includes('collides(a,b)'));
+});
+
+test('PS editor consumes structured UTF-16 diagnostics and supports live analysis', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  assert.ok(html.includes('id="editor-diagnostics"'));
+  assert.ok(html.includes('function scheduleActiveFileAnalysis()'));
+  assert.ok(html.includes('fetch("/analyze"'));
+  assert.ok(html.includes('function focusEditorDiagnostic(line,column)'));
+  assert.ok(html.includes('(Number(position.line)||0)+1'));
+  assert.ok(appSource.includes('@app.route("/analyze", methods=["POST"])'));
+  assert.ok(appSource.includes('"start_column": start_column'));
+  assert.ok(appSource.includes('"end_column": end_column'));
+  assert.ok(appSource.includes('"character": column - 1'));
+});
+
+
+test('Editor exposes rate-limited diagnostics and Ctrl-Space completion for both languages', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  assert.ok(html.includes('id="editor-completions"'));
+  assert.ok(html.includes('function requestEditorCompletions()'));
+  assert.ok(html.includes('fetch("/complete"'));
+  assert.ok(html.includes('event.code==="Space"'));
+  assert.ok(html.includes(' },2200);'));
+  assert.ok(appSource.includes('@app.route("/complete", methods=["POST"])'));
+});
+
+test('In-product PS guide documents typed declarations and the new 2D runtime APIs', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('let score: int = 10'));
+  assert.ok(html.includes('tilemap_set("world", 2, 3, 1)'));
+  assert.ok(html.includes('play_sprite_animation'));
+  assert.ok(html.includes('Python Build Tool'));
+});
+
+test('Python is exposed as a secondary project build-tool language without changing PS runtime attachment', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  const adapter = fs.readFileSync(path.join(root, 'pstudio_python_adapter.py'), 'utf8');
+  assert.ok(html.includes("createProjectFile('python')"));
+  assert.ok(html.includes("'.py'"));
+  assert.ok(html.includes("['PYTHON TOOLS'"));
+  assert.ok(html.includes('Download "+(data.artifact_filename||"tool.pyc")'));
+  assert.ok(html.includes('projectFiles[activeProjectFile]?.type==="python"'));
+  assert.ok(html.includes("Python build tools can be syntax-checked and compiled"));
+  assert.ok(appSource.includes('language_id="python"'));
+  assert.ok(adapter.includes('MAX_PYTHON_SOURCE_BYTES = 128 * 1024'));
+  assert.ok(adapter.includes('MAX_PYTHON_AST_NODES = 25000'));
+});
+
+test('PS exposes tilemap, sprite animation and 2D lighting APIs through semantic validation', () => {
+  const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
+  assert.ok(appSource.includes('"tilemap_set": 4'));
+  assert.ok(appSource.includes('"tilemap_draw": 3'));
+  assert.ok(appSource.includes('"find_path_2d": 5'));
+  assert.ok(engine.includes("case 'find_path_2d': if(a.length===5)"));
+  assert.ok(appSource.includes('"play_sprite_animation": 2'));
+  assert.ok(appSource.includes('"set_2d_light": 5'));
+  assert.ok(engine.includes("case 'tilemap_draw': if(a.length===3)"));
+  assert.ok(engine.includes("case 'play_sprite_animation': if(a.length===2"));
+  assert.ok(engine.includes("case 'set_2d_light': if(a.length===5)"));
+  assert.ok(engine.includes('window.PStudio2D.drawLights'));
+});
+
+test('Project explorer opens a visual TileMap painter with cell and image-asset editing', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('id="tilemap-editor-modal"'));
+  assert.ok(html.includes('id="tilemap-editor-grid"'));
+  assert.ok(html.includes('function openTileMapEditor(name)'));
+  assert.ok(html.includes('function renderTileMapGrid()'));
+  assert.ok(html.includes('map.setTile(x,y,selected)'));
+  assert.ok(html.includes('function assignTileMapAsset()'));
+  assert.ok(html.includes('window.PStudio2D.setTileAsset(activeTileMapName,tileId,asset)'));
+});
+
+test('TileMap state participates in project save, backup validation, import and rollback', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('tileMaps:window.PStudio2D?.serializeTileMaps?.()||[]'));
+  assert.ok(html.includes('window.PStudio2D?.validateTileMaps?.(sourceTileMaps)'));
+  assert.ok(html.includes('window.PStudio2D?.restoreTileMaps?.(next.tileMaps||[])'));
+  assert.ok(html.includes('window.PStudio2D?.restoreTileMaps?.(previousState.tileMaps||[])'));
+  assert.ok(html.includes('createTileMapProject()'));
+  assert.ok(html.includes('TILEMAPS'));
+});
+
+test('2D preview supports pointer-centered zoom and middle-button camera panning', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('function install2DPreviewCameraControls()'));
+  assert.ok(html.includes("canvas.addEventListener('wheel'"));
+  assert.ok(html.includes('camera.screenToWorld(point)'));
+  assert.ok(html.includes("event.button!==1"));
+  assert.ok(html.includes('camera.setPosition(pan.cameraX-dx/pan.zoom'));
+  assert.ok(html.includes('visibleGridBounds=camera2D?.visibleBounds?.()'));
+});
+
+test('2D core is loaded before runtime and the editor preview shares the same camera transform', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
+  assert.ok(html.includes('/static/pstudio_2d.js?v=20261205-2d-core-v1'));
+  assert.ok(html.includes('camera2D?.apply?.(ctx)'));
+  assert.ok(engine.includes("case 'set_camera_2d': if(a.length===3)"));
 });

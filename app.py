@@ -1,4 +1,5 @@
 import os
+import copy
 import re
 import io
 import json
@@ -12,6 +13,8 @@ import tempfile
 from functools import wraps
 
 from flask import Flask, request, jsonify, render_template, send_file
+from pstudio_language_registry import LanguageAdapter, LanguageDescriptor, LanguageRegistry, LanguageRegistryError
+from pstudio_python_adapter import analyze_python_source, compile_python_source
 
 MAX_PROCESS_STDOUT_BYTES = 1024 * 1024
 MAX_PROCESS_STDERR_BYTES = 256 * 1024
@@ -291,7 +294,7 @@ def tokenize(source_code):
         ("KEYWORDS", r"\b(if|elif|else|while|for|in|break|continue|func|return)\b"),
         ("LOGIC", r"\b(and|or|not)\b"),
         ("ID", r"[a-zA-Z_]\w*"),
-        ("OP", r"\*\*|\+\+|--|\+=|-=|\*=|/=|%=|<<|>>|&=|\|=|\^=|==|!=|<=|>=|[+\-*/%=<>!&|^~.]"),
+        ("OP", r"\*\*|\+\+|--|\+=|-=|\*=|/=|%=|<<|>>|&=|\|=|\^=|==|!=|<=|>=|[+\-*/%=<>!&|^~.:]"),
         ("LPAREN", r"\("),
         ("RPAREN", r"\)"),
         ("LBRACK", r"\["),
@@ -319,7 +322,7 @@ def tokenize(source_code):
 
         if indent_len % 4 != 0:
             raise Exception(
-                f"インデントエラー (行 {line_num}): "
+                f"インデントエラー (行 {line_num}, 列 1): "
                 "半角スペース4つ単位で字下げしてください。"
             )
 
@@ -338,8 +341,9 @@ def tokenize(source_code):
                 continue
 
             if kind == "MISMATCH":
+                column = len(line[:mo.start()].encode("utf-16-le")) // 2 + 1
                 raise Exception(
-                    f"構文エラー (行 {line_num}): "
+                    f"構文エラー (行 {line_num}, 列 {column}): "
                     f"不正な文字 '{value}' があります。"
                 )
 
@@ -353,10 +357,15 @@ def tokenize(source_code):
                 raise Exception(
                     f"トークン上限エラー: ソース全体は最大{MAX_PS_TOKEN_COUNT}トークンです。"
                 )
+            start_column = len(line[:mo.start()].encode("utf-16-le")) // 2
+            end_column = len(line[:mo.end()].encode("utf-16-le")) // 2
             tokens.append({
                 "type": kind,
                 "value": value,
                 "line": line_num,
+                "column": start_column + 1,
+                "start_column": start_column,
+                "end_column": end_column,
                 "indent": indent_level
             })
 
@@ -420,6 +429,12 @@ class ExpressionParser:
         tok = self.consume(expected_type, expected_value)
         if tok is None:
             wanted = expected_value or expected_type or "トークン"
+            current = self.peek()
+            if current:
+                raise Exception(
+                    f"構文エラー (行 {current['line']}, 列 {current.get('column', 1)}): "
+                    f"{wanted} が必要ですが '{current['value']}' が見つかりました。"
+                )
             raise Exception(f"構文エラー: {wanted} が必要です。")
         return tok
 
@@ -430,7 +445,7 @@ class ExpressionParser:
         node = self.parse_or()
         if not self.at_end():
             tok = self.peek()
-            raise Exception(f"構文エラー (行 {tok['line']}): 未対応または不正なトークン '{tok['value']}' があります。")
+            raise Exception(f"構文エラー (行 {tok['line']}, 列 {tok.get('column', 1)}): 未対応または不正なトークン '{tok['value']}' があります。")
         return node
 
     # Lowest -> highest precedence.
@@ -585,7 +600,7 @@ class ExpressionParser:
             self.expect("RPAREN")
             return node
 
-        raise Exception(f"構文エラー (行 {tok['line']}): 式として解釈できない '{tok['value']}' があります。")
+        raise Exception(f"構文エラー (行 {tok['line']}, 列 {tok.get('column', 1)}): 式として解釈できない '{tok['value']}' があります。")
 
 
 # ====================================================
@@ -620,7 +635,9 @@ def parse(tokens):
         parent = stack[-1][1]
 
         node = {
-            "line": token["line"]
+            "line": token["line"],
+            "column": token.get("column", 1),
+            "start_column": token.get("start_column", 0)
         }
 
         line_tokens = []
@@ -735,6 +752,36 @@ def parse(tokens):
 
             parent["body"].append(node)
             stack.append((first["indent"], node))
+            continue
+
+        if (first["type"] == "ID" and first["value"] == "let" and len(line_tokens) > 2 and line_tokens[1]["type"] == "ID" and line_tokens[2]["value"] == ":"):
+            if (
+                len(line_tokens) < 6
+                or line_tokens[1]["type"] != "ID"
+                or line_tokens[2]["type"] != "OP"
+                or line_tokens[2]["value"] != ":"
+                or line_tokens[3]["type"] != "ID"
+                or line_tokens[4]["type"] != "OP"
+                or line_tokens[4]["value"] != "="
+            ):
+                raise Exception(
+                    f"構文エラー (行 {first['line']}, 列 {first.get('column', 1)}): "
+                    "let 変数名: 型 = 初期値 の形式で宣言してください。"
+                )
+            annotation = line_tokens[3]["value"]
+            if annotation not in ("int", "float", "bool", "string"):
+                raise Exception(
+                    f"構文エラー (行 {line_tokens[3]['line']}, 列 {line_tokens[3].get('column', 1)}): "
+                    f"未対応の型 '{annotation}' です。"
+                )
+            value_ast = ExpressionParser(line_tokens[5:]).parse()
+            node.update({
+                "type": "VariableDeclaration",
+                "variable": line_tokens[1]["value"],
+                "annotation": annotation,
+                "value": value_ast,
+            })
+            parent["body"].append(node)
             continue
 
         if (
@@ -1003,11 +1050,11 @@ GAME_FUNCTIONS = {
     "get_x": 0, "get_y": 0, "get_z": 0, "set_x": 1, "set_y": 1, "set_z": 1,
     "rotate_x": 1, "rotate_y": 1, "rotate_z": 1,
     "is_key_down": 1, "is_touched": 0, "get_touch_x": 0, "get_touch_y": 0,
-    "draw_sprite": 3, "draw_rect": 4, "draw_circle": 3,
+    "draw_sprite": 3, "find_path_2d": 5, "tilemap_set": 4, "tilemap_get": 3, "tilemap_clear": 1, "tilemap_define_tile": 3, "tilemap_draw": 3, "set_2d_light": 5, "play_sprite_animation": 2, "play_sprite_animation_once": 2, "stop_sprite_animation": 0, "draw_rect": 4, "draw_circle": 3,
     "draw_cube": 4, "draw_box": 6, "draw_sphere": 4,
     "draw_plane": 5, "draw_cylinder": 5, "draw_cone": 5, "draw_capsule": 5,
     "add_triangle_collider": 9,
-    "draw_grid": 2, "set_camera": 6, "set_camera_follow": 7,
+    "draw_grid": 2, "set_camera_2d": 3, "set_camera": 6, "set_camera_follow": 7,
     "camera_shake": 2, "set_time_scale": 1, "draw_trail": 4, "set_god_rays": 2,
     "set_background": 1, "set_fog": 3, "set_light": 4, "set_material": 2,
     "set_point_light": 6, "set_spot_light": 9, "set_environment": 3, "set_shader": 1,
@@ -1206,7 +1253,9 @@ def validate_ast(tree, allow_game=False, external_components=None):
         def collect_globals(nodes):
             for item in nodes:
                 kind = item.get("type")
-                if kind == "AssignmentExpression":
+                if kind == "VariableDeclaration":
+                    game_globals[item["variable"]] = item.get("annotation")
+                elif kind == "AssignmentExpression":
                     game_globals.setdefault(item["variable"], None)
                 elif kind == "CompoundAssignment":
                     game_globals.setdefault(item["variable"], None)
@@ -1318,19 +1367,21 @@ def validate_ast(tree, allow_game=False, external_components=None):
             return None
         raise Exception(f"意味エラー: 未対応の式 '{typ}' です。")
 
-    def block(nodes, env, loop_depth=0, function_depth=0):
+    def block(nodes, env, loop_depth=0, function_depth=0, typed_env=None):
+        if typed_env is None:
+            typed_env = {}
         previous = None
         for index, node in enumerate(nodes):
             typ = node.get("type")
             if typ == "IfStatement":
                 expr(node.get("condition"), env)
-                block(node.get("body", []), env, loop_depth, function_depth)
+                block(node.get("body", []), env, loop_depth, function_depth, typed_env)
                 j = index + 1
                 while j < len(nodes) and nodes[j].get("type") in ("ElifStatement", "ElseStatement"):
                     branch = nodes[j]
                     if branch.get("type") == "ElifStatement":
                         expr(branch.get("condition"), env)
-                    block(branch.get("body", []), env, loop_depth, function_depth)
+                    block(branch.get("body", []), env, loop_depth, function_depth, typed_env)
                     j += 1
                 previous = typ
                 continue
@@ -1351,8 +1402,8 @@ def validate_ast(tree, allow_game=False, external_components=None):
                 continue
             if typ == "FunctionDef":
                 function_env = dict(game_globals) if allow_game else {}
-                function_env.update({p: None for p in node.get("params", [])})
-                block(node.get("body", []), function_env, loop_depth=0, function_depth=function_depth + 1)
+                function_env.update({p: ("float" if allow_game and p == "dt" else None) for p in node.get("params", [])})
+                block(node.get("body", []), function_env, loop_depth=0, function_depth=function_depth + 1, typed_env={name: kind for name, kind in game_globals.items() if kind in ('int', 'float', 'bool', 'string')} if allow_game else {})
                 previous = typ
                 continue
             if typ in ("MemberAssignment", "MemberCompoundAssignment"):
@@ -1370,15 +1421,51 @@ def validate_ast(tree, allow_game=False, external_components=None):
                         raise Exception("意味エラー: 未対応のMember複合代入演算子です。")
                     if target_type not in ("int", "float", None) or value_type not in ("int", "float", None):
                         raise Exception("意味エラー: Member複合代入は数値Fieldに使用してください。")
+            elif typ == "VariableDeclaration":
+                name = node["variable"]
+                _validate_cpp_identifier(name, node.get("line"))
+                if name in env:
+                    raise Exception(f"意味エラー (行 {node.get('line', '?')}): 変数 '{name}' は既に宣言されています。")
+                declared_type = node.get("annotation")
+                value_type = expr(node["value"], env)
+                compatible = declared_type == value_type or (declared_type == "float" and value_type == "int")
+                if not compatible:
+                    raise Exception(f"意味エラー (行 {node.get('line', '?')}): 型注釈と初期値が一致しません ({declared_type} <- {value_type})。")
+                env[name] = declared_type
+                typed_env[name] = declared_type
             elif typ == "AssignmentExpression":
-                _validate_cpp_identifier(node["variable"], node.get("line"))
-                env[node["variable"]] = expr(node["value"], env)
+                name = node["variable"]
+                _validate_cpp_identifier(name, node.get("line"))
+                value_type = expr(node["value"], env)
+                if name in typed_env:
+                    declared_type = typed_env[name]
+                    compatible = declared_type == value_type or (declared_type == "float" and value_type == "int")
+                    if not compatible:
+                        raise Exception(f"意味エラー (行 {node.get('line', '?')}): 型付き変数 '{name}' への代入型が一致しません ({declared_type} <- {value_type})。")
+                    env[name] = declared_type
+                else:
+                    env[name] = value_type
             elif typ == "CompoundAssignment":
                 name = node["variable"]
                 _validate_cpp_identifier(name, node.get("line"))
                 if name not in env:
                     raise Exception(f"意味エラー (行 {node.get('line', '?')}): 未定義の変数 '{name}' に複合代入しています。")
-                expr(node["value"], env)
+                value_type = expr(node["value"], env)
+                if name in typed_env:
+                    declared_type = typed_env[name]
+                    operator = node.get("op", "+=")
+                    if operator == "+=" and declared_type == "string":
+                        compatible = value_type == "string"
+                    elif operator in ("&=", "|=", "^=", "<<=", ">>="):
+                        compatible = declared_type == "int" and value_type == "int"
+                    else:
+                        compatible = declared_type in ("int", "float") and value_type in ("int", "float")
+                        if declared_type == "int" and value_type != "int":
+                            compatible = False
+                        if operator == "/=" and declared_type == "int":
+                            compatible = False
+                    if not compatible:
+                        raise Exception(f"意味エラー (行 {node.get('line', '?')}): 型付き変数 '{name}' への複合代入型が一致しません。")
             elif typ in ("ArrayAssignStatement", "ArrayCompoundAssignStatement"):
                 _validate_cpp_identifier(node["name"], node.get("line"))
                 base = env.get(node["name"])
@@ -1395,7 +1482,7 @@ def validate_ast(tree, allow_game=False, external_components=None):
                     expr(node["range"], env)
                     _validate_cpp_identifier(node["variable"], node.get("line"))
                     env[node["variable"]] = "int"
-                block(node.get("body", []), env, loop_depth + 1, function_depth)
+                block(node.get("body", []), env, loop_depth + 1, function_depth, typed_env)
             elif typ == "ReturnStatement":
                 if function_depth <= 0:
                     raise Exception(f"意味エラー (行 {node.get('line', '?')}): return は関数内で使用してください。")
@@ -1424,7 +1511,212 @@ def validate_ast(tree, allow_game=False, external_components=None):
 # C++ Generator
 # ====================================================
 
-def generate_cpp(ast):
+def _ps_ir_expression_type(node, scopes):
+    if not isinstance(node, dict):
+        return "unknown"
+    kind = node.get("type")
+    if kind == "Literal":
+        value = node.get("value")
+        if isinstance(value, bool):
+            return "bool"
+        if isinstance(value, (int, float)):
+            return "int" if isinstance(value, int) else "float"
+        text_value = str(value)
+        if text_value.startswith(("'", '"')):
+            return "string"
+        if re.fullmatch(r"[+-]?\d+", text_value):
+            return "int"
+        if re.fullmatch(r"[+-]?(?:\d+\.\d*|\d*\.\d+)(?:[eE][+-]?\d+)?", text_value):
+            return "float"
+        return "unknown"
+    if kind == "Variable":
+        name = node.get("value")
+        for scope in reversed(scopes):
+            if name in scope:
+                return scope[name]["type"]
+        return "unknown"
+    if kind == "ArrayLiteral":
+        element_types = {_ps_ir_expression_type(item, scopes) for item in node.get("elements", [])}
+        element_types.discard("unknown")
+        return "Array<" + (next(iter(element_types)) if len(element_types) == 1 else "unknown") + ">"
+    if kind == "IndexExpr":
+        return "unknown"
+    if kind == "CallExpr":
+        return {"len": "int", "str": "string", "int": "int", "float": "float", "bool": "bool"}.get(node.get("name"), "unknown")
+    if kind == "UnaryExpr":
+        return _ps_ir_expression_type(node.get("value"), scopes)
+    if kind == "BinaryExpr":
+        op = node.get("op")
+        left = _ps_ir_expression_type(node.get("left"), scopes)
+        right = _ps_ir_expression_type(node.get("right"), scopes)
+        if op in ("==", "!=", "<", ">", "<=", ">=", "&&", "||"):
+            return "bool"
+        if op == "+" and left == right == "string":
+            return "string"
+        if left == "float" or right == "float" or op == "/":
+            return "float"
+        if left == "int" and right == "int":
+            return "int"
+    return "unknown"
+
+
+def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_components=None):
+    """Create a source-mapped typed program shared by PS tooling and backends."""
+    validate_ast(tree, allow_game=allow_game, external_components=external_components)
+    typed_ast = copy.deepcopy(tree)
+    symbols = []
+    source_map = []
+    scopes = [{}]
+    next_symbol = [1]
+
+    def lookup(name):
+        for scope in reversed(scopes):
+            if name in scope:
+                return scope[name]
+        return None
+
+    def declare(name, type_name, kind, node, scope_id):
+        existing = scopes[-1].get(name)
+        if existing:
+            return existing
+        symbol = {
+            "id": "ps" + str(next_symbol[0]).zfill(6),
+            "name": name,
+            "type": type_name or "unknown",
+            "kind": kind,
+            "scope": scope_id,
+            "mutable": kind not in ("function", "parameter"),
+            "line": int(node.get("line", 1) or 1),
+            "column": int(node.get("column", 1) or 1),
+        }
+        next_symbol[0] += 1
+        scopes[-1][name] = symbol
+        symbols.append(symbol)
+        node["symbol_id"] = symbol["id"]
+        node["resolved_type"] = symbol["type"]
+        return symbol
+
+    def resolve_expr(node):
+        if not isinstance(node, dict):
+            return
+        kind = node.get("type")
+        if kind == "Variable":
+            symbol = lookup(node.get("value"))
+            if symbol:
+                node["symbol_id"] = symbol["id"]
+                node["resolved_type"] = symbol["type"]
+            return
+        if kind == "CallExpr":
+            function_symbol = lookup(node.get("name"))
+            if function_symbol:
+                node["symbol_id"] = function_symbol["id"]
+            for arg in node.get("args", []):
+                resolve_expr(arg)
+            return
+        if kind == "BinaryExpr":
+            resolve_expr(node.get("left"))
+            resolve_expr(node.get("right"))
+            node["resolved_type"] = _ps_ir_expression_type(node, scopes)
+            return
+        if kind == "UnaryExpr":
+            resolve_expr(node.get("value"))
+            node["resolved_type"] = _ps_ir_expression_type(node, scopes)
+            return
+        if kind == "ArrayLiteral":
+            for item in node.get("elements", []):
+                resolve_expr(item)
+            node["resolved_type"] = _ps_ir_expression_type(node, scopes)
+            return
+        if kind == "IndexExpr":
+            symbol = lookup(node.get("name"))
+            if symbol:
+                node["symbol_id"] = symbol["id"]
+            resolve_expr(node.get("index"))
+
+    def visit_block(nodes, scope_id):
+        for node in nodes or []:
+            if not isinstance(node, dict):
+                continue
+            kind = node.get("type")
+            source_map.append({
+                "line": int(node.get("line", 1) or 1),
+                "column": int(node.get("column", 1) or 1),
+                "symbol_id": None,
+                "scope": scope_id,
+            })
+            if kind == "VariableDeclaration":
+                resolve_expr(node.get("value"))
+                symbol = declare(node["variable"], node.get("annotation"), "variable", node, scope_id)
+                source_map[-1]["symbol_id"] = symbol["id"]
+                continue
+            if kind == "AssignmentExpression":
+                resolve_expr(node.get("value"))
+                symbol = lookup(node["variable"])
+                if symbol is None:
+                    symbol = declare(node["variable"], _ps_ir_expression_type(node.get("value"), scopes), "variable", node, scope_id)
+                else:
+                    node["symbol_id"] = symbol["id"]
+                    node["resolved_type"] = symbol["type"]
+                source_map[-1]["symbol_id"] = symbol["id"]
+                continue
+            if kind == "CompoundAssignment":
+                symbol = lookup(node["variable"])
+                if symbol:
+                    node["symbol_id"] = symbol["id"]
+                    source_map[-1]["symbol_id"] = symbol["id"]
+                resolve_expr(node.get("value"))
+                continue
+            if kind == "ForStatement":
+                resolve_expr(node.get("range"))
+                symbol = lookup(node["variable"])
+                if symbol is None:
+                    symbol = declare(node["variable"], "int", "loop-variable", node, scope_id)
+                else:
+                    node["symbol_id"] = symbol["id"]
+                source_map[-1]["symbol_id"] = symbol["id"]
+                visit_block(node.get("body", []), scope_id)
+                continue
+            if kind == "FunctionDef":
+                symbol = declare(node["name"], "function", "function", node, scope_id)
+                source_map[-1]["symbol_id"] = symbol["id"]
+                function_scope = "function:" + node["name"]
+                scopes.append({})
+                for parameter in node.get("params", []):
+                    parameter_node = {"line": node.get("line", 1), "column": node.get("column", 1)}
+                    declare(parameter, "float" if allow_game and parameter == "dt" else "unknown", "parameter", parameter_node, function_scope)
+                visit_block(node.get("body", []), function_scope)
+                scopes.pop()
+                continue
+            for key in ("value", "condition", "range", "target", "expression"):
+                if key in node:
+                    resolve_expr(node[key])
+            for key in ("body", "else_body"):
+                if isinstance(node.get(key), list):
+                    visit_block(node[key], scope_id)
+            for branch in node.get("branches", []):
+                resolve_expr(branch.get("condition"))
+                visit_block(branch.get("body", []), scope_id)
+
+    visit_block(typed_ast.get("body", []), "module")
+    return {
+        "kind": "PStudioTypedIR",
+        "version": 1,
+        "language": "ps",
+        "source_name": os.path.basename(str(source_name or "main.ps")),
+        "ast": typed_ast,
+        "symbols": symbols,
+        "source_map": source_map,
+    }
+
+
+def generate_cpp(ast, source_name="main.ps"):
+    if isinstance(ast, dict) and ast.get('kind') == 'PStudioTypedIR':
+        ast = ast.get('ast', {})
+    source_name = os.path.basename(str(source_name or "main.ps").replace("\\", "/"))
+    source_name = re.sub(r"[^A-Za-z0-9_.-]", "_", source_name)[:128]
+    if not source_name.lower().endswith(".ps"):
+        source_name = "main.ps"
+    source_marker = json.dumps(source_name)
     cpp_lines = [
         "#include <iostream>",
         "#include <string>",
@@ -1436,23 +1728,22 @@ def generate_cpp(ast):
         "#include <stdexcept>",
         "#include <utility>",
         "#include <iterator>",
-        "using namespace std;",
         "",
         "template<typename T> bool ps_truthy(const T& v) { return static_cast<bool>(v); }",
-        "bool ps_truthy(const string& v) { return !v.empty(); }",
-        "template<typename T> bool ps_truthy(const vector<T>& v) { return !v.empty(); }",
+        "bool ps_truthy(const std::string& v) { return !v.empty(); }",
+        "template<typename T> bool ps_truthy(const std::vector<T>& v) { return !v.empty(); }",
         "template<typename A, typename B> auto ps_pow(A a, B b) { return std::pow(a, b); }",
         "template<typename A, typename B> double ps_div(A a, B b) { if (b == 0) throw std::runtime_error(\"division by zero\"); return static_cast<double>(a) / static_cast<double>(b); }",
         "template<typename A, typename B> auto ps_mod(A a, B b) { if constexpr (std::is_floating_point_v<A> || std::is_floating_point_v<B>) { if (b == 0) throw std::runtime_error(\"modulo by zero\"); return std::fmod(static_cast<double>(a), static_cast<double>(b)); } else { if (b == 0) throw std::runtime_error(\"modulo by zero\"); return a % b; } }",
         "template<typename T> T& ps_get(std::optional<T>& slot, const char* name) { if (!slot.has_value()) throw std::runtime_error(std::string(\"未定義の変数: \") + name); return *slot; }",
         "template<typename T, typename U> void ps_set(std::optional<T>& slot, U&& value, const char* name) { (void)name; slot = std::forward<U>(value); }",
         "",
-        "template<typename T> int len(const vector<T>& v) { return static_cast<int>(v.size()); }",
-        "int len(const string& s) { return static_cast<int>(s.length()); }",
-        "string input() { string s; getline(cin, s); return s; }",
-        "vector<int> range(int stop) { vector<int> r; for (int i = 0; i < stop; ++i) r.push_back(i); return r; }",
-        "vector<int> range(int start, int stop) { vector<int> r; for (int i = start; i < stop; ++i) r.push_back(i); return r; }",
-        "vector<int> range(int start, int stop, int step) { vector<int> r; if (step == 0) return r; if (step > 0) for (int i = start; i < stop; i += step) r.push_back(i); else for (int i = start; i > stop; i += step) r.push_back(i); return r; }",
+        "template<typename T> int len(const std::vector<T>& v) { return static_cast<int>(v.size()); }",
+        "int len(const std::string& s) { return static_cast<int>(s.length()); }",
+        "std::string input() { std::string s; std::getline(std::cin, s); return s; }",
+        "std::vector<int> range(int stop) { std::vector<int> r; for (int i = 0; i < stop; ++i) r.push_back(i); return r; }",
+        "std::vector<int> range(int start, int stop) { std::vector<int> r; for (int i = start; i < stop; ++i) r.push_back(i); return r; }",
+        "std::vector<int> range(int start, int stop, int step) { std::vector<int> r; if (step == 0) return r; if (step > 0) for (int i = start; i < stop; i += step) r.push_back(i); else for (int i = start; i > stop; i += step) r.push_back(i); return r; }",
         ""
     ]
 
@@ -1461,17 +1752,17 @@ def generate_cpp(ast):
     def array_type(node):
         elements = node.get("elements", [])
         if not elements:
-            return "vector<int>"
+            return "std::vector<int>"
         first = elements[0]
         if first.get("type") == "Literal":
             raw = first.get("value", "")
             if raw.startswith('"'):
-                return "vector<string>"
+                return "std::vector<std::string>"
             if raw in ("true", "false"):
-                return "vector<bool>"
+                return "std::vector<bool>"
             if "." in raw:
-                return "vector<double>"
-        return "vector<int>"
+                return "std::vector<double>"
+        return "std::vector<int>"
 
     def to_cpp_expr(node, scoped_vars=None, parameter_names=None):
         if not node:
@@ -1507,9 +1798,9 @@ def generate_cpp(ast):
                 or (right_node.get("type") == "Literal" and right_node.get("value", "").startswith('"'))
             ):
                 if left_node.get("type") == "Literal" and left_node.get("value", "").startswith('"'):
-                    left_str = f"string({left_str})"
+                    left_str = f"std::string({left_str})"
                 if right_node.get("type") == "Literal" and right_node.get("value", "").startswith('"'):
-                    right_str = f"string({right_str})"
+                    right_str = f"std::string({right_str})"
             if op == "**":
                 return f"ps_pow({left_str}, {right_str})"
             if op == "/":
@@ -1538,18 +1829,18 @@ def generate_cpp(ast):
             if raw in ("true", "false"):
                 return "bool"
             if raw.startswith('"'):
-                return "string"
+                return "std::string"
             return "double" if "." in raw else "int"
         if node and node.get("type") == "ArrayLiteral":
             return array_type(node)
         if node and node.get("type") == "CallExpr":
             name = node.get("name")
             if name == "input":
-                return "string"
+                return "std::string"
             if name == "len":
                 return "int"
             if name == "range":
-                return "vector<int>"
+                return "std::vector<int>"
         if node and node.get("type") == "BinaryExpr":
             op = node.get("op")
             if op in ("&&", "||", "==", "!=", "<", ">", "<=", ">="):
@@ -1587,10 +1878,13 @@ def generate_cpp(ast):
                     index += 1
                     continue
 
-                if typ == "AssignmentExpression":
+                if typ in ("AssignmentExpression", "VariableDeclaration"):
                     name = node["variable"]
                     if name not in scoped_vars and name not in parameter_names:
-                        type_expression = cpp_decl_type(node["value"], scoped_vars, parameter_names)
+                        if typ == "VariableDeclaration":
+                            type_expression = {"int": "int", "float": "double", "bool": "bool", "string": "std::string"}[node["annotation"]]
+                        else:
+                            type_expression = cpp_decl_type(node["value"], scoped_vars, parameter_names)
                         declare(name, type_expression)
                     index += 1
                     continue
@@ -1639,7 +1933,21 @@ def generate_cpp(ast):
         for node in nodes:
             typ = node["type"]
 
-            if typ == "AssignmentExpression":
+            # Preserve the originating .ps line in generated C++ diagnostics.
+            # #line is a standard C++ preprocessor directive and does not alter
+            # runtime behavior or generated expression semantics.
+            if typ != "FunctionDef":
+                source_line = node.get("line", 1)
+                if not isinstance(source_line, int) or source_line < 1:
+                    source_line = 1
+                lines.append(f"#line {source_line} {source_marker}")
+
+            if typ == "VariableDeclaration":
+                var = node["variable"]
+                cpp_val = to_cpp_expr(node["value"], scoped_vars, parameter_names)
+                lines.append(f'{indent_str}ps_set({var}, {cpp_val}, "{var}");')
+
+            elif typ == "AssignmentExpression":
                 var = node["variable"]
                 cpp_val = to_cpp_expr(node["value"], scoped_vars, parameter_names)
                 if var in scoped_vars:
@@ -1670,7 +1978,7 @@ def generate_cpp(ast):
 
             elif typ == "PrintStatement":
                 value = to_cpp_expr(node["value"], scoped_vars, parameter_names)
-                lines.append(f"{indent_str}cout << {value} << endl;")
+                lines.append(f"{indent_str}std::cout << {value} << std::endl;")
 
             elif typ in ("IfStatement", "ElifStatement"):
                 prefix = "if" if typ == "IfStatement" else "else if"
@@ -1691,20 +1999,76 @@ def generate_cpp(ast):
                 lines.append(f"{indent_str}}}")
 
             elif typ == "ForStatement":
-                iterable = iterable_expression(node["range"], scoped_vars, parameter_names)
-                temp = f"__pstudio_range_item_{loop_temp_sequence[0]}"
-                loop_temp_sequence[0] += 1
-                while temp in scoped_vars or temp in parameter_names:
+                range_node = node.get("range")
+                loop_var = node["variable"]
+                range_args = (
+                    range_node.get("args", [])
+                    if range_node and range_node.get("type") == "CallExpr"
+                    and range_node.get("name") == "range" else []
+                )
+                if range_node and range_node.get("type") == "CallExpr" and range_node.get("name") == "range" and 1 <= len(range_args) <= 3:
+                    sequence = loop_temp_sequence[0]
+                    loop_temp_sequence[0] += 1
+                    internal_names = [
+                        f"__pstudio_range_start_{sequence}",
+                        f"__pstudio_range_stop_{sequence}",
+                        f"__pstudio_range_step_{sequence}",
+                        f"__pstudio_range_item_{sequence}",
+                    ]
+                    while any(name in scoped_vars or name in parameter_names for name in internal_names):
+                        sequence = loop_temp_sequence[0]
+                        loop_temp_sequence[0] += 1
+                        internal_names = [
+                            f"__pstudio_range_start_{sequence}",
+                            f"__pstudio_range_stop_{sequence}",
+                            f"__pstudio_range_step_{sequence}",
+                            f"__pstudio_range_item_{sequence}",
+                        ]
+                    start_name, stop_name, step_name, item_name = internal_names
+                    if len(range_args) == 1:
+                        start_expr = "0"
+                        stop_expr = to_cpp_expr(range_args[0], scoped_vars, parameter_names)
+                        step_expr = "1"
+                    else:
+                        start_expr = to_cpp_expr(range_args[0], scoped_vars, parameter_names)
+                        stop_expr = to_cpp_expr(range_args[1], scoped_vars, parameter_names)
+                        step_expr = (
+                            to_cpp_expr(range_args[2], scoped_vars, parameter_names)
+                            if len(range_args) == 3 else "1"
+                        )
+                    # Evaluate range arguments exactly once, then count directly.
+                    # This avoids allocating a temporary std::vector for every range loop.
+                    lines.append(f"{indent_str}{{")
+                    lines.append(f"{indent_str}    const int {start_name} = static_cast<int>({start_expr});")
+                    lines.append(f"{indent_str}    const int {stop_name} = static_cast<int>({stop_expr});")
+                    lines.append(f"{indent_str}    const int {step_name} = static_cast<int>({step_expr});")
+                    lines.append(
+                        f"{indent_str}    for (auto {item_name} = {start_name}; "
+                        f"({step_name} > 0 ? {item_name} < {stop_name} : "
+                        f"({step_name} < 0 && {item_name} > {stop_name})); "
+                        f"{item_name} += {step_name}) {{"
+                    )
+                    if loop_var in scoped_vars:
+                        lines.append(f'{indent_str}        ps_set({loop_var}, {item_name}, "{loop_var}");')
+                    else:
+                        lines.append(f"{indent_str}        {loop_var} = {item_name};")
+                    lines.extend(walk(node["body"], scoped_vars, parameter_names, loop_temp_sequence))
+                    lines.append(f"{indent_str}    }}")
+                    lines.append(f"{indent_str}}}")
+                else:
+                    iterable = iterable_expression(range_node, scoped_vars, parameter_names)
                     temp = f"__pstudio_range_item_{loop_temp_sequence[0]}"
                     loop_temp_sequence[0] += 1
-                lines.append(f"{indent_str}for (auto&& {temp} : {iterable}) {{")
-                loop_var = node["variable"]
-                if loop_var in scoped_vars:
-                    lines.append(f'{indent_str}    ps_set({loop_var}, {temp}, "{loop_var}");')
-                else:
-                    lines.append(f"{indent_str}    {loop_var} = {temp};")
-                lines.extend(walk(node["body"], scoped_vars, parameter_names, loop_temp_sequence))
-                lines.append(f"{indent_str}}}")
+                    while temp in scoped_vars or temp in parameter_names:
+                        temp = f"__pstudio_range_item_{loop_temp_sequence[0]}"
+                        loop_temp_sequence[0] += 1
+                    lines.append(f"{indent_str}for (auto&& {temp} : {iterable}) {{")
+                    if loop_var in scoped_vars:
+                        lines.append(f'{indent_str}    ps_set({loop_var}, {temp}, "{loop_var}");')
+                    else:
+                        lines.append(f"{indent_str}    {loop_var} = {temp};")
+                    lines.extend(walk(node["body"], scoped_vars, parameter_names, loop_temp_sequence))
+                    lines.append(f"{indent_str}}}")
 
             elif typ == "BREAKStatement":
                 lines.append(f"{indent_str}break;")
@@ -1731,7 +2095,10 @@ def generate_cpp(ast):
                 local_declarations, local_scoped_vars, local_loop_sequence = collect_scope_declarations(
                     node.get("body", []), parameter_names_inner
                 )
-                func_lines = header + [f"{ret_type} {node['name']}({param_str}) {{"]
+                source_line = node.get("line", 1)
+                if not isinstance(source_line, int) or source_line < 1:
+                    source_line = 1
+                func_lines = [f"#line {source_line} {source_marker}"] + header + [f"{ret_type} {node['name']}({param_str}) {{"]
                 func_lines.extend(local_declarations)
                 func_lines.extend(walk(
                     node.get("body", []), local_scoped_vars,
@@ -1889,22 +2256,48 @@ def _native_merge_numeric_types(left, right):
 
 def _native_system_locals(nodes, binding_types, field_types):
     local_types = {}
+    typed_names = set()
 
     def visit(body):
         for node in body:
             kind = node.get("type")
-            if kind == "AssignmentExpression":
+            if kind == "VariableDeclaration":
+                name = node.get("variable")
+                if name in binding_types or name in ("entity", "dt") or name in local_types:
+                    raise Exception(f"Native ECS: local '{name}' is already declared or reserved.")
+                inferred = _native_expr_type(node.get("value"), local_types, binding_types, field_types)
+                annotation = {"int": "std::int64_t", "float": "double", "bool": "bool", "string": "std::string"}.get(node.get("annotation"))
+                compatible = annotation == inferred or (annotation == "double" and inferred == "std::int64_t")
+                if not compatible:
+                    raise Exception(f"Native ECS: typed local '{name}' initializer does not match its annotation.")
+                local_types[name] = annotation
+                typed_names.add(name)
+            elif kind == "AssignmentExpression":
                 name = node.get("variable")
                 if name in binding_types or name in ("entity", "dt"):
                     raise Exception(f"Native ECS: System binding '{name}' cannot be reassigned.")
                 inferred = _native_expr_type(node.get("value"), local_types, binding_types, field_types)
-                local_types[name] = _native_merge_numeric_types(local_types[name], inferred) if name in local_types else inferred
+                if name in typed_names:
+                    declared = local_types[name]
+                    compatible = declared == inferred or (declared == "double" and inferred == "std::int64_t")
+                    if not compatible:
+                        raise Exception(f"Native ECS: assignment to typed local '{name}' is incompatible.")
+                else:
+                    local_types[name] = _native_merge_numeric_types(local_types[name], inferred) if name in local_types else inferred
             elif kind == "CompoundAssignment":
                 name = node.get("variable")
                 if name not in local_types:
                     raise Exception(f"Native ECS: local '{name}' must be assigned before compound assignment.")
                 inferred = _native_expr_type(node.get("value"), local_types, binding_types, field_types)
-                local_types[name] = _native_merge_numeric_types(local_types[name], inferred)
+                if name in typed_names:
+                    declared = local_types[name]
+                    compatible = declared == inferred or (declared == "double" and inferred == "std::int64_t")
+                    if node.get("op") == "/=" and declared == "std::int64_t":
+                        compatible = False
+                    if not compatible:
+                        raise Exception(f"Native ECS: compound assignment to typed local '{name}' is incompatible.")
+                else:
+                    local_types[name] = _native_merge_numeric_types(local_types[name], inferred)
             elif kind == "ForStatement":
                 name = node.get("variable")
                 if name in binding_types or name in ("entity", "dt"):
@@ -2001,7 +2394,7 @@ def _native_generate_system_body(nodes, local_names, binding_names, indent=3, se
             continue
         if kind in ("ElifStatement", "ElseStatement"):
             raise Exception("Native ECS: elif/else must immediately follow an if branch.")
-        if kind == "AssignmentExpression":
+        if kind in ("AssignmentExpression", "VariableDeclaration"):
             name = node["variable"]
             value = _native_cpp_expr(node["value"], local_names, binding_names)
             output.append(pad + f"pstudio::ecs::set({name}, {value}, {_native_cpp_string(name)});")
@@ -2271,6 +2664,8 @@ class PsFunction:
 class PsInterpreter:
 
     def __init__(self, tree):
+        if isinstance(tree, dict) and tree.get('kind') == 'PStudioTypedIR':
+            tree = tree.get('ast', {})
         self.tree = tree
         self.globals = {}
         self.functions = {}
@@ -2623,6 +3018,11 @@ class PsInterpreter:
 
             return
 
+        if typ == "VariableDeclaration":
+            value = self.eval_expr(node["value"], env)
+            env[node["variable"]] = value
+            return
+
         if typ == "AssignmentExpression":
             value = self.eval_expr(node["value"], env)
             env[node["variable"]] = value
@@ -2910,7 +3310,13 @@ def game_prepare():
                 name: fields for name, fields in project_components.items()
                 if name not in local_names
             }
-            validate_ast(tree, allow_game=True, external_components=external)
+            typed_ir = build_typed_ir(
+                tree,
+                allow_game=True,
+                source_name=filename,
+                external_components=external,
+            )
+            parsed[filename] = typed_ir["ast"]
         return jsonify({"success": True, "scripts": parsed, "engine": "PStudio Runtime", "engine_version": "3.0.0"})
     except Exception as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
@@ -2968,7 +3374,13 @@ def native_ecs_export():
                 name: fields for name, fields in project_components.items()
                 if name not in local_names
             }
-            validate_ast(tree, allow_game=True, external_components=external)
+            typed_ir = build_typed_ir(
+                tree,
+                allow_game=True,
+                source_name=filename,
+                external_components=external,
+            )
+            parsed[filename] = typed_ir["ast"]
 
         generated = generate_native_ecs_sources(parsed)
         header_path = os.path.join(os.path.dirname(__file__), "native", "include", "pstudio", "ecs.hpp")
@@ -2997,14 +3409,200 @@ def native_ecs_export():
         return jsonify({"success": False, "error": str(exc)}), 400
 
 
+PSTUDIO_LANGUAGES = LanguageRegistry()
+
+
+def _compile_ps_source(source, source_name):
+    tree = parse(tokenize(source))
+    typed_ir = build_typed_ir(tree, source_name=source_name)
+    return {
+        "success": True,
+        "cpp": generate_cpp(typed_ir, source_name),
+        "mode": "cpp17",
+        "ir_version": typed_ir["version"],
+        "symbol_count": len(typed_ir["symbols"]),
+    }
+
+
+PSTUDIO_LANGUAGES.register(LanguageAdapter(
+    LanguageDescriptor(
+        language_id="ps",
+        display_name="PS",
+        extensions=(".ps",),
+        primary=True,
+        capabilities=("parse-validate", "emit-cpp17", "source-map"),
+    ),
+    compile_source=_compile_ps_source,
+))
+PSTUDIO_LANGUAGES.register(LanguageAdapter(
+    LanguageDescriptor(
+        language_id="python",
+        display_name="Python",
+        extensions=(".py",),
+        primary=False,
+        capabilities=("analyze", "emit-cpython-bytecode", "build-tool"),
+        status="available",
+    ),
+    compile_source=compile_python_source,
+))
+
+
+@app.route("/languages", methods=["GET"])
+def list_languages():
+    return jsonify({
+        "success": True,
+        "primary": "ps",
+        "languages": PSTUDIO_LANGUAGES.public_descriptors(),
+    })
+
+
+def _ps_diagnostic_from_exception(error):
+    message = str(error) or "PS source analysis failed."
+    line_match = re.search(r"(?:行|line)\s*(\d+)", message, re.IGNORECASE)
+    column_match = re.search(r"(?:列|column)\s*(\d+)", message, re.IGNORECASE)
+    line = max(1, int(line_match.group(1))) if line_match else 1
+    column = max(1, int(column_match.group(1))) if column_match else 1
+    if "意味エラー" in message:
+        code, source = "PS1000", "semantic"
+    elif "インデント" in message:
+        code, source = "PS0002", "syntax"
+    elif "上限" in message:
+        code, source = "PS0003", "limit"
+    else:
+        code, source = "PS0001", "syntax"
+    return {
+        "range": {
+            "start": {"line": line - 1, "character": column - 1},
+            "end": {"line": line - 1, "character": column},
+        },
+        "severity": 1,
+        "code": code,
+        "source": source,
+        "message": message,
+    }
+
+
+@app.route("/analyze", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def analyze_ps_source():
+    data = request.get_json(silent=True) or {}
+    source = data.get("code", "")
+    language_id = data.get("language", "ps")
+    source_name = data.get("filename") or ("main.py" if language_id == "python" else "main.ps")
+    if not isinstance(source, str) or not isinstance(source_name, str):
+        return jsonify({"success": False, "error": "code と filename は文字列で指定してください。"}), 400
+    if language_id not in ("ps", "python"):
+        return jsonify({"success": False, "error": "未対応の診断言語です。"}), 422
+    source_limit = MAX_PS_SOURCE_BYTES if language_id == "ps" else 128 * 1024
+    if source_size_bytes(source) > source_limit:
+        return jsonify({"success": False, "error": "ソースコードの上限を超えています。"}), 413
+    if language_id == "python":
+        return jsonify({
+            "success": True,
+            "language": "python",
+            "filename": source_name,
+            "diagnostics": analyze_python_source(source, source_name),
+        })
+    try:
+        tree = parse(tokenize(source))
+        typed_ir = build_typed_ir(tree, allow_game=True, source_name=source_name)
+        return jsonify({
+            "success": True,
+            "language": "ps",
+            "filename": source_name,
+            "diagnostics": [],
+            "ir_version": typed_ir["version"],
+            "symbols": typed_ir["symbols"],
+            "source_map": typed_ir["source_map"],
+        })
+    except Exception as exc:
+        return jsonify({
+            "success": True,
+            "language": "ps",
+            "filename": source_name,
+            "diagnostics": [_ps_diagnostic_from_exception(exc)],
+        })
+
+
+@app.route("/complete", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def complete_source():
+    data = request.get_json(silent=True) or {}
+    source = data.get("code", "")
+    language_id = data.get("language", "ps")
+    offset = data.get("offset", 0)
+    if not isinstance(source, str) or not isinstance(language_id, str):
+        return jsonify({"success": False, "error": "code と language は文字列で指定してください。"}), 400
+    if language_id not in ("ps", "python"):
+        return jsonify({"success": False, "error": "未対応の補完言語です。"}), 422
+    if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
+        return jsonify({"success": False, "error": "ソースコードの上限を超えています。"}), 413
+    try:
+        offset = max(0, min(len(source.encode("utf-16-le")) // 2, int(offset)))
+    except (TypeError, ValueError):
+        return jsonify({"success": False, "error": "offset は整数で指定してください。"}), 400
+    prefix_text = source.encode("utf-16-le")[:offset * 2].decode("utf-16-le", errors="ignore")
+    match = re.search(r"([A-Za-z_][A-Za-z0-9_]*)$", prefix_text)
+    prefix = match.group(1) if match else ""
+    start = offset - (len(prefix.encode("utf-16-le")) // 2)
+    if language_id == "ps":
+        candidates = {
+            **{name: "PS built-in" for name in BUILTIN_FUNCTIONS},
+            **{name: "PStudio 2D / game API" for name in GAME_FUNCTIONS},
+            **{name: "PS keyword" for name in ("if", "elif", "else", "while", "for", "in", "func", "return", "break", "continue", "let")},
+            **{name: "PS type" for name in ("int", "float", "bool", "string")},
+        }
+        for name in re.findall(r"\bfunc\s+([A-Za-z_]\w*)\s*\(", source):
+            candidates[name] = "Project function"
+        for name in re.findall(r"^\s*([A-Za-z_]\w*)\s*(?::\s*(?:int|float|bool|string))?\s*(?:=|\+=|-=)", source, re.MULTILINE):
+            candidates.setdefault(name, "Project variable")
+    else:
+        python_names = (
+            "False True None and as assert async await break class continue def del elif else "
+            "except finally for from global if import in is lambda nonlocal not or pass raise "
+            "return try while with yield"
+        ).split()
+        python_builtins = (
+            "abs all any ascii bin bool bytearray bytes callable chr classmethod compile complex "
+            "dict dir divmod enumerate eval filter float format frozenset getattr hasattr hash help "
+            "hex id input int isinstance issubclass iter len list map max min next object oct open "
+            "ord pow print property range repr reversed round set setattr slice sorted staticmethod "
+            "str sum super tuple type vars zip"
+        ).split()
+        candidates = {name: "Python keyword" for name in python_names}
+        candidates.update({name: "Python built-in" for name in python_builtins})
+        for name in re.findall(r"^\s*def\s+([A-Za-z_]\w*)\s*\(", source, re.MULTILINE):
+            candidates[name] = "Project function"
+    items = [
+        {"label": name, "kind": detail, "insertText": name}
+        for name, detail in sorted(candidates.items())
+        if name.startswith(prefix) and name != prefix
+    ][:50]
+    return jsonify({
+        "success": True,
+        "language": language_id,
+        "prefix": prefix,
+        "replaceRange": {"start": start, "end": offset},
+        "items": items,
+    })
+
+
 @app.route("/compile", methods=["POST"])
 @limit_source_processing_rate
 @limit_source_processing_concurrency
 def compile_code():
     data = request.get_json(silent=True) or {}
     source = data.get("code", "")
+    language_id = data.get("language")
+    source_name = data.get("filename") or ("main.py" if language_id == "python" else "main.ps")
     if not isinstance(source, str):
         return jsonify({"success": False, "error": "code は文字列で指定してください。"}), 400
+    if not isinstance(source_name, str):
+        return jsonify({"success": False, "error": "filename は文字列で指定してください。"}), 400
+    if language_id is not None and not isinstance(language_id, str):
+        return jsonify({"success": False, "error": "language は文字列で指定してください。"}), 400
     if not source.strip():
         return jsonify({"success": False, "error": "コードが空です。"}), 400
     if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
@@ -3013,9 +3611,17 @@ def compile_code():
             "error": "ソースコードの上限は512KBです。"
         }), 413
     try:
-        tree = parse(tokenize(source))
-        validate_ast(tree)
-        return jsonify({"success": True, "cpp": generate_cpp(tree), "mode": "cpp17"})
+        adapter, result = PSTUDIO_LANGUAGES.compile(
+            source, source_name, language_id=language_id
+        )
+        result["language"] = adapter.descriptor.language_id
+        return jsonify(result)
+    except LanguageRegistryError as exc:
+        return jsonify({
+            "success": False,
+            "error": str(exc),
+            "available_languages": PSTUDIO_LANGUAGES.public_descriptors(),
+        }), 422
     except Exception as exc:
         return jsonify({"success": False, "error": str(exc)}), 400
 
