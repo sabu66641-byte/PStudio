@@ -228,7 +228,7 @@
       this.positionIterations=clamp(Math.trunc(finite(positionIterations,3)),1,12);
       this.broadphase=new SpatialHash2D({cellSize,maxCellsPerBounds:512});
       this.bodies=new Map();this.nextId=1;this.accumulator=0;this.droppedTime=0;
-      this.contacts=new Map();this.listeners=new Set();this.stepping=false;
+      this.contacts=new Map();this.listeners=new Set();this.stepping=false;this.dispatching=false;
     }
     createBody(options={}){
       if(this.bodies.size>=this.maxBodies)throw new RangeError('PhysicsWorld2D body limit exceeded.');
@@ -327,7 +327,7 @@
       return events;
     }
     step(deltaTime){
-      if(this.stepping)throw new Error('PhysicsWorld2D.step cannot be called recursively.');
+      if(this.stepping||this.dispatching)throw new Error('PhysicsWorld2D.step cannot be called recursively.');
       const dt=clamp(finite(deltaTime),0,0.25);this.accumulator+=dt;
       const maxAccum=this.fixedTimeStep*this.maxSubSteps;
       if(this.accumulator>maxAccum){this.droppedTime+=this.accumulator-maxAccum;this.accumulator=maxAccum;}
@@ -335,7 +335,9 @@
       try{while(this.accumulator+1e-12>=this.fixedTimeStep&&substeps<this.maxSubSteps){events.push(...this._substep(this.fixedTimeStep));this.accumulator-=this.fixedTimeStep;substeps++;}}
       finally{this.stepping=false;}
       // Dispatch only after solver iteration; callbacks may safely mutate the world.
-      for(const event of events)for(const listener of [...this.listeners])listener(event);
+      this.dispatching=true;
+      try{for(const event of events)for(const listener of [...this.listeners])listener(event);}
+      finally{this.dispatching=false;}
       return{substeps,alpha:this.accumulator/this.fixedTimeStep,events,droppedTime:this.droppedTime};
     }
     queryAABB(bounds,maxResults=1024){
@@ -344,7 +346,7 @@
         if(r.x<=bounds.x+bounds.w&&r.x+r.w>=bounds.x&&r.y<=bounds.y+bounds.h&&r.y+r.h>=bounds.y){result.push(b);if(result.length>=limit)break;}}
       return result;
     }
-    clear(){this.bodies.clear();this.contacts.clear();this.listeners.clear();this.accumulator=0;this.droppedTime=0;this.nextId=1;this.stepping=false;}
+    clear(){this.bodies.clear();this.contacts.clear();this.listeners.clear();this.accumulator=0;this.droppedTime=0;this.nextId=1;this.stepping=false;this.dispatching=false;}
   }
 
   class NavigationGrid2D {
