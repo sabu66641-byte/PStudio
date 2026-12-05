@@ -202,7 +202,7 @@ test('PhysicsWorld2D supports circle-circle contacts, sensors and post-step call
   assert.ok(events.includes('end'));
 });
 
-test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive stepping', () => {
+test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive listener stepping', () => {
   const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0},maxBodies:2,maxSubSteps:2});
   world.createBody({x:0,y:0,sensor:true,shape:{type:'circle',radius:10}});
   world.createBody({x:5,y:0,shape:{type:'circle',radius:10}});
@@ -212,7 +212,7 @@ test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive 
   const result=world.step(1);
   assert.ok(result.substeps<=2);
   assert.ok(result.droppedTime>=0);
-  assert.equal(recursive,false);
+  assert.equal(recursive,true);
 });
 
 test('Named 2D physics API creates, steps, reads and destroys bodies', () => {
