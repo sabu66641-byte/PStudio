@@ -54,6 +54,16 @@ class PsLanguageServiceTests(unittest.TestCase):
         self.assertEqual(diagnostic["code"], "PS0001")
         self.assertEqual(diagnostic["range"]["start"], {"line": 0, "character": 8})
 
+    def test_analyze_endpoint_supports_python_diagnostics(self):
+        response = app.app.test_client().post(
+            "/analyze",
+            json={"code": "if True print('bad')\n", "language": "python"},
+        )
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(payload["language"], "python")
+        self.assertEqual(payload["diagnostics"][0]["code"], "PY0001")
+
     def test_analyze_endpoint_rejects_non_ps_language_explicitly(self):
         response = app.app.test_client().post(
             "/analyze",
