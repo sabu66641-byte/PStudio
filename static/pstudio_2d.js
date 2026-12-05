@@ -216,6 +216,52 @@
     }
   }
 
+  class NavigationGrid2D {
+    static findPath(tileMap,start,goal,{maxVisited=20000,allowDiagonal=false}={}){
+      if(!(tileMap instanceof TileMap2D))throw new TypeError('Navigation requires a TileMap2D instance.');
+      const sx=Math.trunc(finite(start?.x)),sy=Math.trunc(finite(start?.y)),gx=Math.trunc(finite(goal?.x)),gy=Math.trunc(finite(goal?.y));
+      if(tileMap.getTile(sx,sy)!==0||tileMap.getTile(gx,gy)!==0)return [];
+      const limit=clamp(Math.trunc(finite(maxVisited,20000)),1,200000);
+      const directions=allowDiagonal
+        ? [[0,-1],[1,0],[0,1],[-1,0],[-1,-1],[1,-1],[1,1],[-1,1]]
+        : [[0,-1],[1,0],[0,1],[-1,0]];
+      const key=(x,y)=>x+':'+y,heuristic=(x,y)=>allowDiagonal?Math.max(Math.abs(gx-x),Math.abs(gy-y)):Math.abs(gx-x)+Math.abs(gy-y);
+      const heap=[],best=new Map(),previous=new Map();let sequence=0,visited=0;
+      const less=(a,b)=>a.f-b.f||a.h-b.h||a.sequence-b.sequence;
+      const push=item=>{
+        heap.push(item);let index=heap.length-1;
+        while(index>0){const parent=(index-1)>>1;if(less(heap[parent],item)<=0)break;heap[index]=heap[parent];index=parent;}
+        heap[index]=item;
+      };
+      const pop=()=>{
+        const first=heap[0],last=heap.pop();
+        if(heap.length){let index=0;while(true){let child=index*2+1;if(child>=heap.length)break;if(child+1<heap.length&&less(heap[child+1],heap[child])<0)child++;if(less(last,heap[child])<=0)break;heap[index]=heap[child];index=child;}heap[index]=last;}
+        return first;
+      };
+      const startKey=key(sx,sy);best.set(startKey,0);push({x:sx,y:sy,g:0,h:heuristic(sx,sy),f:heuristic(sx,sy),sequence:sequence++});
+      while(heap.length&&visited<limit){
+        const current=pop(),currentKey=key(current.x,current.y);
+        if(current.g!==best.get(currentKey))continue;
+        visited++;
+        if(current.x===gx&&current.y===gy){
+          const path=[{x:gx,y:gy}];let cursor=currentKey;
+          while(previous.has(cursor)){cursor=previous.get(cursor);const [x,y]=cursor.split(':').map(Number);path.push({x,y});}
+          path.reverse();return path;
+        }
+        for(const [dx,dy] of directions){
+          const x=current.x+dx,y=current.y+dy;
+          if(tileMap.getTile(x,y)!==0)continue;
+          if(dx&&dy&&(tileMap.getTile(current.x+dx,current.y)!==0||tileMap.getTile(current.x,current.y+dy)!==0))continue;
+          const nextKey=key(x,y),cost=current.g+(dx&&dy?Math.SQRT2:1);
+          if(cost>=(best.get(nextKey)??Infinity))continue;
+          best.set(nextKey,cost);previous.set(nextKey,currentKey);
+          const h=heuristic(x,y);push({x,y,g:cost,h,f:cost+h,sequence:sequence++});
+        }
+      }
+      return [];
+    }
+  }
+
   function computePixelPerfectViewport(width,height,virtualWidth,virtualHeight){
     const w=Math.max(1,finite(width,1)),h=Math.max(1,finite(height,1)),vw=Math.max(1,finite(virtualWidth,320)),vh=Math.max(1,finite(virtualHeight,180));
     const raw=Math.min(w/vw,h/vh),integerScale=Math.floor(raw);
@@ -303,7 +349,7 @@
 
   const camera=new Camera2D();
   window.PStudio2D=Object.freeze({
-    Camera2D,TileMap2D,SpriteAnimation2D,SpatialHash2D,
+    Camera2D,TileMap2D,SpriteAnimation2D,SpatialHash2D,NavigationGrid2D,
     computePixelPerfectViewport,drawLights,
     getCamera:()=>camera,
     createCamera:options=>new Camera2D(options),
