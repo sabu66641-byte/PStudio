@@ -1464,7 +1464,7 @@ async function deleteProjectAsset(name){
  if(projectFiles[activeProjectFile]?.type==='ps')projectFiles[activeProjectFile].content=codeEditor.value;
  const refs=asset.kind==='model'?Object.values(projectFiles).filter(f=>f.type==='ps'&&String(f.content).includes(name)).length:0;
  const sceneRefs=asset.kind==='model'?sceneObjects.filter(o=>getSceneRenderableAsset(o)===name).length:0;
- const warning=(refs||sceneRefs)?'\n\n'+refs+'個のScriptと'+sceneRefs+'個のScene Objectがこのモデルを参照しています。Scene Object側の参照は削除後に解除されます。':'';
+ const warning=(refs||sceneRefs)?'\\n\\n'+refs+'個のScriptと'+sceneRefs+'個のScene Objectがこのモデルを参照しています。Scene Object側の参照は削除後に解除されます。':'';
  if(!await showPStudioConfirm("アセット「"+name+"」を削除しますか？","これを削除すると、これまでのデータやファイルが失われる可能性があります。"+((refs||sceneRefs)?"\n\n"+refs+"個のScriptと"+sceneRefs+"個のScene Objectがこのモデルを参照しています。削除後、Scene Object側の参照は解除されます。":""),"削除"))return;
  try{
   if(asset.kind==='model'){await window.PStudioAssetStore.remove(name);window.PStudioPGEI?.invalidateAsset?.(name);window.PStudio3D?.invalidateAsset?.(name);}
