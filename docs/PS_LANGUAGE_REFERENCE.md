@@ -72,6 +72,7 @@ not claim shadow-occlusion parity with the 3D renderer.
     physics_create_body_2d("player", 120, 80, 24, 32, 1.0)
     physics_create_body_2d("ground", 240, 180, 480, 24, 0.0)
     physics_set_velocity_2d("player", 80, 0)
+    physics_set_filter_2d("player", 1, 65535)
     physics_apply_force_2d("player", 0, -1200)
     physics_step_2d(dt)
     state = physics_get_state_2d("player")
@@ -84,7 +85,7 @@ friction impulses, and positional correction. Mass zero creates a static body;
 positive mass creates a dynamic body. Call physics_step_2d exactly once from a
 central game update/system per frame, not once per entity callback. Coordinates
 are world-space pixels. The initial PS bridge exposes named axis-aligned box
-bodies; the JavaScript PhysicsWorld2D API additionally supports circle shapes,
+bodies. Collision categories and masks are 16-bit bitfields and both bodies must accept each other for a contact to be generated. The JavaScript PhysicsWorld2D API additionally supports circle shapes,
 kinematic bodies, sensors, collision listeners and AABB queries.
 
 ## Language and runtime boundaries
