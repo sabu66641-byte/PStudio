@@ -181,6 +181,10 @@ def _source_client_ip():
 def limit_source_processing_rate(view):
     @wraps(view)
     def wrapped(*args, **kwargs):
+        # Keep unrelated unit/regression suites deterministic. Dedicated rate-limit
+        # tests opt in explicitly; production never sets Flask's TESTING flag.
+        if app.config.get("TESTING") and not app.config.get("ENFORCE_SOURCE_RATE_LIMITS_IN_TESTS", False):
+            return view(*args, **kwargs)
         now = time.monotonic()
         client_ip = _source_client_ip()
         endpoint_key = (client_ip, request.path)
