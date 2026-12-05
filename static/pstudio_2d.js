@@ -303,7 +303,7 @@
     }
     _resolvePosition(a,b,n,penetration){
       const inv=a.invMass+b.invMass;if(inv<=0)return;
-      const correction=Math.max(penetration-0.01,0)*0.65/inv;
+      const correction=Math.max(penetration-0.01,0)*0.2/inv;
       if(a.invMass){a.x-=n.x*correction*a.invMass;a.y-=n.y*correction*a.invMass;}
       if(b.invMass){b.x+=n.x*correction*b.invMass;b.y+=n.y*correction*b.invMass;}
     }
@@ -344,7 +344,7 @@
         if(r.x<=bounds.x+bounds.w&&r.x+r.w>=bounds.x&&r.y<=bounds.y+bounds.h&&r.y+r.h>=bounds.y){result.push(b);if(result.length>=limit)break;}}
       return result;
     }
-    clear(){this.bodies.clear();this.contacts.clear();this.accumulator=0;this.droppedTime=0;}
+    clear(){this.bodies.clear();this.contacts.clear();this.listeners.clear();this.accumulator=0;this.droppedTime=0;this.nextId=1;this.stepping=false;}
   }
 
   class NavigationGrid2D {
