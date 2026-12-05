@@ -57,12 +57,7 @@ class CreatorDonationAmountTests(unittest.TestCase):
         order = create_donation_order("1 000".replace(" ", ""))
         self.assertEqual(
             order,
-            CreatorDonationOrder(
-                amount_jpy=1000,
-                currency="JPY",
-                cadence="one_time",
-                grants_entitlement=False,
-            ),
+            CreatorDonationOrder(amount_jpy=1000),
         )
         with self.assertRaises(FrozenInstanceError):
             order.amount_jpy = 3000
