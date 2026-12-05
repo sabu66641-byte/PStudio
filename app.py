@@ -1578,6 +1578,8 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
     symbols = []
     source_map = []
     references = []
+    pending_variables = []
+    pending_calls = []
     scopes = [{}]
     next_symbol = [1]
 
@@ -1637,12 +1639,16 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                 node["symbol_id"] = symbol["id"]
                 node["resolved_type"] = symbol["type"]
                 add_reference(symbol, node, "read")
+            else:
+                pending_variables.append((node, scopes[-1]))
             return
         if kind == "CallExpr":
             function_symbol = lookup(node.get("name"))
             if function_symbol:
                 node["symbol_id"] = function_symbol["id"]
                 add_reference(function_symbol, node, "call")
+            else:
+                pending_calls.append((node, scopes[-1]))
             for arg in node.get("args", []):
                 resolve_expr(arg)
             return
@@ -1665,6 +1671,8 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
             if symbol:
                 node["symbol_id"] = symbol["id"]
                 add_reference(symbol, node, "read")
+            else:
+                pending_variables.append((node, scopes[-1]))
             resolve_expr(node.get("index"))
 
     def visit_block(nodes, scope_id):
@@ -1737,6 +1745,20 @@ def build_typed_ir(tree, allow_game=False, source_name="main.ps", external_compo
                 visit_block(branch.get("body", []), scope_id)
 
     visit_block(typed_ast.get("body", []), "module")
+    # Resolve forward references after declarations have been collected. Each
+    # pending node retains its lexical scope dictionary even after a function
+    # scope is popped from the active traversal stack.
+    for node, lexical_scope in pending_variables:
+        symbol = lexical_scope.get(node.get("value") or node.get("name")) or scopes[0].get(node.get("value") or node.get("name"))
+        if symbol:
+            node["symbol_id"] = symbol["id"]
+            node["resolved_type"] = symbol["type"]
+            add_reference(symbol, node, "read")
+    for node, lexical_scope in pending_calls:
+        symbol = lexical_scope.get(node.get("name")) or scopes[0].get(node.get("name"))
+        if symbol and symbol.get("kind") == "function":
+            node["symbol_id"] = symbol["id"]
+            add_reference(symbol, node, "call")
     return {
         "kind": "PStudioTypedIR",
         "version": 1,
