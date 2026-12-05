@@ -943,6 +943,7 @@ async function compileCode(){
   if(data.success){
    if(python){
     setOutput("Python bytecode generated (CPython "+data.python_version+"). This artifact is version-specific and was not executed.","success");
+    const download=document.createElement("button");download.type="button";download.className="tool-btn";download.textContent="Download "+(data.artifact_filename||"tool.pyc");download.addEventListener("click",()=>{const bytes=Uint8Array.from(atob(data.bytecode_base64||""),character=>character.charCodeAt(0));const url=URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));const anchor=document.createElement("a");anchor.href=url;anchor.download=data.artifact_filename||"tool.pyc";anchor.click();URL.revokeObjectURL(url)});outputBox.appendChild(download);
     const details=document.createElement("details");
     const summary=document.createElement("summary");summary.textContent="View CPython bytecode artifact (Base64)";
     const pre=document.createElement("pre");pre.style.cssText="white-space:pre-wrap;overflow-wrap:anywhere";pre.textContent=data.bytecode_base64||"";
@@ -2065,7 +2066,7 @@ function stripPreviewCommands(source){return source.split(/\r?\n/).filter(line=>
 async function runCode(){const active=projectFiles[activeProjectFile];if(active?.type==='python'){setOutput('Python build tools can be syntax-checked and compiled to CPython bytecode, but are not executed by the public service.','error');return}if(active&&active.type==='ps'){active.content=codeEditor.value;const n=applyPreviewCommands(codeEditor.value);if(n){switchWorkspaceView('game');setOutput('Scene preview updated ('+n+' draw commands).\nPreview drawing commands are handled by the PStudio browser preview.','success')}}const serverSource=stripPreviewCommands(codeEditor.value);if(!serverSource.trim()){persistProject();return}await runServerCode(serverSource);persistProject()}
 
 
-window.addEventListener('DOMContentLoaded',()=>{loadProject();if(projectFiles[activeProjectFile]?.type==='ps')codeEditor.value=projectFiles[activeProjectFile].content;isDirty=false;updateLineNumbers();updateCursor();renderProjectTree();setupAssetDrop();setupCanvasInteraction();selectSceneObject(selectedObjectId);const scene=projectFiles['main.scene'];if(scene&&!scene.content.trim())scene.content=serializeScene();renderGamePreview();});
+window.addEventListener('DOMContentLoaded',()=>{loadProject();if(['ps','python'].includes(projectFiles[activeProjectFile]?.type))codeEditor.value=projectFiles[activeProjectFile].content;isDirty=false;updateLineNumbers();updateCursor();renderProjectTree();setupAssetDrop();setupCanvasInteraction();selectSceneObject(selectedObjectId);const scene=projectFiles['main.scene'];if(scene&&!scene.content.trim())scene.content=serializeScene();renderGamePreview();});
 window.addEventListener('beforeunload',()=>{if(['ps','python'].includes(projectFiles[activeProjectFile]?.type))projectFiles[activeProjectFile].content=codeEditor.value;persistProject()});
 
         /* LANGUAGE */
