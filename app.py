@@ -1019,7 +1019,7 @@ GAME_FUNCTIONS = {
     "get_x": 0, "get_y": 0, "get_z": 0, "set_x": 1, "set_y": 1, "set_z": 1,
     "rotate_x": 1, "rotate_y": 1, "rotate_z": 1,
     "is_key_down": 1, "is_touched": 0, "get_touch_x": 0, "get_touch_y": 0,
-    "draw_sprite": 3, "draw_rect": 4, "draw_circle": 3,
+    "draw_sprite": 3, "play_sprite_animation": 2, "play_sprite_animation_once": 2, "stop_sprite_animation": 0, "draw_rect": 4, "draw_circle": 3,
     "draw_cube": 4, "draw_box": 6, "draw_sphere": 4,
     "draw_plane": 5, "draw_cylinder": 5, "draw_cone": 5, "draw_capsule": 5,
     "add_triangle_collider": 9,
