@@ -420,6 +420,9 @@ test('independent WebGPU PBR frame uniforms include additional directional, poin
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/hemisphereAmbient \* frame\.ambientColor\.w \+ diffuseIbl \* frame\.sunDirection\.w \+ spatialIrradiance/,
     'Hemisphere irradiance must pass through the same Lambertian 1/pi normalization as diffuse IBL and SH irradiance');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.sunDirection\.w/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/let rangeRatioSquared = rangeRatio \* rangeRatio/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/let rangeFade = max\(1\.0 - rangeRatioSquared \* rangeRatioSquared, 0\.0\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/attenuation \*= rangeFade \* rangeFade/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/smoothstep\(light\.cone\.y, light\.cone\.x/);
   assert.throws(()=>createPStudioGraphicsSceneAsset({
     id:'scene.too-many-lights',geometries:[{id:'g',positions:[0,0,0,1,0,0,0,1,0]}],
