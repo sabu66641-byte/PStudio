@@ -2452,6 +2452,17 @@ test('PS exposes tilemap, sprite animation and 2D lighting APIs through semantic
   assert.ok(engine.includes('window.PStudio2D.drawLights'));
 });
 
+test('Project explorer opens a visual TileMap painter with cell and image-asset editing', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('id="tilemap-editor-modal"'));
+  assert.ok(html.includes('id="tilemap-editor-grid"'));
+  assert.ok(html.includes('function openTileMapEditor(name)'));
+  assert.ok(html.includes('function renderTileMapGrid()'));
+  assert.ok(html.includes('map.setTile(x,y,selected)'));
+  assert.ok(html.includes('function assignTileMapAsset()'));
+  assert.ok(html.includes('window.PStudio2D.setTileAsset(activeTileMapName,tileId,asset)'));
+});
+
 test('TileMap state participates in project save, backup validation, import and rollback', () => {
   const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
   assert.ok(html.includes('tileMaps:window.PStudio2D?.serializeTileMaps?.()||[]'));
