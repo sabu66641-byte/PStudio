@@ -3162,8 +3162,8 @@ def _ps_diagnostic_from_exception(error):
 def analyze_ps_source():
     data = request.get_json(silent=True) or {}
     source = data.get("code", "")
-    source_name = data.get("filename", "main.ps")
     language_id = data.get("language", "ps")
+    source_name = data.get("filename") or ("main.py" if language_id == "python" else "main.ps")
     if not isinstance(source, str) or not isinstance(source_name, str):
         return jsonify({"success": False, "error": "code と filename は文字列で指定してください。"}), 400
     if language_id not in ("ps", "python"):
