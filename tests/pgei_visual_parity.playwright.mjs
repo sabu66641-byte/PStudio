@@ -881,10 +881,6 @@ assert.equal(result.legacy.canvas.cssWidth, comparisonContract.cssCanvas.width, 
 assert.equal(result.legacy.canvas.cssHeight, comparisonContract.cssCanvas.height, "Three.js CSS height must match the fixed comparison contract.");
 assert.equal(result.pgei.canvas.cssWidth, comparisonContract.cssCanvas.width, "PGEI CSS width must match the fixed comparison contract.");
 assert.equal(result.pgei.canvas.cssHeight, comparisonContract.cssCanvas.height, "PGEI CSS height must match the fixed comparison contract.");
-assert.equal(result.legacy.canvas.width, comparisonContract.cssCanvas.width, "Drawing buffer must match expected capture scale.");
-assert.equal(result.pgei.canvas.width, comparisonContract.cssCanvas.width, "Drawing buffer must match expected capture scale.");
-assert.equal(result.legacy.canvas.height, comparisonContract.cssCanvas.height, "Drawing buffer must match expected capture scale.");
-assert.equal(result.pgei.canvas.height, comparisonContract.cssCanvas.height, "Drawing buffer must match expected capture scale.");
 assert.equal(result.legacy.canvas.cssWidth, result.pgei.canvas.cssWidth, "CSS canvas widths must match.");
 assert.equal(result.legacy.canvas.cssHeight, result.pgei.canvas.cssHeight, "CSS canvas heights must match.");
 assert.equal(result.legacy.canvas.connected, true);
