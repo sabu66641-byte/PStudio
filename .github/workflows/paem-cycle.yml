@@ -32,8 +32,8 @@ jobs:
         id: credentials
         shell: bash
         env:
-          OPENAI_API_KEY: ${ secrets.OPENAI_API_KEY }}
-          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PAEM_GITHUB_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
         run: |
           if [[ -n "$OPENAI_API_KEY" && -n "$PAEM_GITHUB_TOKEN" ]]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -45,8 +45,8 @@ jobs:
       - name: Observe main, open PRs, issues and recent CI
         if: steps.credentials.outputs.enabled == 'true'
         env:
-          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${ github.repository }}
+          PAEM_GITHUB_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: python scripts/paem/observe.py
 
       - name: Install the repository test environment
@@ -61,7 +61,7 @@ jobs:
         id: paem
         uses: openai/codex-action@v1
         with:
-          openai-api-key: ${ secrets.OPENAI_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           prompt-file: .github/paem/PROMPT.md
           output-file: codex-final.md
           permission-profile: ":workspace"
@@ -89,11 +89,11 @@ jobs:
         if: steps.credentials.outputs.enabled == 'true'
         shell: bash
         env:
-          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
-          GH_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
-          REPOSITORY: ${ github.repository }}
-          RUN_ID: ${ github.run_id }}
-          RUN_ATTEMPT: ${ github.run_attempt }}
+          PAEM_GITHUB_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           if [[ -z "$(git diff --name-only)" ]]; then
             echo "No changes to publish."
