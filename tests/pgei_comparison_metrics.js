@@ -23,8 +23,9 @@ function rgbToLab(r, g, b) {
   const lightness = 116 * fy - 16;
   const labA = 500 * (fx - fy);
   const labB = 200 * (fy - fz);
-  // Canonicalize signed zero so deterministic color metrics have one representation.
-  return [lightness === 0 ? 0 : lightness, labA === 0 ? 0 : labA, labB === 0 ? 0 : labB];
+  // Suppress floating-point noise around mathematical zero (including -0).
+  const canonicalize = value => Math.abs(value) < 1e-12 ? 0 : value;
+  return [canonicalize(lightness), canonicalize(labA), canonicalize(labB)];
 }
 
 function compareFrames(left, right, changedThreshold = 4) {
