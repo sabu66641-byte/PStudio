@@ -218,11 +218,55 @@
     context.restore();
   }
 
+  const tileMaps=new Map();
+  const tileAssets=new Map();
+  function createTileMap(id,options={}){
+    const key=String(id||'').trim();
+    if(!key||key.length>128||['__proto__','prototype','constructor'].includes(key))throw new TypeError('Invalid TileMap identifier.');
+    if(tileMaps.has(key))return tileMaps.get(key);
+    const map=new TileMap2D(options);tileMaps.set(key,map);tileAssets.set(key,new Map());return map;
+  }
+  function getTileMap(id){return tileMaps.get(String(id||''))||null;}
+  function removeTileMap(id){const key=String(id||'');tileAssets.delete(key);return tileMaps.delete(key);}
+  function setTileAsset(mapId,tileId,assetName){
+    const key=String(mapId||''),id=Math.trunc(finite(tileId));
+    if(!tileMaps.has(key)||id<=0||id>0xffffffff)throw new TypeError('TileMap and positive tile ID are required.');
+    const asset=String(assetName||'').trim();if(!asset||asset.length>160)throw new TypeError('Tile asset name is invalid.');
+    tileAssets.get(key).set(id,asset);return true;
+  }
+  function getTileAsset(mapId,tileId){return tileAssets.get(String(mapId||''))?.get(Math.trunc(finite(tileId)))||'';}
+  function serializeTileMaps(){
+    return [...tileMaps.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([id,map])=>({
+      id,data:map.serialize(),assets:[...(tileAssets.get(id)||new Map()).entries()].sort((a,b)=>a[0]-b[0]).map(([tileId,asset])=>({tileId,asset}))
+    }));
+  }
+  function restoreTileMaps(payload){
+    if(!Array.isArray(payload)||payload.length>128)throw new TypeError('TileMap project payload is invalid or too large.');
+    const nextMaps=new Map(),nextAssets=new Map();
+    for(const item of payload){
+      if(!item||typeof item.id!=='string'||!item.id||nextMaps.has(item.id))throw new TypeError('TileMap identifier is invalid or duplicated.');
+      nextMaps.set(item.id,TileMap2D.deserialize(item.data));
+      const assets=new Map();
+      if(!Array.isArray(item.assets)||item.assets.length>4096)throw new TypeError('TileMap tile asset list is invalid.');
+      for(const entry of item.assets){
+        if(!entry||!Number.isSafeInteger(entry.tileId)||entry.tileId<=0||typeof entry.asset!=='string'||!entry.asset||entry.asset.length>160)throw new TypeError('TileMap tile asset entry is invalid.');
+        assets.set(entry.tileId,entry.asset);
+      }
+      nextAssets.set(item.id,assets);
+    }
+    tileMaps.clear();tileAssets.clear();
+    for(const [id,map] of nextMaps)tileMaps.set(id,map);
+    for(const [id,assets] of nextAssets)tileAssets.set(id,assets);
+    return tileMaps.size;
+  }
+
   const camera=new Camera2D();
   window.PStudio2D=Object.freeze({
     Camera2D,TileMap2D,SpriteAnimation2D,SpatialHash2D,
     computePixelPerfectViewport,drawLights,
     getCamera:()=>camera,
     createCamera:options=>new Camera2D(options),
+    createTileMap,getTileMap,removeTileMap,setTileAsset,getTileAsset,
+    serializeTileMaps,restoreTileMaps,
   });
 })();
