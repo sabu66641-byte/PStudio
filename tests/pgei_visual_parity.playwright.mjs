@@ -600,6 +600,17 @@ async function capturePGEIAlternative() {
       await waitForCompletedFrame(pgei, temporalFrameSequence, "PGEI temporal stability frame presentation");
       const pgeiNextCapture = await capturePGEI();
       await waitFrames(5);
+      // Record the active PGEI canvas before rollback/disposal hides it.
+      const pgeiCanvasRect = pgei.canvas.getBoundingClientRect();
+      const pgeiCanvasSnapshot = {
+        width: pgei.canvas.width,
+        height: pgei.canvas.height,
+        cssWidth: pgeiCanvasRect.width,
+        cssHeight: pgeiCanvasRect.height,
+        display: getComputedStyle(pgei.canvas).display,
+        visibility: getComputedStyle(pgei.canvas).visibility,
+        connected: pgei.canvas.isConnected
+      };
 
       currentStage = "rollback";
       const rollbackCommands = new Map(commands);
@@ -699,14 +710,7 @@ async function capturePGEIAlternative() {
         minimalProbeVisual,
         minimalProbeImmediateMeanLuminance: minimalProbeImmediateCapture.meanLuminance,
         minimalProbeImmediateCanvas,
-        canvas: {
-          width: pgei.canvas.width, height: pgei.canvas.height,
-          cssWidth: pgei.canvas.getBoundingClientRect().width, cssHeight: pgei.canvas.getBoundingClientRect().height,
-          display: getComputedStyle(pgei.canvas).display,
-          visibility: getComputedStyle(pgei.canvas).visibility,
-          connected: pgei.canvas.isConnected,
-          contextType: "webgpu"
-        },
+        canvas: { ...pgeiCanvasSnapshot, contextType: "webgpu" },
         cpuSubmitMs: pgeiCpuSubmitMs,
         memory: performance.memory ? { usedJSHeapSize: performance.memory.usedJSHeapSize, totalJSHeapSize: performance.memory.totalJSHeapSize, jsHeapSizeLimit: performance.memory.jsHeapSizeLimit, source: "performance.memory" } : { available: false, reason: "performance.memory unavailable" },
         gpuQueueSubmits: window.__pgeiQueueSubmits || [],
