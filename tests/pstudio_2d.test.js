@@ -104,6 +104,25 @@ test('SpatialHash2D returns unique deterministic candidate pairs including large
   assert.equal(pairs.map(pair => pair.join(':')).join(','), '0:1,0:2,1:2,2:3');
 });
 
+test('2D lighting respects the configured light budget and restores canvas state', () => {
+  const api = load2D();
+  let gradients = 0, saves = 0, restores = 0;
+  const context = {
+    globalCompositeOperation: 'source-over', globalAlpha: 1, fillStyle: '',
+    save() { saves++; }, restore() { restores++; },
+    fillRect() {},
+    createRadialGradient() { gradients++; return { addColorStop() {} }; },
+  };
+  api.drawLights(context, [
+    { x: 0, y: 0, radius: 10, intensity: 1, color: '#fff' },
+    { x: 20, y: 20, radius: 20, intensity: 2, color: '#f80' },
+  ], { x: 0, y: 0, width: 100, height: 100 }, { maxLights: 1 });
+  assert.equal(gradients, 1);
+  assert.equal(saves, 1);
+  assert.equal(restores, 1);
+  assert.equal(context.globalAlpha, 1);
+});
+
 test('Pixel-perfect viewport uses integer scaling whenever it fits', () => {
   const viewport = load2D().computePixelPerfectViewport(1280, 720, 320, 180);
   assert.equal(viewport.scale, 4);
