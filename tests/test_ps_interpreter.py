@@ -3,9 +3,9 @@ import unittest
 import app
 
 
-class DiscordInterpreterBudgetTests(unittest.TestCase):
+class PsInterpreterBudgetTests(unittest.TestCase):
     def parse_interpreter(self, source):
-        return app.PsDiscordInterpreter(app.parse(app.tokenize(source)))
+        return app.PsInterpreter(app.parse(app.tokenize(source)))
 
     def test_infinite_while_loop_stops_at_instruction_budget(self):
         interpreter = self.parse_interpreter(
@@ -29,7 +29,7 @@ class DiscordInterpreterBudgetTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "命令上限"):
             interpreter.run()
 
-    def test_discord_interpreter_bounds_accumulated_output(self):
+    def test_ps_interpreter_bounds_accumulated_output(self):
         interpreter = self.parse_interpreter(
             'ps "abc"\n'
             'ps "def"\n'
