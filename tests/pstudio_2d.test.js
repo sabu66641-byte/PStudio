@@ -53,6 +53,29 @@ test('TileMap2D bounds visible queries and rejects malformed serialization', () 
   assert.throws(() => TileMap2D.deserialize({ version: 1, tiles: [{ x: 0, y: 0, id: -1 }] }), /Invalid TileMap cell/);
 });
 
+test('TileMap registry validates, serializes and restores named maps and sprite references', () => {
+  const api = load2D();
+  const map = api.createTileMap('overworld', { tileWidth: 24, tileHeight: 24, chunkSize: 8 });
+  map.setTile(-2, 3, 4);
+  api.setTileAsset('overworld', 4, 'grass.png');
+  const payload = api.serializeTileMaps();
+  assert.equal(payload.length, 1);
+  assert.equal(payload[0].id, 'overworld');
+  assert.equal(api.validateTileMaps(payload).length, 1);
+  api.restoreTileMaps([]);
+  assert.equal(api.getTileMap('overworld'), null);
+  api.restoreTileMaps(payload);
+  assert.equal(api.getTileMap('overworld').getTile(-2, 3), 4);
+  assert.equal(api.getTileAsset('overworld', 4), 'grass.png');
+});
+
+test('TileMap registry rejects invalid payloads without replacing current maps', () => {
+  const api = load2D();
+  api.createTileMap('keep').setTile(0, 0, 1);
+  assert.throws(() => api.restoreTileMaps([{ id: 'bad', data: { version: 1, tiles: [{ x: 0, y: 0, id: -1 }] }, assets: [] }]), /Invalid TileMap cell/);
+  assert.equal(api.getTileMap('keep').getTile(0, 0), 1);
+});
+
 test('SpriteAnimation2D advances deterministically and emits frame events', () => {
   const { SpriteAnimation2D } = load2D();
   const animation = new SpriteAnimation2D([
