@@ -1,4 +1,17 @@
 import assert from "node:assert/strict";
+const { compareFrames } = require("./pgei_comparison_metrics.js");
+
+const comparisonContract = Object.freeze({
+  viewport: { width: 1280, height: 900 },
+  deviceScaleFactor: 1,
+  cssCanvas: { width: 960, height: 540 },
+  capture: { width: 320, height: 180 },
+  camera: { x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
+  simulation: { timeSeconds: 0, deltaSeconds: 0, legacyDeltaSeconds: 0 },
+  colorMetric: "CIE76 (sRGB -> D65 Lab)",
+  changedPixelThreshold: 4
+});
+
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromium } from "playwright";
 
@@ -13,29 +26,6 @@ const browserArgs = [
   "--enable-dawn-features=allow_unsafe_apis"
 ];
 
-function compareFrames(left, right) {
-  if (left.width !== right.width || left.height !== right.height) {
-    throw new Error("Renderer captures do not share the same dimensions: Three.js " +
-      left.width + "x" + left.height + " vs PGEI " + right.width + "x" + right.height + ".");
-  }
-  let absolute = 0;
-  let changed = 0;
-  const pixels = left.width * left.height;
-  for (let offset = 0; offset < left.data.length; offset += 4) {
-    let maximum = 0;
-    for (let channel = 0; channel < 3; channel += 1) {
-      const delta = Math.abs(left.data[offset + channel] - right.data[offset + channel]);
-      absolute += delta;
-      maximum = Math.max(maximum, delta);
-    }
-    if (maximum >= 4) changed += 1;
-  }
-  return {
-    meanAbsoluteDifference: absolute / (pixels * 3),
-    changedPixelRatio: changed / pixels
-  };
-}
-
 function buildUrl(renderer) {
   const url = new URL(baseUrl);
   if (renderer) url.searchParams.set("renderer", renderer);
@@ -47,8 +37,8 @@ async function captureLegacyReference() {
   const browser = await chromium.launch({ headless: true, channel: 'chromium', args: browserArgs });
   try {
     const page = await browser.newPage({
-      viewport: { width: 1280, height: 900 },
-      deviceScaleFactor: 1
+      viewport: comparisonContract.viewport,
+      deviceScaleFactor: comparisonContract.deviceScaleFactor
     });
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(String(error?.stack || error)));
@@ -103,13 +93,13 @@ async function captureLegacyReference() {
       legacyCanvas.style.display = "block";
       // Fix the CSS aspect ratio, then let the renderer's resize listener own
       // the drawing-buffer dimensions and WebGL viewport.
-      legacyCanvas.style.width = "960px";
-      legacyCanvas.style.height = "540px";
+      legacyCanvas.style.width = comparisonContract.cssCanvas.width + "px";
+      legacyCanvas.style.height = comparisonContract.cssCanvas.height + "px";
       window.dispatchEvent(new Event("resize"));
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const commands = new Map([
         ["__scene__", [
-          { type: "camera", x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
+          { type: "camera", ...comparisonContract.camera, dt: comparisonContract.simulation.legacyDeltaSeconds },
           { type: "light", kind: "point", x: -4, y: 7, z: 5, targetX: 0, targetY: 0, targetZ: 0, color: "#fff1d8", intensity: 2.1 },
           { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 }
         ]],
@@ -124,7 +114,9 @@ async function captureLegacyReference() {
           { type: "plane", x: 0, y: -0.92, z: 0, width: 10, depth: 10, color: "#536271" }
         ]]
       ]);
+      const legacyCpuStart = performance.now();
       const renderResult = window.PStudio3D.render(commands);
+      const legacyCpuSubmitMs = performance.now() - legacyCpuStart;
       if (typeof window.PStudio3D.capturePVCSFrame !== "function") {
         throw new Error("The Three.js renderer does not expose its calibrated PVCS frame-capture path.");
       }
@@ -155,7 +147,21 @@ async function captureLegacyReference() {
       return {
         frame, revision: THREE.REVISION,
         backend: referenceBackend, renderResult,
-        canvas: { width: legacyCanvas.width, height: legacyCanvas.height, display: getComputedStyle(legacyCanvas).display, visibility: getComputedStyle(legacyCanvas).visibility },
+        canvas: {
+          width: legacyCanvas.width, height: legacyCanvas.height,
+          cssWidth: legacyCanvas.getBoundingClientRect().width, cssHeight: legacyCanvas.getBoundingClientRect().height,
+          display: getComputedStyle(legacyCanvas).display, visibility: getComputedStyle(legacyCanvas).visibility,
+          connected: legacyCanvas.isConnected,
+          contextAttributes: legacyCanvas.getContext("webgl2")?.getContextAttributes?.() || null,
+          contextVersion: legacyCanvas.getContext("webgl2")?.getParameter?.(legacyCanvas.getContext("webgl2").VERSION) || null
+        },
+        rendererIdentity: {
+          backend: referenceBackend,
+          threeRevision: THREE.REVISION,
+          rendererStats: window.PStudio3D.getPerformanceStats?.() || null
+        },
+        cpuSubmitMs: legacyCpuSubmitMs,
+        memory: performance.memory ? { usedJSHeapSize: performance.memory.usedJSHeapSize, totalJSHeapSize: performance.memory.totalJSHeapSize, jsHeapSizeLimit: performance.memory.jsHeapSizeLimit, source: "performance.memory" } : { available: false, reason: "performance.memory unavailable" },
         rendererStats: window.PStudio3D.getPerformanceStats?.() || null,
         captureContext: rendererCapture.context || null
       };
@@ -421,13 +427,13 @@ async function capturePGEIAlternative() {
       if (!legacyCanvas || !pgei.canvas) throw new Error("Both PGEI and rollback canvases are required.");
       legacyCanvas.style.width = "960px";
       legacyCanvas.style.height = "540px";
-      pgei.canvas.style.width = "960px";
-      pgei.canvas.style.height = "540px";
+      pgei.canvas.style.width = comparisonContract.cssCanvas.width + "px";
+      pgei.canvas.style.height = comparisonContract.cssCanvas.height + "px";
       legacyCanvas.style.display = "none";
       pgei.canvas.style.display = "none";
       const commands = new Map([
         ["__scene__", [
-          { type: "camera", x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
+          { type: "camera", ...comparisonContract.camera, dt: comparisonContract.simulation.legacyDeltaSeconds },
           { type: "light", kind: "point", x: -4, y: 7, z: 5, targetX: 0, targetY: 0, targetZ: 0, color: "#fff1d8", intensity: 2.1 },
           { type: "light", kind: "point", x: 2.5, y: 2.2, z: 1.2, targetX: 0, targetY: 0, targetZ: 0, color: "#5f91ff", intensity: 9, distance: 12 }
         ]],
@@ -501,7 +507,9 @@ async function capturePGEIAlternative() {
         throw new Error("PGEI rejected the parity scene: " + JSON.stringify(compatible?.blockers || []) + " [stage=" + currentStage + "]");
       }
       window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-render-before' });
-      const accepted = pgei.render(commands, { timeSeconds: 0.25, deltaSeconds: 1 / 60 });
+      const pgeiCpuStart = performance.now();
+      const accepted = pgei.render(commands, { timeSeconds: comparisonContract.simulation.timeSeconds, deltaSeconds: comparisonContract.simulation.deltaSeconds });
+      const pgeiCpuSubmitMs = performance.now() - pgeiCpuStart;
       window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-render-after', accepted, state: pgei.getState?.() || null });
       if (!accepted) {
         throw new Error("PGEI did not accept the parity scene. [stage=" + currentStage + "] state=" +
@@ -665,9 +673,14 @@ async function capturePGEIAlternative() {
         minimalProbeImmediateCanvas,
         canvas: {
           width: pgei.canvas.width, height: pgei.canvas.height,
+          cssWidth: pgei.canvas.getBoundingClientRect().width, cssHeight: pgei.canvas.getBoundingClientRect().height,
           display: getComputedStyle(pgei.canvas).display,
-          visibility: getComputedStyle(pgei.canvas).visibility
+          visibility: getComputedStyle(pgei.canvas).visibility,
+          connected: pgei.canvas.isConnected,
+          contextType: "webgpu"
         },
+        cpuSubmitMs: pgeiCpuSubmitMs,
+        memory: performance.memory ? { usedJSHeapSize: performance.memory.usedJSHeapSize, totalJSHeapSize: performance.memory.totalJSHeapSize, jsHeapSizeLimit: performance.memory.jsHeapSizeLimit, source: "performance.memory" } : { available: false, reason: "performance.memory unavailable" },
         gpuQueueSubmits: window.__pgeiQueueSubmits || [],
         gpuErrors: window.__pgeiGpuErrors || [],
         deviceLosses: window.__pgeiDeviceLosses || [],
@@ -718,7 +731,8 @@ const alternative = await capturePGEIAlternative();
 const visual = compareFrames(legacy.frame, alternative.captures.pgei);
 const result = {
   threeRevision: legacy.revision,
-  legacy: { meanLuminance: legacy.frame.meanLuminance },
+  comparisonContract,
+  legacy: { meanLuminance: legacy.frame.meanLuminance, canvas: legacy.canvas, rendererIdentity: legacy.rendererIdentity, cpuSubmitMs: legacy.cpuSubmitMs, memory: legacy.memory, rendererStats: legacy.rendererStats },
   pgei: {
     meanLuminance: alternative.captures.pgei.meanLuminance,
     luminanceStdDev: alternative.captures.pgei.luminanceStdDev,
@@ -730,6 +744,8 @@ const result = {
     minimalProbeImmediateMeanLuminance: alternative.minimalProbeImmediateMeanLuminance,
     minimalProbeImmediateCanvas: alternative.minimalProbeImmediateCanvas,
     canvas: alternative.canvas,
+    cpuSubmitMs: alternative.cpuSubmitMs,
+    memory: alternative.memory,
     gpuQueueSubmits: alternative.gpuQueueSubmits,
     gpuErrors: alternative.gpuErrors,
     deviceLosses: alternative.deviceLosses,
@@ -761,6 +777,14 @@ for (const [name, frame] of Object.entries({
 }
 
 assert.equal(result.threeRevision, "187");
+assert.equal(result.legacy.canvas.width, result.pgei.canvas.width, "Drawing-buffer widths must match.");
+assert.equal(result.legacy.canvas.height, result.pgei.canvas.height, "Drawing-buffer heights must match.");
+assert.equal(result.legacy.canvas.cssWidth, result.pgei.canvas.cssWidth, "CSS canvas widths must match.");
+assert.equal(result.legacy.canvas.cssHeight, result.pgei.canvas.cssHeight, "CSS canvas heights must match.");
+assert.equal(result.legacy.canvas.connected, true);
+assert.equal(result.pgei.canvas.connected, true);
+assert.ok(Number.isFinite(result.legacy.cpuSubmitMs) && result.legacy.cpuSubmitMs >= 0, "Legacy CPU submit duration must be measured.");
+assert.ok(Number.isFinite(result.pgei.cpuSubmitMs) && result.pgei.cpuSubmitMs >= 0, "PGEI CPU submit duration must be measured.");
 assert.ok(result.webgpu.available, "WebGPU must be available in the PGEI browser session.");
 assert.equal(result.webgpu.baseline?.available, true, "WebGPU baseline must run on the PStudio localhost origin.");
 assert.equal(result.webgpu.baseline?.queueCompleted, true, "A plain WebGPU clear pass must complete before diagnosing PGEI.");
@@ -818,6 +842,8 @@ assert.ok(result.pvcs.opaqueStageCpuSubmitSamples > 0 &&
 assert.ok(result.pvcs.shadowStageCpuSubmitSamples > 0 &&
   Number.isFinite(result.pvcs.shadowStageCpuSubmitP95Ms),
   "PVCS must record PGEI shadow-pass CPU submission measurements without labelling them GPU time: " + JSON.stringify(result.pvcs));
+assert.ok(Number.isFinite(result.visual.ssim) && result.visual.ssim >= -1 && result.visual.ssim <= 1, "SSIM must be a finite normalized value.");
+assert.ok(Number.isFinite(result.visual.meanDeltaE76) && result.visual.meanDeltaE76 >= 0, "CIE76 color difference must be recorded.");
 assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js visual parity exceeded the tolerated difference: " + JSON.stringify(result.visual));
 assert.ok(result.temporal.meanAbsoluteDifference < 20, "Static-scene temporal stability regressed: " + JSON.stringify(result.temporal));
 assert.ok(result.pvcs.captureSize[0] > 0 && result.pvcs.captureSize[1] > 0, "PGEI PVCS must capture a non-empty frame.");
