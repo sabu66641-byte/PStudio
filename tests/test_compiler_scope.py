@@ -191,6 +191,35 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             self.assertNotEqual(compiled.returncode, 0, msg="The deliberately incompatible comparison unexpectedly compiled.")
             self.assertRegex(compiled.stderr, r"main\.ps:3(?::|\b)")
 
+    def test_typed_let_declarations_compile_and_preserve_float_widening(self):
+        source = (
+            "let count: int = 4\n"
+            "let total: float = 1.5\n"
+            "total = count + 0\n"
+            "ps total\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+        self.assertIn("std::optional<int> count;", cpp)
+        self.assertIn("std::optional<double> total;", cpp)
+        self.assertEqual(self.compile_and_run(source), ["4"])
+
+    def test_typed_let_rejects_incompatible_initializers(self):
+        source = 'let count: int = "four"\n'
+        with self.assertRaisesRegex(Exception, "型注釈と初期値が一致しません"):
+            app.validate_ast(app.parse(app.tokenize(source)))
+
+    def test_typed_let_rejects_incompatible_reassignment(self):
+        source = 'let count: int = 4\ncount = "four"\n'
+        with self.assertRaisesRegex(Exception, "型付き変数"):
+            app.validate_ast(app.parse(app.tokenize(source)))
+
+    def test_typed_let_rejects_duplicate_declarations(self):
+        source = "let count: int = 4\nlet count: int = 5\n"
+        with self.assertRaisesRegex(Exception, "既に宣言"):
+            app.validate_ast(app.parse(app.tokenize(source)))
+
     def test_generated_cpp_qualifies_standard_library_symbols(self):
         source = (
             'values = [1, 2]\n'
