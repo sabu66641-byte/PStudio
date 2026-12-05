@@ -32,7 +32,8 @@ test('PStudio native GPU executor uses GGX mip prefilter, material roughness LOD
  assert.ok(executor.includes('case "fog-composite":'),'depth-aware fog must execute as a real WebGPU composite stage');
  assert.ok(executor.includes('"fog-composite": new Set([1])'),'fog composite must bind scene depth as a depth texture');
  assert.ok(executor.includes('"gi-probes": new Set([1])'),'GI probes must bind scene depth as a depth texture');
- assert.ok(executor.includes('let centerDepth = textureSample(input1, linearSampler, input.uv);'),'GI depth-aware sampling must use the scalar depth result, not a color channel');
+ assert.ok(executor.includes('let centerDepth = textureLoad(input1, centerPixel, 0);'),'GI must load depth without binding a filtering sampler to a depth texture');
+ assert.ok(executor.includes('let neighborDepth = textureLoad(input1, samplePixel, 0);'),'GI depth-edge rejection must use exact per-pixel depth loads while color samples remain filtered');
  assert.ok(executor.includes('"fog-composite": "pgei-fog-composite"'),'fog composite must be included in PVCS stage attribution');
  assert.ok(executor.includes('let longitude = atan2(worldDirection.z, worldDirection.x);'),'screen background must reproject view rays into the equirectangular environment');
  assert.ok(executor.includes('let latitude = (0.5 - input.uv.y) * 3.14159265359;'),'atmosphere must render environment radiance in equirectangular coordinates');
@@ -109,6 +110,27 @@ test('water automatically retains the opaque scene-depth dependency when depth e
  assert.ok(suite.passes.includes('pstudio.rendering.water-depth'));
  const waterDepth=suite.plan.passes.find(pass=>pass.id==='pstudio.rendering.water-depth');
  assert.ok(waterDepth.reads.some(item=>item.resource===suite.resources.sceneDepth));
+ suite.dispose();
+});
+
+
+test('GI and volumetric passes retain scene depth when water or fog requires the depth prepass', () => {
+ const suite=createPStudioGraphicsRenderingSuite({features:{
+  shadows:true,depth:false,water:true,fog:true,gi:true,volumetrics:true,post:true,
+  atmosphere:true,ibl:true,opaque:true,present:true
+ }});
+ const pass=id=>suite.plan.passes.find(item=>item.id==='pstudio.rendering.'+id);
+ assert.ok(pass('depth-prepass'),'water/fog must retain the shared scene-depth producer');
+ for(const id of ['water-depth','fog-composite','gi-probes','volumetric-lighting']) {
+  assert.ok(pass(id)?.reads.some(item=>item.resource===suite.resources.sceneDepth),
+   id+' must declare its scene-depth read even when the standalone depth feature is disabled');
+ }
+ assert.ok(pass('volumetric-lighting').reads.some(item=>item.resource===suite.resources.shadowDepth));
+ assert.ok(pass('gi-probes').reads.some(item=>item.resource===suite.resources.waterHdr));
+ assert.ok(pass('volumetric-lighting').reads.some(item=>item.resource===suite.resources.waterHdr));
+ assert.ok(pass('post-processing').reads.some(item=>item.resource===suite.resources.giIrradiance));
+ assert.ok(pass('post-processing').reads.some(item=>item.resource===suite.resources.volumeHdr));
+ assert.ok(pass('tone-map-present').reads.some(item=>item.resource===suite.resources.postHdr));
  suite.dispose();
 });
 
