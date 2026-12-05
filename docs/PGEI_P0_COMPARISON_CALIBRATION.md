@@ -1,6 +1,6 @@
 # PGEI Phase 0 — Renderer Comparison Calibration
 
-Status: **implementation added; CI verification pending**. This document deliberately separates measurement availability from renderer parity.
+Status: **CI verified and merged in PR #140 (2026-12-05)**. The real-browser WebGL2/WebGPU comparison, explicit water pass, PVCS rollback and device-loss checks pass. This document deliberately separates measurement availability from renderer parity.
 
 ## Shared capture contract
 
