@@ -12,7 +12,7 @@ class PsLanguageServiceTests(unittest.TestCase):
         self.assertEqual(value["end_column"], 7)
 
     def test_ast_statement_retains_source_column(self):
-        tree = app.parse(app.tokenize('    value = 1\\n'))
+        tree = app.parse(app.tokenize('    value = 1\n'))
         statement = tree["body"][0]
         self.assertEqual(statement["line"], 1)
         self.assertEqual(statement["column"], 5)
@@ -33,7 +33,7 @@ class PsLanguageServiceTests(unittest.TestCase):
     def test_analyze_endpoint_returns_empty_diagnostics_for_valid_ps(self):
         client = app.app.test_client()
         response = client.post("/analyze", json={
-            "code": 'ps "valid"\\n',
+            "code": 'ps "valid"\n',
             "filename": "main.ps",
             "language": "ps",
         })
