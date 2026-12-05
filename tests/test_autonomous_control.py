@@ -1,6 +1,7 @@
 import unittest
 
 from scripts.pucm.merge_gate import check_files, check_pr
+from scripts.pucm.validate_review import validate_review
 
 
 class PucmMergeGateTests(unittest.TestCase):
@@ -44,12 +45,40 @@ class PucmMergeGateTests(unittest.TestCase):
         ]
         self.assertTrue(check_files(large))
 
+    def test_rejects_path_outside_allowlist(self):
+        files = [
+            {"filename": "README.md", "additions": 1, "deletions": 0},
+        ]
+        self.assertTrue(check_files(files))
+
     def test_accepts_small_source_change(self):
         files = [
             {"filename": "static/runtime.js", "additions": 12, "deletions": 3},
             {"filename": "tests/runtime.test.js", "additions": 8, "deletions": 0},
         ]
         self.assertEqual(check_files(files), [])
+
+    def test_review_requires_explicit_clean_approval(self):
+        review = {
+            "decision": "approve",
+            "summary": "Reviewed the complete bounded diff.",
+            "critical_findings": [],
+            "required_changes": [],
+            "reviewed_files": ["static/runtime.js", "tests/runtime.test.js"],
+        }
+        self.assertEqual(validate_review(review), (True, "approve"))
+        review["critical_findings"] = ["Possible data loss"]
+        self.assertFalse(validate_review(review)[0])
+
+    def test_review_rejects_empty_or_malformed_file_list(self):
+        review = {
+            "decision": "approve",
+            "summary": "Reviewed.",
+            "critical_findings": [],
+            "required_changes": [],
+            "reviewed_files": [],
+        }
+        self.assertFalse(validate_review(review)[0])
 
 
 if __name__ == "__main__":
