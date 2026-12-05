@@ -24,6 +24,8 @@ ALLOWED_ROOTS = {
     "pstudio", "native", "src",
 }
 ALLOWED_ROOT_FILES = {"app.py"}
+BLOCKED_SENSITIVE_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".env")
+BLOCKED_SENSITIVE_NAMES = {".npmrc", ".pypirc", "id_rsa", "id_ed25519"}
 
 
 def api_get(path: str, token: str) -> Any:
@@ -68,7 +70,10 @@ def check_files(files: list[dict[str, Any]]) -> list[str]:
     for item in files:
         name = item.get("filename", "")
         path = PurePosixPath(name)
-        if name.startswith(BLOCKED_PREFIXES) or name in BLOCKED_FILES:
+        if (name.startswith(BLOCKED_PREFIXES) or name in BLOCKED_FILES
+                or path.name.lower() in BLOCKED_SENSITIVE_NAMES
+                or path.name.lower().endswith(BLOCKED_SENSITIVE_SUFFIXES)
+                or any(word in path.name.lower() for word in ("secret", "credential", "token"))):
             errors.append(f"protected path changed: {name}")
         elif path.parts[0] not in ALLOWED_ROOTS and name not in ALLOWED_ROOT_FILES:
             errors.append(f"path outside authorized roots: {name}")
