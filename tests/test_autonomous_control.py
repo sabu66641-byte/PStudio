@@ -2,6 +2,7 @@ import unittest
 
 from scripts.pucm.merge_gate import check_files, check_pr, check_review_coverage
 from scripts.pucm.validate_review import validate_review
+from scripts.pucm.validate_conflict import allowed_conflict_path, has_conflict_markers
 
 
 class PucmMergeGateTests(unittest.TestCase):
@@ -57,6 +58,17 @@ class PucmMergeGateTests(unittest.TestCase):
             {"filename": "static/signing.key", "additions": 1, "deletions": 0},
         ]
         self.assertTrue(check_files(files))
+
+    def test_conflict_remediation_is_limited_to_safe_paths(self):
+        self.assertTrue(allowed_conflict_path("static/runtime.js"))
+        self.assertTrue(allowed_conflict_path("app.py"))
+        self.assertFalse(allowed_conflict_path(".github/workflows/ci.yml"))
+        self.assertFalse(allowed_conflict_path("scripts/pucm/merge_gate.py"))
+        self.assertFalse(allowed_conflict_path("static/private.key"))
+
+    def test_conflict_marker_detection(self):
+        self.assertTrue(has_conflict_markers("<<<<<<< HEAD\\nours\\n=======\\ntheirs\\n>>>>>>> main"))
+        self.assertFalse(has_conflict_markers("const stable = true;"))
 
     def test_accepts_small_source_change(self):
         files = [
