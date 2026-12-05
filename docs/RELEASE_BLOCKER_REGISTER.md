@@ -6,7 +6,7 @@ Scope: source-backed release risks, documented incomplete capabilities, and oper
 
 ## Reading this register
 
-The preceding audit used 114 numbered observations. That number is an inventory count, **not** a claim that 114 independent exploitable bugs were reproduced. The inventory combines confirmed code facts, documented product limitations, unverified operational controls, and capabilities that have not yet been implemented. This register preserves that distinction.
+The preceding audit used 114 numbered observations. That number is an inventory count, **not** a claim that 114 independent exploitable bugs were reproduced. This expanded register contains 141 entries: six P0 gates plus 135 numbered P1–P3 work items. The inventory combines confirmed code facts, documented product limitations, unverified operational controls, and capabilities that have not yet been implemented. This register preserves that distinction.
 
 Status labels:
 
