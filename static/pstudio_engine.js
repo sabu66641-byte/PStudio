@@ -408,6 +408,7 @@ function callBuiltin(c, name, a) {
       case 'physics_apply_force_2d': if(a.length===3)return window.PStudio2D?.physicsApplyForce2D?.(String(a[0]),a[1],a[2])??false; break;
       case 'physics_step_2d': if(a.length===1)return window.PStudio2D?.physicsWorld?.step?.(a[0])??null; break;
       case 'physics_get_state_2d': if(a.length===1)return window.PStudio2D?.physicsGetState2D?.(String(a[0]))??[]; break;
+      case 'physics_get_stats_2d': if(a.length===0)return window.PStudio2D?.physicsGetStats2D?.()??[]; break;
       case 'find_path_2d': if(a.length===5){const map=window.PStudio2D?.getTileMap?.(String(a[0]));if(!map)return [];const Navigation=window.PStudio2D?.NavigationGrid2D;if(!Navigation)return [];return Navigation.findPath(map,{x:a[1],y:a[2]},{x:a[3],y:a[4]}).map(point=>[point.x,point.y]);} break;
       case 'tilemap_set': if(a.length===4){const map=window.PStudio2D?.createTileMap?.(String(a[0]));if(!map)throw new PsRuntimeError('PStudio TileMap module is unavailable.');map.setTile(a[1],a[2],a[3]);return true;} break;
       case 'tilemap_get': if(a.length===3){return window.PStudio2D?.getTileMap?.(String(a[0]))?.getTile(a[1],a[2])??0;} break;
