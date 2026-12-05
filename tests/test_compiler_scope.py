@@ -215,6 +215,20 @@ class CompilerScopeRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "型付き変数"):
             app.validate_ast(app.parse(app.tokenize(source)))
 
+    def test_typed_game_global_can_be_updated_from_a_lifecycle_function(self):
+        source = (
+            "let attack_timer: float = 0.0\n"
+            "func update(dt)\n"
+            "    attack_timer += dt\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree, allow_game=True)
+
+    def test_typed_integer_rejects_float_compound_assignment(self):
+        source = "let count: int = 1\ncount += 0.5\n"
+        with self.assertRaisesRegex(Exception, "複合代入型"):
+            app.validate_ast(app.parse(app.tokenize(source)))
+
     def test_let_remains_available_as_an_untyped_variable_name(self):
         source = "let = 7\nps let\n"
         tree = app.parse(app.tokenize(source))
