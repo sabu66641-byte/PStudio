@@ -125,7 +125,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
   assert.ok(Math.abs(params[54] - (1 / 1.6)) < 1e-6, 'fog reconstructs horizontal perspective rays from the active projection');
   assert.ok(Math.abs(params[55] - (1 / 1.8)) < 1e-6, 'fog reconstructs vertical perspective rays from the active projection');
   assert.ok(Math.abs(params[27] - 0.015) < 1e-6, 'fog density uses the normalized and clamped atmosphere state');
-  assert.ok(Math.abs(params[39] - 0.8) < 1e-5, 'PGEI ACES exposure compensates its measured integrated scene/IBL radiance while preserving the r187 tone curve');
+  assert.ok(Math.abs(params[39] - 1.12) < 1e-5, 'PGEI preserves the authored 1.12 exposure so A/B comparisons use the same exposure as Three.js r187');
   const backgroundParams = writes[1];
   assert.equal(backgroundParams.length, 40);
   assert.ok(Math.abs(backgroundParams[0] - 1.6) < 1e-6);
