@@ -39,5 +39,9 @@ test("malformed frame data is rejected", () => {
 });
 
 test("Lab conversion is deterministic", () => {
-  assert.deepEqual(rgbToLab(255, 255, 255).map(v => Math.round(v * 100) / 100), [100, 0, 0]);
+  const rounded = rgbToLab(255, 255, 255).map(value => {
+    const result = Math.round(value * 100) / 100;
+    return result === 0 ? 0 : result;
+  });
+  assert.deepEqual(rounded, [100, 0, 0]);
 });
