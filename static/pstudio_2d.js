@@ -94,7 +94,7 @@
       this.tileWidth=Math.max(1,finite(tileWidth,16));
       this.tileHeight=Math.max(1,finite(tileHeight,16));
       this.chunkSize=clamp(Math.trunc(finite(chunkSize,32)),4,128);
-      this.maxTiles=clamp(Math.trunc(finite(maxTiles,250000)),1,1000000);
+      this.maxTiles=clamp(Math.trunc(finite(maxTiles,250000)),1,250000);
       this.tileCount=0;
       this.chunks=new Map();
     }
