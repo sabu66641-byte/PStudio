@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   develop:
-    if: vars.PAEM_PAUSED != 'true'
+    if: vars.PAEM_ENABLED == 'true' && vars.PAEM_PAUSED != 'true'
     name: Observe, analyze, plan, develop and verify
     runs-on: ubuntu-latest
     timeout-minutes: 35
