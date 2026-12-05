@@ -1,0 +1,177 @@
+name: P.U.C.M. conflict remediation
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: pucm-conflict-remediation
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  repair:
+    name: Safely synchronize or remediate a P.A.E.M. branch
+    if: vars.PUCM_PAUSED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check required repository secrets
+        id: credentials
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PAEM_GITHUB_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
+        run: |
+          if [[ -n "$OPENAI_API_KEY" && -n "$PAEM_GITHUB_TOKEN" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::P.U.C.M. conflict remediation is inactive until both repository secrets are configured."
+          fi
+
+      - name: Select one conflicted P.A.E.M. pull request
+        if: steps.credentials.outputs.enabled == 'true'
+        id: select_pr
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ secrets.PAEM_GITHUB_TOKEN }}
+          script: |
+            const { data: prs } = await github.rest.pulls.list({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: "open",
+              per_page: 100
+            });
+            const pr = prs.find(item =>
+              item.head?.ref?.startsWith("paem/") &&
+              item.base?.ref === "main" &&
+              item.head?.repo?.full_name === context.repo.owner + "/" + context.repo.repo &&
+              ((item.mergeable_state === "dirty" && item.mergeable === false) ||
+               item.mergeable_state === "behind")
+            );
+            if (!pr) {
+              core.setOutput("selected", "false");
+              core.notice("No P.A.E.M. PR with a confirmed merge conflict was found.");
+              return;
+            }
+            core.setOutput("selected", "true");
+            core.setOutput("number", String(pr.number));
+            core.setOutput("branch", pr.head.ref);
+            core.setOutput("head_sha", pr.head.sha);
+
+      - name: Check out the selected P.A.E.M. branch without credentials
+        if: steps.select_pr.outputs.selected == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.select_pr.outputs.branch }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the selected branch head has not moved
+        if: steps.select_pr.outputs.selected == 'true'
+        env:
+          EXPECTED_HEAD_SHA: ${{ steps.select_pr.outputs.head_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA" || {
+            echo "::error::Selected P.A.E.M. branch moved after observation."
+            exit 1
+          }
+
+      - name: Fetch current main
+        if: steps.select_pr.outputs.selected == 'true'
+        run: git fetch --no-tags origin main
+
+      - name: Install the repository test environment
+        if: steps.select_pr.outputs.selected == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          npm install --package-lock=false --ignore-scripts --no-audit --no-fund
+
+      - name: Merge main into the P.A.E.M. branch without force
+        if: steps.select_pr.outputs.selected == 'true'
+        id: merge_main
+        continue-on-error: true
+        run: git merge --no-commit --no-ff origin/main
+
+      - name: Record merge conflict paths
+        if: steps.select_pr.outputs.selected == 'true'
+        id: conflict_state
+        shell: bash
+        env:
+          MERGE_OUTCOME: ${{ steps.merge_main.outcome }}
+          CONFLICT_FILE: ${{ runner.temp }}/pucm-conflict-paths.txt
+        run: |
+          git diff --name-only --diff-filter=U > "$CONFLICT_FILE"
+          if [[ "$MERGE_OUTCOME" == "failure" ]]; then
+            if [[ ! -s "$CONFLICT_FILE" ]]; then
+              echo "::error::Merge failed without a resolvable file conflict."
+              exit 1
+            fi
+            echo "has_conflicts=true" >> "$GITHUB_OUTPUT"
+          else
+            if [[ -s "$CONFLICT_FILE" ]]; then
+              echo "::error::Git reported success but unmerged paths remain."
+              exit 1
+            fi
+            echo "has_conflicts=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Resolve only the recorded merge conflicts
+        if: steps.select_pr.outputs.selected == 'true' && steps.conflict_state.outputs.has_conflicts == 'true'
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          prompt-file: .github/pucm/CONFLICT_PROMPT.md
+          output-file: ${{ runner.temp }}/pucm-conflict-report.md
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+        env:
+          CONFLICT_FILE: ${{ runner.temp }}/pucm-conflict-paths.txt
+
+      - name: Validate conflict resolution before staging
+        if: steps.select_pr.outputs.selected == 'true' && steps.conflict_state.outputs.has_conflicts == 'true'
+        env:
+          CONFLICT_FILE: ${{ runner.temp }}/pucm-conflict-paths.txt
+        run: python scripts/pucm/validate_conflict.py "$CONFLICT_FILE"
+
+      - name: Stage and verify that no unmerged paths remain
+        if: steps.select_pr.outputs.selected == 'true'
+        shell: bash
+        run: |
+          git add -A
+          if [[ -n "$(git diff --name-only --diff-filter=U)" ]]; then
+            echo "::error::Unmerged paths remain; branch will not be pushed."
+            exit 1
+          fi
+          git diff --cached --check
+
+      - name: Run regression suites before updating the PR
+        if: steps.select_pr.outputs.selected == 'true'
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+          node --test tests/*.test.js
+
+      - name: Push the non-force update to the existing P.A.E.M. branch
+        if: steps.select_pr.outputs.selected == 'true'
+        shell: bash
+        env:
+          PAEM_GITHUB_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
+          PR_BRANCH: ${{ steps.select_pr.outputs.branch }}
+          PR_NUMBER: ${{ steps.select_pr.outputs.number }}
+        run: |
+          if git diff --cached --quiet; then
+            echo "Branch already contains current main; no update required."
+            exit 0
+          fi
+          git config user.name "P.U.C.M. Automation"
+          git config user.email "pucm-automation@users.noreply.github.com"
+          git commit -m "chore(pucm): synchronize main into P.A.E.M. PR #$PR_NUMBER"
+          AUTH="$(printf 'x-access-token:%s' "$PAEM_GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" push origin "HEAD:refs/heads/$PR_BRANCH"

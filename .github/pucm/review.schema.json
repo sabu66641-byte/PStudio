@@ -1,0 +1,24 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["decision", "summary", "critical_findings", "required_changes", "reviewed_files"],
+  "properties": {
+    "decision": { "type": "string", "enum": ["approve", "reject"] },
+    "summary": { "type": "string", "minLength": 1, "maxLength": 3000 },
+    "critical_findings": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 2000 },
+      "maxItems": 20
+    },
+    "required_changes": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 2000 },
+      "maxItems": 20
+    },
+    "reviewed_files": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 500 },
+      "maxItems": 100
+    }
+  }
+}
