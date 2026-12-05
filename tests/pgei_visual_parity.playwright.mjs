@@ -487,8 +487,12 @@ async function capturePGEIAlternative() {
       lockCanvasContract(legacyCanvas);
       lockCanvasContract(pgei.canvas);
       legacyCanvas.style.display = "none";
-      pgei.canvas.style.display = "none";
+      pgei.canvas.style.display = "block";
       window.dispatchEvent(new Event("resize"));
+      pgei.resize();
+      if (typeof pgei.waitForResize === "function" && !await pgei.waitForResize()) {
+        throw new Error("PGEI failed to resize its Render Graph to the fixed comparison contract.");
+      }
       await waitFrames(2);
       const pgeiRect = pgei.canvas.getBoundingClientRect();
       if (pgeiRect.width !== comparisonContract.cssCanvas.width || pgeiRect.height !== comparisonContract.cssCanvas.height ||
