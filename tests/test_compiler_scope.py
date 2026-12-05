@@ -191,6 +191,27 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             self.assertNotEqual(compiled.returncode, 0, msg="The deliberately incompatible comparison unexpectedly compiled.")
             self.assertRegex(compiled.stderr, r"main\.ps:3(?::|\b)")
 
+    def test_range_loops_lower_to_allocation_free_counted_loops(self):
+        source = (
+            "total = 0\\n"
+            "for item in range(5)\\n"
+            "    total += item\\n"
+            "for item in range(5, 0, -2)\\n"
+            "    total += item\\n"
+            "for item in range(3, 8, 0)\\n"
+            "    total += 100\\n"
+            "ps total\\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+
+        self.assertIn("const int __pstudio_range_start_0", cpp)
+        self.assertIn("const int __pstudio_range_stop_0", cpp)
+        self.assertIn("const int __pstudio_range_step_0", cpp)
+        self.assertNotIn(": range(", cpp)
+        self.assertEqual(self.compile_and_run(source), ["19"])
+
     def test_cpp_reserved_identifier_is_rejected_as_ps_semantic_error(self):
         tree = app.parse(app.tokenize("class = 1\n"))
         with self.assertRaisesRegex(Exception, r"C\+\+予約語"):
