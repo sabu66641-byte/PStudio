@@ -1425,7 +1425,7 @@ def validate_ast(tree, allow_game=False, external_components=None):
 # ====================================================
 
 def generate_cpp(ast, source_name="main.ps"):
-    source_name = os.path.basename(str(source_name or "main.ps").replace("\\\\", "/"))
+    source_name = os.path.basename(str(source_name or "main.ps").replace("\\", "/"))
     source_name = re.sub(r"[^A-Za-z0-9_.-]", "_", source_name)[:128]
     if not source_name.lower().endswith(".ps"):
         source_name = "main.ps"
