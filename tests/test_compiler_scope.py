@@ -215,6 +215,12 @@ class CompilerScopeRegressionTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "型付き変数"):
             app.validate_ast(app.parse(app.tokenize(source)))
 
+    def test_let_remains_available_as_an_untyped_variable_name(self):
+        source = "let = 7\nps let\n"
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        self.assertEqual(self.compile_and_run(source), ["7"])
+
     def test_typed_let_rejects_duplicate_declarations(self):
         source = "let count: int = 4\nlet count: int = 5\n"
         with self.assertRaisesRegex(Exception, "既に宣言"):
