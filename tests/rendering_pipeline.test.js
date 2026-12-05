@@ -2420,6 +2420,29 @@ test('Python is exposed as a secondary project build-tool language without chang
   assert.ok(adapter.includes('MAX_PYTHON_AST_NODES = 25000'));
 });
 
+test('PS exposes tilemap, sprite animation and 2D lighting APIs through semantic validation', () => {
+  const appSource = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
+  assert.ok(appSource.includes('"tilemap_set": 4'));
+  assert.ok(appSource.includes('"tilemap_draw": 3'));
+  assert.ok(appSource.includes('"play_sprite_animation": 2'));
+  assert.ok(appSource.includes('"set_2d_light": 5'));
+  assert.ok(engine.includes("case 'tilemap_draw': if(a.length===3)"));
+  assert.ok(engine.includes("case 'play_sprite_animation': if(a.length===2"));
+  assert.ok(engine.includes("case 'set_2d_light': if(a.length===5)"));
+  assert.ok(engine.includes('window.PStudio2D.drawLights'));
+});
+
+test('TileMap state participates in project save, backup validation, import and rollback', () => {
+  const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
+  assert.ok(html.includes('tileMaps:window.PStudio2D?.serializeTileMaps?.()||[]'));
+  assert.ok(html.includes('window.PStudio2D?.validateTileMaps?.(sourceTileMaps)'));
+  assert.ok(html.includes('window.PStudio2D?.restoreTileMaps?.(next.tileMaps||[])'));
+  assert.ok(html.includes('window.PStudio2D?.restoreTileMaps?.(previousState.tileMaps||[])'));
+  assert.ok(html.includes('createTileMapProject()'));
+  assert.ok(html.includes('TILEMAPS'));
+});
+
 test('2D core is loaded before runtime and the editor preview shares the same camera transform', () => {
   const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
   const engine = fs.readFileSync(path.join(root, 'static/pstudio_engine.js'), 'utf8');
