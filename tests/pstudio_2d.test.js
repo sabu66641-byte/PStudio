@@ -269,5 +269,31 @@ test('PS collision filter bridge is exposed by runtime and semantic validation',
   const engine=fs.readFileSync(path.join(__dirname,'..','static','pstudio_engine.js'),'utf8');
   const app=fs.readFileSync(path.join(__dirname,'..','app.py'),'utf8');
   assert.ok(engine.includes("case 'physics_set_filter_2d'"));
+  assert.ok(engine.includes("case 'physics_get_stats_2d'"));
   assert.ok(app.includes('"physics_set_filter_2d": 3'));
+  assert.ok(app.includes('"physics_get_stats_2d": 0'));
+});
+
+test('PhysicsWorld2D reports bounded profiling counters and resets them', () => {
+  const world=new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0}});
+  world.createBody({x:0,y:0});world.createBody({x:5,y:0});
+  world.step(1/60);
+  const stats=world.getStats();
+  assert.equal(stats.bodyCount,2);
+  assert.ok(stats.broadphasePairs>=1);
+  assert.ok(stats.contacts>=1);
+  assert.equal(stats.substeps,1);
+  world.clear();
+  assert.equal(world.getStats().bodyCount,0);
+  assert.equal(world.getStats().contacts,0);
+});
+
+test('PS physics stats API returns stable counters', () => {
+  const api=load2D();
+  api.physicsCreateBody2D('a',0,0,10,10,1);
+  api.physicsWorld.step(1/60);
+  const stats=Array.from(api.physicsGetStats2D());
+  assert.equal(stats.length,5);
+  assert.equal(stats[0],1);
+  assert.equal(stats[3],1);
 });
