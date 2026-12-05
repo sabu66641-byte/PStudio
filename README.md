@@ -13,7 +13,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for subsystem ownership, execut
 
 ## Included files
 
-- `app.py` — Flask app, original ps lexer/parser/validator/C++ generator/Discord endpoints, plus game AST and compile endpoints.
+- `app.py` — Flask app, ps lexer/parser/validator, C++17 generator, game AST, compile endpoints and public runtime safety gate.
 - `templates/index.html` — PStudio IDE, project explorer, editor, scene, inspector, asset handling and existing language UI.
 - `static/pstudio_engine.js` — browser-side game runtime.
 - `static/pstudio_3d_engine.js` — Three.js 3D renderer, HDR/IBL, shadows, screen-space effects, GPU particles and instancing.
@@ -29,7 +29,6 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for subsystem ownership, execut
 - `static/pstudio_gameplay.js` — generic combat, enemy state, inventory, quests, dialogue and navigation helpers.
 - `static/pstudio_game_ui.js` — DOM-based in-game HUD and panels.
 - `static/pstudio_assets.js` — IndexedDB storage for binary model assets.
-- `discord_runtime.py` — Discord REST/Gateway runtime used by the normal server-side ps path.
 - `network.py` — standalone HTTP/HTTPS helper module. It is not currently exposed as a browser game-script API.
 - `tests/` — Python compiler/server tests and Node.js subsystem/regression suites.
 - `.github/workflows/ci.yml` — CI for Python, actual C++17 compile/run regression tests, and Node.js tests.
@@ -71,7 +70,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Open `http://127.0.0.1:5000/`. Normal ps execution additionally requires `g++` with C++17 support. Discord Gateway features require the `websockets` dependency and the appropriate Discord configuration/token.
+Open `http://127.0.0.1:5000/`. C++17 generation requires `g++` only when compiling generated code locally. Public `/run` remains disabled until OS-level process isolation is implemented.
 
 ## Game lifecycle
 
@@ -117,9 +116,9 @@ The selected object's **Enable Collider** checkbox is stored in the scene file. 
 
 ## Compatibility and boundaries
 
-- Existing normal ps execution, C++17 generation, Discord routes, editor, local project storage, asset import, scene serialization and language UI are retained.
+- The PS lexer/parser/validator, C++17 generation, editor, local project storage, asset import, scene serialization and language UI are retained. Discord Bot integration and its public routes have been removed.
 - Game APIs are opt-in: they are accepted by `/game/prepare`, but are not added to normal C++ execution. This prevents game-only calls from generating invalid C++.
-- Game scripts execute in the browser runtime. `input()` and Discord side-effect functions are intentionally unavailable in game callbacks. Use the normal Run path for those workflows.
+- Game scripts execute in the browser runtime. `input()` and external network side effects are intentionally unavailable in game callbacks. Public `/run` is temporarily disabled pending OS-level isolation.
 - The browser runtime provides the existing 2D path, a persistent 3D primitive renderer, basic 2D/3D collision callbacks, a fixed-step capsule character controller, GLB model loading and glTF animation playback.
 - The custom physics module uses a 1/60-second fixed simulation step with a bounded accumulator, gravity, force/impulse, velocity, ground contact, jump buffering and a short coyote-time window.
 - Character control includes normalized X/Z movement, ground acceleration, configurable air control, vertical jump speed and grounded state. Touch devices also show a virtual movement joystick and jump button while a 3D game is running.
@@ -287,7 +286,7 @@ Use the **Backup** menu in the application header to export or restore a portabl
 - Runtime harness tests for `start()`, `update(dt)`, persistent per-object state, drawing commands, Stop, and collision-enter de-duplication/re-entry.
 - Existing generated C++17 sample compiled with `g++` and printed the expected output.
 
-A full graphical browser session and deployment-specific Flask/Discord integration were not available in this environment, so those still need a final smoke test after deployment.
+A full graphical browser session and deployment-specific Flask integration still require a final smoke test after deployment.
 
 ## PStudio 2.0 3D API
 
