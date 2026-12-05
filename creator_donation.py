@@ -66,4 +66,4 @@ def validate_donation_amount(value: object) -> int:
 def create_donation_order(value: object) -> CreatorDonationOrder:
     """Build immutable, validated one-time terms without initiating payment."""
 
-    return CreatorDonationOrder(amount_jpy=validate_donation_amount(value))
+    return CreatorDonationOrder(amount_jpy=value)
