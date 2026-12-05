@@ -17,6 +17,8 @@ ALLOWED_ROOT_FILES = {"app.py"}
 BLOCKED_PREFIXES = (
     ".github/", ".git/", ".paem-runtime/", "scripts/",
 )
+BLOCKED_SENSITIVE_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".env")
+BLOCKED_SENSITIVE_NAMES = {".npmrc", ".pypirc", "id_rsa", "id_ed25519"}
 BLOCKED_ROOT_FILES = {
     "requirements.txt", "pyproject.toml", "package.json", "package-lock.json",
     "Procfile", "Dockerfile", "render.yaml", "CMakeLists.txt",
@@ -30,7 +32,7 @@ def run(*args: str) -> str:
 
 def main() -> int:
     try:
-        names = run("git", "diff", "--name-only", "--diff-filter=ACMR").splitlines()
+        names = run("git", "diff", "--name-only", "--diff-filter=ACMRD").splitlines()
         stats = run("git", "diff", "--numstat").splitlines()
     except subprocess.CalledProcessError as exc:
         print(f"git inspection failed: {exc}", file=sys.stderr)
@@ -56,7 +58,10 @@ def main() -> int:
 
     for name in names:
         path = PurePosixPath(name)
-        if name.startswith(BLOCKED_PREFIXES) or name in BLOCKED_ROOT_FILES:
+        if (name.startswith(BLOCKED_PREFIXES) or name in BLOCKED_ROOT_FILES
+                or path.name.lower() in BLOCKED_SENSITIVE_NAMES
+                or path.name.lower().endswith(BLOCKED_SENSITIVE_SUFFIXES)
+                or any(word in path.name.lower() for word in ("secret", "credential", "token"))):
             print(f"Rejected protected path: {name}", file=sys.stderr)
             return 1
         if path.parts[0] not in ALLOWED_ROOTS and name not in ALLOWED_ROOT_FILES:
