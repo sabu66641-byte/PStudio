@@ -591,6 +591,19 @@ ps x</pre>
 
 
 
+            <!-- TYPED VARIABLE -->
+
+            <div class="syntax-box">
+                <div class="syntax-name">型付き変数</div>
+                <div class="syntax-description">
+                    letでint、float、bool、stringの型を明示できます。intからfloatへの拡張変換は許可されますが、危険な縮小変換は拒否されます。
+                </div>
+                <pre>let score: int = 10
+let speed: float = 4
+let enabled: bool = true
+let title: string = "New world"</pre>
+            </div>
+
             <!-- IF -->
 
             <div class="syntax-box">
@@ -746,6 +759,30 @@ hello()</pre>
             </div>
 
 
+
+            <div class="syntax-box">
+                <div class="syntax-name">2D Camera / TileMap / Animation / Light</div>
+                <div class="syntax-description">
+                    2Dカメラ、チャンクTileMap、スプライトアニメーション、ポイントライトをPSスクリプトから操作できます。
+                </div>
+                <pre>set_camera_2d(480, 270, 1.0)
+
+tilemap_set("world", 2, 3, 1)
+tilemap_define_tile("world", 1, "grass.png")
+tilemap_draw("world", 0, 0)
+
+play_sprite_animation(["idle_0.png", "idle_1.png"], 0.12)
+set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
+            </div>
+
+            <div class="syntax-box">
+                <div class="syntax-name">Python Build Tool</div>
+                <div class="syntax-description">
+                    プロジェクト内にPython Toolを作成し、構文診断とCPython .pycビルドを行えます。公開サービス上でPythonコードは実行されません。
+                </div>
+                <pre>def build_assets():
+    print("Build assets")</pre>
+            </div>
 
         <!-- SYMBOL REFERENCE ADDITION -->
 
