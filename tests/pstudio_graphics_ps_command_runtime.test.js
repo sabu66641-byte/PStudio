@@ -162,7 +162,7 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   assert.ok(state.groundColor[0] > 0.03 && state.groundColor[0] < 0.034
     && state.groundColor[1] > 0.043 && state.groundColor[1] < 0.045
     && state.groundColor[2] > 0.047 && state.groundColor[2] < 0.049,
-    'explicit shared scene-environment ground color must override the generic named-preset fallback');
+    'explicit shared scene-environment ground color must override the generic named-preset fallback; actual=' + JSON.stringify(state.groundColor));
   assert.ok(state.horizonColor[0] > 0.6 && state.horizonColor[1] > 0.78
     && state.horizonColor[2] > 0.86,
     'explicit shared scene-environment horizon color must be preserved in linear RGB');
