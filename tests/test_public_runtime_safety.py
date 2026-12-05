@@ -43,13 +43,24 @@ class PublicRuntimeSafetyTests(unittest.TestCase):
             for _ in range(acquired):
                 pstudio_app.source_request_semaphore.release()
 
-    def test_public_discord_send_cannot_use_a_shared_bot(self):
-        response = self.client.post(
+    def test_discord_routes_are_not_registered(self):
+        registered_paths = {rule.rule for rule in pstudio_app.app.url_map.iter_rules()}
+        for path in (
+            "/discord/status",
+            "/discord/start",
+            "/discord/stop",
             "/discord/send",
-            json={"channel_id": "123", "content": "test"},
+        ):
+            with self.subTest(path=path):
+                self.assertNotIn(path, registered_paths)
+
+    def test_legacy_discord_builtins_are_rejected_by_ps_validation(self):
+        response = self.client.post(
+            "/compile",
+            json={"code": 'discord_start("token")'},
         )
-        self.assertEqual(response.status_code, 503)
-        self.assertFalse(response.get_json()["enabled"])
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.get_json()["success"])
 
 
 if __name__ == "__main__":
