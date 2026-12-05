@@ -42,10 +42,11 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 - Acceptance: terminate the entire job cgroup/process group on timeout, output breach, disconnect, or worker shutdown; enforce CPU, RAM, PID, I/O, and descriptor ceilings at the OS boundary.
 
 ### P0-04 — Public compute-endpoint abuse controls
-- Status: CONFIRMED / operationally incomplete.
-- Evidence: /run has a two-slot semaphore per Python process. That is not a per-user or edge-wide rate limit and does not aggregate across multiple web workers. /compile, /game/prepare, and /native/ecs/export are also public request-processing endpoints.
-- Impact: request floods can consume parsing, compilation, CPU, memory, or worker capacity even where code is not executed.
-- Acceptance: reverse-proxy/WAF rate limits, endpoint-specific quotas, bounded queueing, request cancellation, global concurrency budgets, telemetry, and load tests. Do not rely on a process-local semaphore as a multi-instance quota.
+- Status: CONFIRMED / partially mitigated in PR #143; deployment-wide controls remain unverified.
+- Evidence: public request-processing endpoints can consume parsing, compilation, CPU, memory, and worker capacity. A process-local semaphore alone is not a per-user or edge-wide rate limit.
+- PR #143 change: /compile, /game/prepare, and /native/ecs/export now share a two-slot non-blocking per-worker source-processing budget and return 503 with Retry-After when full. /run remains disabled.
+- Limitation: this is per process and does not aggregate across multiple web workers or auto-scaled instances.
+- Acceptance: reverse-proxy/WAF rate limits, endpoint-specific quotas, bounded queueing, request cancellation, deployment-wide concurrency budgets, telemetry, and load tests. Do not rely on a process-local semaphore as a multi-instance quota.
 
 ### P0-05 — Authentication and tenant ownership before shared server-side resources
 - Status: CONFIRMED absence of an account/tenant ownership model in the audited main implementation; FUTURE RELEASE GATE for cloud or collaboration features.
