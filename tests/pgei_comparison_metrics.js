@@ -20,7 +20,11 @@ function rgbToLab(r, g, b) {
   const z = (R * 0.0193339 + G * 0.1191920 + B * 0.9503041) / 1.08883;
   const f = t => t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116;
   const fx = f(x), fy = f(y), fz = f(z);
-  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+  const lightness = 116 * fy - 16;
+  const a = 500 * (fx - fy);
+  const b = 200 * (fy - fz);
+  // Canonicalize signed zero so deterministic color metrics have one representation.
+  return [lightness === 0 ? 0 : lightness, a === 0 ? 0 : a, b === 0 ? 0 : b];
 }
 
 function compareFrames(left, right, changedThreshold = 4) {
