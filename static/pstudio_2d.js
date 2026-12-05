@@ -90,11 +90,11 @@
   }
 
   class TileMap2D {
-    constructor({tileWidth=16,tileHeight=16,chunkSize=32}={}){
+    constructor({tileWidth=16,tileHeight=16,chunkSize=32,maxTiles=250000}={}){
       this.tileWidth=Math.max(1,finite(tileWidth,16));
       this.tileHeight=Math.max(1,finite(tileHeight,16));
       this.chunkSize=clamp(Math.trunc(finite(chunkSize,32)),4,128);
-      this.maxTiles=clamp(Math.trunc(finite(arguments[0]?.maxTiles,250000)),1,1000000);
+      this.maxTiles=clamp(Math.trunc(finite(maxTiles,250000)),1,1000000);
       this.tileCount=0;
       this.chunks=new Map();
     }
@@ -104,12 +104,11 @@
       if(!Number.isSafeInteger(id)||id<0||id>0xffffffff)throw new RangeError('tileId must be an unsigned 32-bit integer.');
       const c=this._chunk(tx,ty);let chunk=this.chunks.get(c.key);
       if(!chunk&&id===0)return false;
+      const offset=c.ly*this.chunkSize+c.lx,previous=chunk?chunk[offset]:0;
+      if(id>0&&previous===0&&this.tileCount>=this.maxTiles)throw new RangeError('TileMap exceeds its configured tile limit.');
       if(!chunk){chunk=new Uint32Array(this.chunkSize*this.chunkSize);this.chunks.set(c.key,chunk);}
-      const offset=c.ly*this.chunkSize+c.lx,previous=chunk[offset];
-      if(id>0&&previous===0){
-        if(this.tileCount>=this.maxTiles)throw new RangeError('TileMap exceeds its configured tile limit.');
-        this.tileCount++;
-      }else if(id===0&&previous>0)this.tileCount--;
+      if(id>0&&previous===0)this.tileCount++;
+      else if(id===0&&previous>0)this.tileCount--;
       chunk[offset]=id;
       if(id===0&&chunk.every(value=>value===0))this.chunks.delete(c.key);
       return true;
