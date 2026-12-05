@@ -1,0 +1,97 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const source = fs.readFileSync(path.join(__dirname, '..', 'static', 'pstudio_2d.js'), 'utf8');
+function load2D() {
+  const window = {};
+  vm.runInNewContext(source, { window, Math, Number, String, Map, Uint32Array, RangeError, TypeError, Number: Number });
+  return window.PStudio2D;
+}
+
+test('Camera2D world/screen transforms are inverse across zoom and rotation', () => {
+  const api = load2D();
+  const camera = api.createCamera({ width: 960, height: 540, x: 100, y: 80, zoom: 2.5, rotation: 0.35 });
+  const world = { x: -42.5, y: 317.25 };
+  const screen = camera.worldToScreen(world);
+  const roundTrip = camera.screenToWorld(screen);
+  assert.ok(Math.abs(roundTrip.x - world.x) < 1e-9);
+  assert.ok(Math.abs(roundTrip.y - world.y) < 1e-9);
+});
+
+test('Camera2D follow uses a deadzone and respects world bounds', () => {
+  const camera = load2D().createCamera({ width: 100, height: 100, x: 50, y: 50 });
+  camera.setBounds({ x: 0, y: 0, width: 300, height: 300 });
+  camera.setFollowConfig({ deadzoneX: 10, deadzoneY: 10, smoothing: 0 });
+  camera.follow({ x: 55, y: 55 }, 1);
+  assert.equal(camera.x, 50);
+  camera.follow({ x: 200, y: 200 }, 1);
+  assert.equal(camera.x, 150);
+  assert.equal(camera.y, 150);
+});
+
+test('TileMap2D stores sparse negative-coordinate chunks and round-trips', () => {
+  const { TileMap2D } = load2D();
+  const map = new TileMap2D({ tileWidth: 16, tileHeight: 16, chunkSize: 8 });
+  map.setTile(-1, -1, 7);
+  map.setTile(9, 3, 12);
+  assert.equal(map.getTile(-1, -1), 7);
+  assert.equal(map.getTile(9, 3), 12);
+  const restored = TileMap2D.deserialize(map.serialize());
+  assert.equal(restored.getTile(-1, -1), 7);
+  assert.equal(restored.getTile(9, 3), 12);
+  assert.equal(restored.chunkCount, 2);
+});
+
+test('TileMap2D bounds visible queries and rejects malformed serialization', () => {
+  const { TileMap2D } = load2D();
+  const map = new TileMap2D();
+  map.setTile(0, 0, 1);
+  assert.throws(() => map.queryVisible({ minX: 0, minY: 0, maxX: 1000000, maxY: 1000000 }), /budget/);
+  assert.throws(() => TileMap2D.deserialize({ version: 1, tiles: [{ x: 0, y: 0, id: -1 }] }), /Invalid TileMap cell/);
+});
+
+test('SpriteAnimation2D advances deterministically and emits frame events', () => {
+  const { SpriteAnimation2D } = load2D();
+  const animation = new SpriteAnimation2D([
+    { sprite: 'idle-0', duration: 0.1, event: 'step' },
+    { sprite: 'idle-1', duration: 0.2 },
+  ], { loop: true });
+  const first = animation.update(0.1);
+  assert.equal(first.frame.sprite, 'idle-1');
+  assert.deepEqual(first.events, ['step']);
+  const second = animation.update(0.2);
+  assert.equal(second.frame.sprite, 'idle-0');
+  assert.equal(animation.finished, false);
+});
+
+test('SpatialHash2D returns unique deterministic candidate pairs including large colliders', () => {
+  const { SpatialHash2D } = load2D();
+  const broadphase = new SpatialHash2D({ cellSize: 10, maxCellsPerBounds: 4 });
+  const items = [
+    { x: 0, y: 0, w: 12, h: 12 },
+    { x: 5, y: 5, w: 4, h: 4 },
+    { x: 100, y: 100, w: 500, h: 500 },
+    { x: 900, y: 900, w: 2, h: 2 },
+  ];
+  const pairs = broadphase.pairs(items);
+  assert.deepEqual(pairs.map(pair => pair.join(':')), ['0:1', '0:2', '1:2', '2:3']);
+});
+
+test('Pixel-perfect viewport uses integer scaling whenever it fits', () => {
+  const viewport = load2D().computePixelPerfectViewport(1280, 720, 320, 180);
+  assert.equal(viewport.scale, 4);
+  assert.equal(viewport.integerScale, true);
+  assert.equal(viewport.x, 0);
+  assert.equal(viewport.y, 0);
+});
+
+test('2D runtime integrates the camera transform and exposes PS camera control', () => {
+  const engine = fs.readFileSync(path.join(__dirname, '..', 'static', 'pstudio_engine.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '..', 'app.py'), 'utf8');
+  assert.ok(engine.includes('camera2D?.apply?.(ctx)'));
+  assert.ok(engine.includes("case 'set_camera_2d': if(a.length===3)"));
+  assert.ok(app.includes('"set_camera_2d": 3'));
+});
