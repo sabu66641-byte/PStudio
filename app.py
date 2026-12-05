@@ -1252,8 +1252,8 @@ def validate_ast(tree, allow_game=False, external_components=None):
         def collect_globals(nodes):
             for item in nodes:
                 kind = item.get("type")
-                if kind == "AssignmentExpression":
-                    game_globals.setdefault(item["variable"], None)
+                if kind in ("AssignmentExpression", "VariableDeclaration"):
+                    game_globals.setdefault(item["variable"], item.get("annotation") if kind == "VariableDeclaration" else None)
                 elif kind == "CompoundAssignment":
                     game_globals.setdefault(item["variable"], None)
                 elif kind in ("FunctionDef", "ComponentDef", "SystemDef"):
@@ -1364,19 +1364,21 @@ def validate_ast(tree, allow_game=False, external_components=None):
             return None
         raise Exception(f"意味エラー: 未対応の式 '{typ}' です。")
 
-    def block(nodes, env, loop_depth=0, function_depth=0):
+    def block(nodes, env, loop_depth=0, function_depth=0, typed_env=None):
+        if typed_env is None:
+            typed_env = {}
         previous = None
         for index, node in enumerate(nodes):
             typ = node.get("type")
             if typ == "IfStatement":
                 expr(node.get("condition"), env)
-                block(node.get("body", []), env, loop_depth, function_depth)
+                block(node.get("body", []), env, loop_depth, function_depth, typed_env)
                 j = index + 1
                 while j < len(nodes) and nodes[j].get("type") in ("ElifStatement", "ElseStatement"):
                     branch = nodes[j]
                     if branch.get("type") == "ElifStatement":
                         expr(branch.get("condition"), env)
-                    block(branch.get("body", []), env, loop_depth, function_depth)
+                    block(branch.get("body", []), env, loop_depth, function_depth, typed_env)
                     j += 1
                 previous = typ
                 continue
@@ -1398,7 +1400,7 @@ def validate_ast(tree, allow_game=False, external_components=None):
             if typ == "FunctionDef":
                 function_env = dict(game_globals) if allow_game else {}
                 function_env.update({p: None for p in node.get("params", [])})
-                block(node.get("body", []), function_env, loop_depth=0, function_depth=function_depth + 1)
+                block(node.get("body", []), function_env, loop_depth=0, function_depth=function_depth + 1, typed_env=dict(game_globals) if allow_game else {})
                 previous = typ
                 continue
             if typ in ("MemberAssignment", "MemberCompoundAssignment"):
@@ -1416,9 +1418,30 @@ def validate_ast(tree, allow_game=False, external_components=None):
                         raise Exception("意味エラー: 未対応のMember複合代入演算子です。")
                     if target_type not in ("int", "float", None) or value_type not in ("int", "float", None):
                         raise Exception("意味エラー: Member複合代入は数値Fieldに使用してください。")
+            elif typ == "VariableDeclaration":
+                name = node["variable"]
+                _validate_cpp_identifier(name, node.get("line"))
+                if name in env:
+                    raise Exception(f"意味エラー (行 {node.get('line', '?')}): 変数 '{name}' は既に宣言されています。")
+                declared_type = node.get("annotation")
+                value_type = expr(node["value"], env)
+                compatible = declared_type == value_type or (declared_type == "float" and value_type == "int")
+                if not compatible:
+                    raise Exception(f"意味エラー (行 {node.get('line', '?')}): 型注釈と初期値が一致しません ({declared_type} <- {value_type})。")
+                env[name] = declared_type
+                typed_env[name] = declared_type
             elif typ == "AssignmentExpression":
-                _validate_cpp_identifier(node["variable"], node.get("line"))
-                env[node["variable"]] = expr(node["value"], env)
+                name = node["variable"]
+                _validate_cpp_identifier(name, node.get("line"))
+                value_type = expr(node["value"], env)
+                if name in typed_env:
+                    declared_type = typed_env[name]
+                    compatible = declared_type == value_type or (declared_type == "float" and value_type == "int")
+                    if not compatible:
+                        raise Exception(f"意味エラー (行 {node.get('line', '?')}): 型付き変数 '{name}' への代入型が一致しません ({declared_type} <- {value_type})。")
+                    env[name] = declared_type
+                else:
+                    env[name] = value_type
             elif typ == "CompoundAssignment":
                 name = node["variable"]
                 _validate_cpp_identifier(name, node.get("line"))
@@ -1441,7 +1464,7 @@ def validate_ast(tree, allow_game=False, external_components=None):
                     expr(node["range"], env)
                     _validate_cpp_identifier(node["variable"], node.get("line"))
                     env[node["variable"]] = "int"
-                block(node.get("body", []), env, loop_depth + 1, function_depth)
+                block(node.get("body", []), env, loop_depth + 1, function_depth, typed_env)
             elif typ == "ReturnStatement":
                 if function_depth <= 0:
                     raise Exception(f"意味エラー (行 {node.get('line', '?')}): return は関数内で使用してください。")
