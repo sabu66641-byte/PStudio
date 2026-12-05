@@ -120,6 +120,41 @@ class CompilerScopeRegressionTests(unittest.TestCase):
         )
         self.assertEqual(output, ["false"])
 
+    def test_generated_cpp_preserves_ps_source_line_locations(self):
+        source = (
+            'value = 3\n'
+            'func calculate(amount)\n'
+            '    result = amount * 2\n'
+            '    return result\n'
+            'ps calculate(value)\n'
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+
+        self.assertIn('#line 1 "main.ps"', cpp)
+        self.assertIn('#line 2 "main.ps"', cpp)
+        self.assertIn('#line 3 "main.ps"', cpp)
+        self.assertIn('#line 4 "main.ps"', cpp)
+        self.assertIn('#line 5 "main.ps"', cpp)
+
+        # The standard source-location directives must remain valid C++17.
+        if self.compiler:
+            with tempfile.TemporaryDirectory(prefix="pstudio_source_map_test_") as workdir:
+                source_path = pathlib.Path(workdir) / "main.cpp"
+                executable_path = pathlib.Path(workdir) / "main"
+                source_path.write_text(cpp, encoding="utf-8")
+                compiled = subprocess.run(
+                    [self.compiler, "-std=c++17", str(source_path), "-o", str(executable_path)],
+                    capture_output=True, text=True, encoding="utf-8",
+                    errors="replace", timeout=20, check=False,
+                )
+                self.assertEqual(
+                    compiled.returncode, 0,
+                    msg="Generated C++ with source mapping failed to compile:\\n"
+                        + compiled.stderr + "\\n--- C++ ---\\n" + cpp,
+                )
+
     def test_cpp_reserved_identifier_is_rejected_as_ps_semantic_error(self):
         tree = app.parse(app.tokenize("class = 1\n"))
         with self.assertRaisesRegex(Exception, r"C\+\+予約語"):
