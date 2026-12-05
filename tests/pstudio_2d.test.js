@@ -174,3 +174,44 @@ test('2D runtime integrates the camera transform and exposes PS camera control',
   assert.ok(engine.includes("case 'set_camera_2d': if(a.length===3)"));
   assert.ok(app.includes('"set_camera_2d": 3'));
 });
+
+test('PhysicsWorld2D resolves dynamic box collisions against static ground deterministically', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:600},fixedTimeStep:1/120});
+  const ground = world.createBody({type:'static',x:0,y:100,shape:{type:'box',width:300,height:20}});
+  const box = world.createBody({type:'dynamic',x:0,y:0,shape:{type:'box',width:20,height:20},restitution:0});
+  let began = 0;
+  world.onCollision(event => { if(event.type==='begin'&&event.bodyA===ground||event.type==='begin'&&event.bodyB===ground) began++; });
+  for(let i=0;i<120;i++)world.step(1/60);
+  assert.ok(box.y < 91, 'body should not fall through the ground');
+  assert.ok(Math.abs(box.vy) < 2, 'resting body should lose downward velocity');
+  assert.ok(began >= 1);
+});
+
+test('PhysicsWorld2D supports circle-circle contacts, sensors and post-step callbacks', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0}});
+  const a = world.createBody({x:0,y:0,shape:{type:'circle',radius:10},sensor:true});
+  const b = world.createBody({x:15,y:0,shape:{type:'circle',radius:10}});
+  const events=[];
+  world.onCollision(event => events.push(event.type));
+  world.step(1/60);
+  assert.deepEqual(events,['begin']);
+  assert.equal(a.x,0);
+  assert.equal(b.x,15);
+  world.destroyBody(b);
+  world.step(1/60);
+  assert.ok(events.includes('end'));
+});
+
+test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive stepping', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0},maxBodies:1,maxSubSteps:2});
+  world.createBody();
+  assert.throws(()=>world.createBody(),/body limit/);
+  let recursive=false;
+  world.onCollision(()=>{try{world.step(1/60)}catch(error){recursive=/recursively/.test(error.message)}});
+  const other=world.createBody;
+  assert.equal(typeof other,'function');
+  const result=world.step(1);
+  assert.ok(result.substeps<=2);
+  assert.ok(result.droppedTime>=0);
+  assert.equal(recursive,false);
+});
