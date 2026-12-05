@@ -17,7 +17,7 @@ A trusted adapter registers these fields during application startup:
 - Stable lowercase language ID.
 - Display name and unique source extensions.
 - Whether it is the primary language (exactly one).
-- Explicit capabilities such as analyze, compile-cpp17, native-module, or debug.
+- Explicit capabilities such as parse-validate, emit-cpp17, native-module, or debug.
 - An optional compile callback receiving source text and a normalized filename.
 
 The callback returns a JSON-serializable result dictionary. Compiler errors should
