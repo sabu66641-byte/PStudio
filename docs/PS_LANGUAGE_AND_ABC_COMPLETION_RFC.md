@@ -238,3 +238,5 @@ Sort deterministically by layer, order, then insertion sequence. Editor preview 
 - Added spatial-hash broadphase for 2D collisions with a bounded large-collider fallback.
 
 These implementation slices are not a blanket completion claim for every possible A/B/C capability. Merge readiness still requires the full latest CI matrix, including browser rendering and supported native hosts, plus regression tests for the exact current head.
+
+- The editor now exposes Ctrl-Space completions for PS built-ins, game/2D APIs, project symbols, Python keywords, built-ins, and project functions, with source-rate-limit-aware live analysis.
