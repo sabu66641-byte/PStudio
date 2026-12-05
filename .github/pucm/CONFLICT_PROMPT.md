@@ -11,7 +11,7 @@ Rules:
 - Do not refactor, redesign, add features, or modify unrelated files.
 - Do not weaken tests, remove safeguards, change public APIs, or alter PS language semantics without preserving compatibility.
 - If a conflict cannot be resolved confidently, do not guess. Leave it unresolved and explain the blocker.
-- Never read environment variables, credentials, tokens, secrets, or runner metadata.
+- Never read environment variables, credentials, tokens, secrets, or runner metadata. The only permitted environment value is CONFLICT_FILE, which contains only the path to the recorded conflict-path list; do not inspect any other environment value.
 - Do not access the network, install packages, commit, push, or merge.
 - Do not modify .github, scripts, dependency manifests, deployment configuration, or security controls.
 - Do not claim the conflict is resolved unless the conflict markers are removed and the resulting code is coherent.
