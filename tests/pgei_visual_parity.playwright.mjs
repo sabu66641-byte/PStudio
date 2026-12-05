@@ -11,6 +11,9 @@ const comparisonContract = Object.freeze({
   camera: { x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
   simulation: { timeSeconds: 0, deltaSeconds: 0, legacyDeltaSeconds: 0 },
   colorMetric: "CIE76 (sRGB -> D65 Lab)",
+  captureColorSpace: "RGBA8 browser canvas readback (sRGB-encoded)",
+  legacyToneMapping: { mode: "ACESFilmicToneMapping", exposure: 1.12 },
+  gpuMemoryPolicy: "unavailable unless exposed by backend-specific instrumentation",
   changedPixelThreshold: 4
 });
 
@@ -184,6 +187,8 @@ async function captureLegacyReference() {
         cpuSubmitMs: legacyCpuSubmitMs,
         gpuTiming: legacyGpuTiming,
         memory: performance.memory ? { usedJSHeapSize: performance.memory.usedJSHeapSize, totalJSHeapSize: performance.memory.totalJSHeapSize, jsHeapSizeLimit: performance.memory.jsHeapSizeLimit, source: "performance.memory" } : { available: false, reason: "performance.memory unavailable" },
+        gpuMemory: { available: false, reason: "WebGL/WebGPU do not expose portable total GPU-memory usage" },
+        gpuMemory: { available: false, reason: "WebGL/WebGPU do not expose portable total GPU-memory usage" },
         rendererStats: window.PStudio3D.getPerformanceStats?.() || null,
         captureContext: rendererCapture.context || null
       };
@@ -707,6 +712,7 @@ async function capturePGEIAlternative() {
         gpuErrors: window.__pgeiGpuErrors || [],
         deviceLosses: window.__pgeiDeviceLosses || [],
         rendererState: pgei.getState?.() || null,
+        rendererStats: pgei.getPerformanceStats?.() || null,
         pvcs: {
           captureSize: [pvcsCapture.frame.width, pvcsCapture.frame.height],
           sceneConversionSamples: pgeiConversionMetrics?.sampleCount || 0,
@@ -773,7 +779,8 @@ const result = {
     gpuErrors: alternative.gpuErrors,
     deviceLosses: alternative.deviceLosses,
     metrics: alternative.activeMetrics,
-    rendererState: alternative.rendererState
+    rendererState: alternative.rendererState,
+    rendererStats: alternative.rendererStats
   },
   visual,
   pvcs: alternative.pvcs,
@@ -806,6 +813,7 @@ assert.equal(result.legacy.canvas.cssWidth, result.pgei.canvas.cssWidth, "CSS ca
 assert.equal(result.legacy.canvas.cssHeight, result.pgei.canvas.cssHeight, "CSS canvas heights must match.");
 assert.equal(result.legacy.canvas.connected, true);
 assert.equal(result.pgei.canvas.connected, true);
+assert.equal(result.comparisonContract.captureColorSpace, "RGBA8 browser canvas readback (sRGB-encoded)");
 assert.ok(Number.isFinite(result.legacy.cpuSubmitMs) && result.legacy.cpuSubmitMs >= 0, "Legacy CPU submit duration must be measured.");
 assert.ok(Number.isFinite(result.pgei.cpuSubmitMs) && result.pgei.cpuSubmitMs >= 0, "PGEI CPU submit duration must be measured.");
 assert.ok(result.webgpu.available, "WebGPU must be available in the PGEI browser session.");
