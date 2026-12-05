@@ -1524,7 +1524,7 @@ function renderTileMapGrid(){
    cell.style.background='hsl('+((tileId*47)%360)+' 32% 38%)';
    const assetName=window.PStudio2D?.getTileAsset?.(activeTileMapName,tileId);
    const asset=projectAssets.find(item=>item.name===assetName);
-   if(asset&&typeof asset.data==='string'&&/^data:image\\/(?:png|jpeg|webp|gif);base64,/i.test(asset.data)){
+   if(asset&&typeof asset.data==='string'&&/^data:image\/(?:png|jpeg|webp|gif);base64,/i.test(asset.data)){
     cell.style.backgroundImage='url("'+asset.data+'")';cell.style.backgroundSize='cover';cell.textContent='';
    }
   }
