@@ -41,6 +41,29 @@ class PublicRuntimeSafetyTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertFalse(response.get_json()["enabled"])
 
+    def test_source_processing_routes_reject_requests_when_worker_budget_is_full(self):
+        routes = (
+            ("/compile", {"code": 'ps "hello"'}),
+            ("/game/prepare", {"scripts": {"main.ps": 'ps "hello"'}}),
+            ("/native/ecs/export", {"scripts": {"main.ps": 'ps "hello"'}}),
+        )
+        acquired = 0
+        try:
+            for _ in range(pstudio_app.MAX_CONCURRENT_SOURCE_REQUESTS):
+                self.assertTrue(
+                    pstudio_app.source_request_semaphore.acquire(blocking=False)
+                )
+                acquired += 1
+
+            for path, payload in routes:
+                with self.subTest(path=path):
+                    response = self.client.post(path, json=payload)
+                    self.assertEqual(response.status_code, 503)
+                    self.assertEqual(response.headers.get("Retry-After"), "1")
+        finally:
+            for _ in range(acquired):
+                pstudio_app.source_request_semaphore.release()
+
     def test_public_discord_send_cannot_use_a_shared_bot(self):
         response = self.client.post(
             "/discord/send",
