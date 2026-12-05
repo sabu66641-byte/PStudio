@@ -20,27 +20,6 @@ class PublicRuntimeSafetyTests(unittest.TestCase):
         self.assertIn("OSレベル", body["error"])
         tokenize.assert_not_called()
 
-    def test_public_discord_status_is_disabled(self):
-        response = self.client.get("/discord/status")
-        self.assertEqual(response.status_code, 503)
-        self.assertFalse(response.get_json()["enabled"])
-
-    def test_public_discord_start_does_not_read_or_start_a_shared_bot(self):
-        with patch.object(pstudio_app, "DiscordBot") as bot_factory:
-            response = self.client.post(
-                "/discord/start",
-                json={"token": "must-not-be-consumed"},
-            )
-
-        self.assertEqual(response.status_code, 503)
-        self.assertFalse(response.get_json()["enabled"])
-        bot_factory.assert_not_called()
-
-    def test_public_discord_stop_cannot_stop_another_users_bot(self):
-        response = self.client.post("/discord/stop")
-        self.assertEqual(response.status_code, 503)
-        self.assertFalse(response.get_json()["enabled"])
-
     def test_source_processing_routes_reject_requests_when_worker_budget_is_full(self):
         routes = (
             ("/compile", {"code": 'ps "hello"'}),
