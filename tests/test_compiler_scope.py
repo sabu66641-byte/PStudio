@@ -286,6 +286,7 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             '    physics_set_filter_2d("player", 1, 65535)\n'
             '    physics_apply_force_2d("player", 0, -100)\n'
             "    physics_step_2d(dt)\n"
+            "    stats = physics_get_stats_2d()\n"
             '    state = physics_get_state_2d("player")\n'
             '    physics_destroy_body_2d("temporary")\n'
         )
