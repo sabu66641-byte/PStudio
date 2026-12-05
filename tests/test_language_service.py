@@ -56,6 +56,14 @@ class PsLanguageServiceTests(unittest.TestCase):
         self.assertEqual(diagnostic["code"], "PS0001")
         self.assertEqual(diagnostic["range"]["start"], {"line": 0, "character": 8})
 
+    def test_ps_live_analysis_accepts_game_runtime_apis(self):
+        response = app.app.test_client().post(
+            "/analyze",
+            json={"code": "func update(dt)\n    set_camera_2d(480, 270, 1.0)\n"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["diagnostics"], [])
+
     def test_analyze_endpoint_supports_python_diagnostics(self):
         response = app.app.test_client().post(
             "/analyze",
