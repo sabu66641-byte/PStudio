@@ -13,6 +13,7 @@ const comparisonContract = Object.freeze({
   colorMetric: "CIE76 (sRGB -> D65 Lab)",
   captureColorSpace: "RGBA8 browser canvas readback (sRGB-encoded)",
   legacyToneMapping: { mode: "ACESFilmicToneMapping", exposure: 1.12 },
+  pgeiToneMapping: { mode: "Reinhard", expression: "linearColor / (linearColor + 1)", explicitExposure: false },
   gpuMemoryPolicy: "unavailable unless exposed by backend-specific instrumentation",
   changedPixelThreshold: 4
 });
@@ -760,6 +761,16 @@ const visual = compareFrames(legacy.frame, alternative.captures.pgei);
 const result = {
   threeRevision: legacy.revision,
   comparisonContract,
+  comparisonValidity: {
+    sceneAndCameraContract: true,
+    fixedSimulationTime: true,
+    captureDimensions: legacy.frame.width === alternative.captures.pgei.width && legacy.frame.height === alternative.captures.pgei.height,
+    outputReadbackColorSpace: "sRGB-encoded RGBA8 on both capture paths",
+    toneMappingEquivalent: false,
+    exposureEquivalent: false,
+    absoluteVisualParityVerdictAllowed: false,
+    reason: "Three.js uses ACESFilmicToneMapping at exposure 1.12; PGEI currently applies a Reinhard curve without a matching explicit exposure control. Metrics are diagnostic until the transforms are unified."
+  },
   legacy: { meanLuminance: legacy.frame.meanLuminance, canvas: legacy.canvas, rendererIdentity: legacy.rendererIdentity, cpuSubmitMs: legacy.cpuSubmitMs, gpuTiming: legacy.gpuTiming, memory: legacy.memory, rendererStats: legacy.rendererStats },
   pgei: {
     meanLuminance: alternative.captures.pgei.meanLuminance,
@@ -807,6 +818,11 @@ for (const [name, frame] of Object.entries({
 }
 
 assert.equal(result.threeRevision, "187");
+assert.equal(result.comparisonValidity.sceneAndCameraContract, true);
+assert.equal(result.comparisonValidity.fixedSimulationTime, true);
+assert.equal(result.comparisonValidity.toneMappingEquivalent, false);
+assert.equal(result.comparisonValidity.exposureEquivalent, false);
+assert.equal(result.comparisonValidity.absoluteVisualParityVerdictAllowed, false);
 assert.equal(result.legacy.canvas.width, result.pgei.canvas.width, "Drawing-buffer widths must match.");
 assert.equal(result.legacy.canvas.height, result.pgei.canvas.height, "Drawing-buffer heights must match.");
 assert.equal(result.legacy.canvas.cssWidth, result.pgei.canvas.cssWidth, "CSS canvas widths must match.");
