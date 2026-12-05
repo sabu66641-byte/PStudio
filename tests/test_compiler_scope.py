@@ -191,6 +191,20 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             self.assertNotEqual(compiled.returncode, 0, msg="The deliberately incompatible comparison unexpectedly compiled.")
             self.assertRegex(compiled.stderr, r"main\.ps:3(?::|\b)")
 
+    def test_new_2d_runtime_apis_validate_inside_game_lifecycle_functions(self):
+        source = (
+            "func update(dt)\n"
+            "    set_camera_2d(480, 270, 1.0)\n"
+            '    tilemap_set("world", 2, 3, 1)\n'
+            '    tilemap_define_tile("world", 1, "grass.png")\n'
+            '    tilemap_draw("world", 0, 0)\n'
+            '    play_sprite_animation(["idle_0.png", "idle_1.png"], 0.12)\n'
+            '    set_2d_light(480, 270, 180, "#ffe2b0", 1.2)\n'
+            "    stop_sprite_animation()\n"
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree, allow_game=True)
+
     def test_typed_let_declarations_compile_and_preserve_float_widening(self):
         source = (
             "let count: int = 4\n"
