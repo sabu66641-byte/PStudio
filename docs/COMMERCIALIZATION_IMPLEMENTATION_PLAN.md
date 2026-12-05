@@ -92,6 +92,34 @@ Exit criteria:
 - Public supporter display is opt-in and anonymous by default.
 - The service does not claim support is a tax-deductible donation unless that status has been confirmed.
 
+### Phase 3B — Creator Donation (one-time, separate product)
+
+Product contract:
+- Offer an optional, one-time JPY contribution independent from the monthly Creator Support product and independent from Pro / Ultra subscriptions.
+- Accept a user-selected amount from ¥100 through ¥10,000 inclusive, in ¥100 increments. Enforce this range and increment on the server; never rely on browser-only validation.
+- Use provider-hosted one-time checkout. The server, not the browser, determines currency (JPY), amount validity, and one-time payment mode.
+- Public supporter-name display is opt-in and anonymous by default. Keep this display preference separate from transaction identity required by the payment provider.
+- A contribution grants no engine feature, quota, queue priority, subscription status, or other product entitlement. It must not modify project data or Free access.
+- Users may make one-time contributions whether they use Free, Pro, or Ultra, and may independently hold Creator Support as well.
+- Do not claim tax-deductibility or charitable status unless confirmed through qualified Japanese legal/tax review.
+
+Data and payment lifecycle:
+- Keep contribution records distinct from subscriptions and entitlements. A contribution record should contain a stable internal ID, amount/currency, provider references, state, timestamps, and only the minimum support/display metadata needed.
+- Create pending records before provider checkout and use an idempotency key tied to the internal contribution ID.
+- Verify provider webhook signatures and deduplicate immutable event IDs. Only verified provider events may transition a contribution to paid, failed, expired, or refunded.
+- A success-page redirect must never be treated as proof of payment. Reconcile provider state with the local contribution ledger.
+- Define refund, chargeback, failure, retention, access-control, and support procedures before enabling checkout.
+- Rate-limit checkout creation and apply CSRF, replay, spam, and duplicate-submission protections.
+
+Exit criteria:
+- The ¥100–¥10,000 / ¥100-step validation has exhaustive boundary tests.
+- Invalid or forged webhook requests cannot change contribution state.
+- Duplicate and out-of-order events are idempotent.
+- Contributions cannot create or extend subscriptions or product entitlements.
+- Public name display requires explicit opt-in and is anonymous by default.
+- Staging checkout, refund, mobile UX, reconciliation, and support paths pass before production activation.
+- Payment-provider age/contract rules, guardian consent requirements where applicable, and Japanese legal/tax disclosures have been reviewed.
+
 ### Phase 4 — Pro/Ultra cloud storage and synchronization
 
 Deliverables:
