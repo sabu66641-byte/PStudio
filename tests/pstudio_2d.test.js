@@ -214,3 +214,26 @@ test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive 
   assert.ok(result.droppedTime>=0);
   assert.equal(recursive,false);
 });
+
+test('Named 2D physics API creates, steps, reads and destroys bodies', () => {
+  const api = load2D();
+  const id = api.physicsCreateBody2D('player',0,0,16,16,1);
+  assert.ok(id > 0);
+  api.physicsSetVelocity2D('player',10,0);
+  api.physicsWorld.step(1/60);
+  const state=api.physicsGetState2D('player');
+  assert.equal(state.length,4);
+  assert.ok(state[0]>0);
+  assert.equal(state[2],10);
+  assert.equal(api.physicsDestroyBody2D('player'),true);
+  assert.deepEqual(Array.from(api.physicsGetState2D('player')),[]);
+});
+
+test('PS runtime and semantic validator expose the same 2D physics API', () => {
+  const engine=fs.readFileSync(path.join(__dirname,'..','static','pstudio_engine.js'),'utf8');
+  const app=fs.readFileSync(path.join(__dirname,'..','app.py'),'utf8');
+  for(const name of ['physics_create_body_2d','physics_destroy_body_2d','physics_set_velocity_2d','physics_apply_force_2d','physics_step_2d','physics_get_state_2d']){
+    assert.ok(engine.includes("case '"+name+"'"));
+    assert.ok(app.includes('"'+name+'"'));
+  }
+});
