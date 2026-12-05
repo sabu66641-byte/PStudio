@@ -41,6 +41,8 @@ class PsLanguageServiceTests(unittest.TestCase):
         payload = response.get_json()
         self.assertTrue(payload["success"])
         self.assertEqual(payload["diagnostics"], [])
+        self.assertEqual(payload["ir_version"], 1)
+        self.assertTrue(isinstance(payload["symbols"], list))
 
     def test_analyze_endpoint_returns_structured_diagnostic_for_invalid_character(self):
         client = app.app.test_client()
