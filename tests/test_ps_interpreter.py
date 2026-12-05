@@ -39,6 +39,15 @@ class PsInterpreterBudgetTests(unittest.TestCase):
             interpreter.run()
         self.assertLessEqual(interpreter.output_bytes, 6)
 
+    def test_typed_let_declarations_execute_in_the_reference_interpreter(self):
+        interpreter = self.parse_interpreter(
+            "let count: int = 4\n"
+            "let total: float = 1.5\n"
+            "total = count + 0\n"
+            "ps total\n"
+        )
+        self.assertEqual(interpreter.run(), "4")
+
     def test_integer_division_matches_normal_ps_float_division(self):
         interpreter = self.parse_interpreter(
             "ps 3 / 2\n"
