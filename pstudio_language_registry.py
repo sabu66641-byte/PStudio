@@ -109,6 +109,10 @@ class LanguageRegistry:
             if "." in normalized_name:
                 extension = "." + normalized_name.rsplit(".", 1)[-1].lower()
         inferred_id = self._by_extension.get(extension) if extension else None
+        if extension and inferred_id is None and not explicit_id:
+            raise LanguageRegistryError(
+                "この拡張子に対応する言語アダプターは登録されていません: " + extension
+            )
         if by_id and inferred_id and by_id.descriptor.language_id != inferred_id:
             raise LanguageRegistryError(
                 "指定された言語とファイル拡張子が一致しません。"
