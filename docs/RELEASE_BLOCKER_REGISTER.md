@@ -21,12 +21,11 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 ## P0 — public execution and cross-user control
 
 ### P0-01 — Native process execution without an OS sandbox
-- Status: CONFIRMED in main; MITIGATED IN PR #143 by fail-closed route gating.
-- Evidence: app.py compiles generated C++17 and launches the resulting executable directly from the Flask worker. The timeout and stdout/stderr caps do not provide filesystem, network, memory, syscall, process-tree, or user isolation.
-- Impact: untrusted source is executed with the web worker's operating-system permissions; CPU/memory exhaustion and access to resources available to that process are not bounded by the current wrapper.
-- PR #143 change: public /run returns 503 before parsing or process creation. Existing request-body, source, stdin, and concurrency checks remain.
-- Remaining acceptance: a dedicated unprivileged sandbox worker; no inherited secrets; isolated temporary filesystem; deny-by-default network; CPU, memory, PID, file-size, descriptor, and wall-time limits; process-group/descendant termination; immutable runtime image; adversarial regression suite; deployment verification.
-- Release rule: do not re-enable /run until every acceptance item passes. A container name or timeout flag alone is not sufficient evidence of isolation.
+- Status: CLOSED FOR CURRENT PUBLIC SCOPE; the public /run endpoint remains fail-closed.
+- Evidence: /run returns HTTP 503 before tokenization, compilation, or subprocess creation. The regression test asserts that the tokenizer is never called. No public route currently launches generated native code.
+- Boundary: this closes the active public-execution exposure by not offering server-side native execution. It does not implement a sandbox.
+- Future re-enable gate: dedicated unprivileged sandbox worker; no inherited secrets; isolated temporary filesystem; deny-by-default network; CPU, memory, PID, file-size, descriptor, and wall-time limits; process-group/descendant termination; immutable runtime image; adversarial isolation suite; deployment verification.
+- Release rule: /run must remain disabled until every future re-enable criterion passes. A container name or timeout flag alone is not sufficient evidence of isolation.
 
 ### P0-02 — Discord integration retired from product scope
 - Status: RESOLVED BY REMOVAL IN PR #143; no Discord Bot runtime or public control API is retained.
@@ -36,27 +35,29 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 - Release rule: do not reintroduce Discord Bot execution or public endpoints as part of the core engine.
 
 ### P0-03 — Process-tree and resource containment
-- Status: CONFIRMED as a gap in the current runner design; covered by P0-01 mitigation.
-- Evidence: the bounded process helper tracks one direct child process and output streams. It is not a documented OS sandbox or a proven descendant-process containment layer.
-- Acceptance: terminate the entire job cgroup/process group on timeout, output breach, disconnect, or worker shutdown; enforce CPU, RAM, PID, I/O, and descriptor ceilings at the OS boundary.
+- Status: CLOSED FOR CURRENT PUBLIC SCOPE; no public request path launches a child process.
+- Evidence: public /run fails closed before process creation. The legacy bounded-process helper is not reachable from a public execution route.
+- Boundary: process-tree containment is not claimed to exist. It remains a mandatory gate for any future sandboxed runner.
+- Future re-enable gate: terminate the entire job cgroup/process group on timeout, output breach, disconnect, or worker shutdown; enforce CPU, RAM, PID, I/O, and descriptor ceilings at the OS boundary.
 
 ### P0-04 — Public compute-endpoint abuse controls
-- Status: CONFIRMED / partially mitigated in PR #143; deployment-wide controls remain unverified.
-- Evidence: public request-processing endpoints can consume parsing, compilation, CPU, memory, and worker capacity. A process-local semaphore alone is not a per-user or edge-wide rate limit.
-- PR #143 change: /compile, /game/prepare, and /native/ecs/export now share a two-slot non-blocking per-worker source-processing budget and return 503 with Retry-After when full. /run remains disabled.
-- Limitation: this is per process and does not aggregate across multiple web workers or auto-scaled instances.
-- Acceptance: reverse-proxy/WAF rate limits, endpoint-specific quotas, bounded queueing, request cancellation, deployment-wide concurrency budgets, telemetry, and load tests. Do not rely on a process-local semaphore as a multi-instance quota.
+- Status: APPLICATION-LEVEL MITIGATION IMPLEMENTED; Render deployment verification and load acceptance remain open.
+- Evidence: /compile, /game/prepare, and /native/ecs/export have a bounded request body, per-worker concurrency gate, per-client endpoint quota, and per-client aggregate quota. Rate-limit responses return HTTP 429 and Retry-After. The client key uses Render's CF-Connecting-IP header, not caller-controlled X-Forwarded-For.
+- Render deployment contract: Procfile pins one Gunicorn sync worker on the Render Free single-instance service, making the in-memory quota shared across all requests handled by that instance. Worker timeout, request-header bounds, and periodic worker recycling are explicit.
+- Platform boundary: Render documents automatic network DDoS protection, but targeted application-layer abuse still requires application controls. Free services cannot scale beyond one instance; the in-memory limiter is therefore intentionally scoped to this deployment topology.
+- Remaining acceptance: verify the deployed Render service is using this Procfile and reviewed commit; run endpoint load tests on the deployed service; inspect logs/metrics under representative traffic. If moving to multiple workers/instances or another plan, replace in-memory quota state with a shared distributed limiter before scaling.
+- Do not describe Render's network DDoS protection as a substitute for endpoint quotas.
 
 ### P0-05 — Authentication and tenant ownership before shared server-side resources
-- Status: CONFIRMED absence of an account/tenant ownership model in the audited main implementation; FUTURE RELEASE GATE for cloud or collaboration features.
-- Current scope: projects/assets are largely browser-local; do not imply that an existing cloud account service is available.
-- Acceptance before server-side projects, storage, teams, or remote jobs: account identity, authorization matrix, tenant-scoped data access, object ownership checks, session lifecycle, revocation, CSRF policy, audit trail, and cross-tenant isolation tests.
+- Status: CLOSED BY CURRENT PRODUCT SCOPE; future release gate for any shared server-side resource.
+- Current scope: project and asset data remain primarily browser-local; the public service does not expose account-backed project storage, team collaboration, or remote user jobs.
+- Release rule: do not add shared server-side projects, storage, teams, or remote jobs until account identity, authorization matrix, tenant-scoped data access, object ownership checks, session lifecycle, revocation, CSRF policy, audit trail, and cross-tenant isolation tests are implemented.
 
 ### P0-06 — Payment activation is not implemented and must stay disabled
-- Status: CONFIRMED that PR #143 contains only donation amount-validation foundations; no live checkout or payment confirmation flow is included.
-- Required before any paid checkout: durable pending contribution/subscription records, provider-hosted checkout, server-created price terms, signed webhook verification, event idempotency, reconciliation, refunds, cancellations, proration rules, and a production kill switch.
+- Status: CLOSED BY CURRENT PRODUCT SCOPE; no live payment activation is exposed.
+- Evidence: the repository contains donation amount validation only; it does not implement checkout, payment confirmation, subscription entitlements, or provider webhooks.
+- Release rule: keep Creator Donation, Creator Support, Pro, and Ultra non-purchasable until durable pending records, provider-hosted checkout, server-created price terms, signed webhook verification, idempotency, reconciliation, refunds, cancellations, proration, and a production kill switch are implemented.
 - Legal/age gate: Japanese commercial disclosures, privacy and retention terms, provider eligibility, guardian involvement, and qualified legal/accounting review must be completed before live billing.
-- Release rule: do not present Creator Donation, Creator Support, Pro, or Ultra as purchasable until their actual lifecycle is shipped and reviewed.
 
 ## P1 — reliability, persistence, export, and production integration
 
@@ -216,17 +217,22 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 134. Long-duration stability tests (including memory/resource leak checks) need a repeatable CI or scheduled environment.
 135. Load/capacity testing needs a documented target workload and scaling policy.
 
-## P0 acceptance checklist for this PR
+## P0 acceptance checklist
 
-- [x] Public /run no longer parses or launches native code in the default public application path.
-- [x] Discord Bot runtime, PS side-effect built-ins, public routes, and dependency are removed.
-- [ ] Regression tests for all above endpoint behavior pass in CI.
-- [ ] PR #143 CI is green on the final head SHA.
-- [ ] Deployment configuration is inspected to confirm the public service is running the reviewed commit and not an older or manually overridden build.
-- [ ] A real OS-level sandbox is implemented and passes adversarial isolation tests before /run can be re-enabled.
-- [x] Discord integration is out of product scope; any future reintroduction requires a new security review.
-- [ ] Edge-wide abuse/rate limiting is configured and load-tested.
-- [ ] Payment endpoints remain absent/disabled until the full provider-backed lifecycle and legal/guardian gates are passed.
+- [x] Public /run fails closed before parsing or native process creation; regression test verifies the tokenizer is not called.
+- [x] Process-tree containment is not falsely claimed; no public route launches a child process in the current product scope.
+- [x] Discord Bot runtime, PS side-effect built-ins, public routes, dependency, and dedicated tests are removed.
+- [x] Source-processing endpoints have request-size limits and a shared per-worker concurrency gate.
+- [x] Source-processing endpoints have per-client endpoint and aggregate request quotas with HTTP 429 / Retry-After behavior.
+- [x] Render Free's single-instance / single-worker topology is explicit in the Procfile; the in-memory limiter is not represented as a distributed quota.
+- [x] Account-backed shared storage, collaboration, and remote jobs remain outside the exposed product scope.
+- [x] Live payment and paid entitlements remain disabled; donation validation is not a payment service.
+- [ ] CI passes on the final P0 branch head.
+- [ ] Render deploy is confirmed to run the reviewed commit and exact Procfile command.
+- [ ] Live Render smoke/load tests confirm 413, 429, 503, recovery after quota reset, and acceptable latency/memory under expected usage.
+- [ ] Before enabling /run, implement and adversarially verify a real OS-level sandbox and process-tree resource containment.
+- [ ] Before adding shared server-side resources, implement tenant identity/authorization and cross-tenant isolation tests.
+- [ ] Before enabling payments, complete the full payment lifecycle and qualified legal/guardian review.
 
 ## Execution order
 
@@ -242,3 +248,18 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 ## Governance
 
 PR #143 is the requested consolidation point. This umbrella register does not mean every P1–P3 item is implemented by this PR. Each code change must remain reviewable, preserve existing PS and renderer behavior outside the explicit safety gates, include targeted regression tests, and be reported with exact verification evidence. No main-branch merge is implied by this register.
+
+## Render Free deployment contract (P0)
+
+The current public service is deployed as a Render Web Service on the Free compute plan. The repository-side safety assumptions are:
+
+- One Render Free instance and one Gunicorn sync worker; no horizontal scaling is assumed.
+- The per-client source API limiter is in-memory and is valid only while this single-worker/single-instance contract remains true. It resets when Render restarts or redeploys the service.
+- Render's Cloudflare edge provides network DDoS protection and overwrites `CF-Connecting-IP`; application rate limiting uses that header. Caller-supplied `X-Forwarded-For` is deliberately not trusted.
+- Request bodies are capped at 2 MiB; individual PS source is capped at 512 KiB; source-processing concurrency and per-client request quotas are bounded.
+- Gunicorn has an explicit worker timeout and request-header limits to constrain slow or malformed requests. The in-memory limiter is bounded to 4,096 keys; it resets only when the service process restarts or redeploys.
+- Render Free has 512 MiB RAM, an ephemeral filesystem, one-instance limit, and idle spin-down. No server-side user data or security state may rely on local disk persistence.
+
+Deployment references: [Render DDoS protection](https://render.com/docs/ddos-protection), [Render Free instance limitations](https://render.com/docs/free), [Render Free compute plan](https://render.com/docs/compute-plans), and [Render's guidance on application-layer abuse and client IP headers](https://render.com/articles/how-render-handles-ddos-attacks).
+
+This repository contract does not prove the live Render Dashboard configuration. The deployed start command, current deployed commit, and live request behavior must be verified after deployment.
