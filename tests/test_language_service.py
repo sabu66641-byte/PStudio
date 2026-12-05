@@ -1,0 +1,66 @@
+import unittest
+
+import app
+
+
+class PsLanguageServiceTests(unittest.TestCase):
+    def test_tokens_expose_utf16_source_spans(self):
+        tokens = app.tokenize('ps "😀"')
+        value = next(token for token in tokens if token["type"] == "STRING")
+        self.assertEqual(value["column"], 4)
+        self.assertEqual(value["start_column"], 3)
+        self.assertEqual(value["end_column"], 7)
+
+    def test_ast_statement_retains_source_column(self):
+        tree = app.parse(app.tokenize('    value = 1\\n'))
+        statement = tree["body"][0]
+        self.assertEqual(statement["line"], 1)
+        self.assertEqual(statement["column"], 5)
+        self.assertEqual(statement["start_column"], 4)
+
+    def test_lexer_diagnostic_reports_utf16_column(self):
+        with self.assertRaisesRegex(Exception, r"行 1, 列 9"):
+            app.tokenize('ps "😀" @')
+
+    def test_diagnostic_normalizer_uses_lsp_zero_based_utf16_ranges(self):
+        diagnostic = app._ps_diagnostic_from_exception(
+            Exception("構文エラー (行 3, 列 7): 不正な文字 '@' があります。")
+        )
+        self.assertEqual(diagnostic["code"], "PS0001")
+        self.assertEqual(diagnostic["range"]["start"], {"line": 2, "character": 6})
+        self.assertEqual(diagnostic["range"]["end"], {"line": 2, "character": 7})
+
+    def test_analyze_endpoint_returns_empty_diagnostics_for_valid_ps(self):
+        client = app.app.test_client()
+        response = client.post("/analyze", json={
+            "code": 'ps "valid"\\n',
+            "filename": "main.ps",
+            "language": "ps",
+        })
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertTrue(payload["success"])
+        self.assertEqual(payload["diagnostics"], [])
+
+    def test_analyze_endpoint_returns_structured_diagnostic_for_invalid_character(self):
+        client = app.app.test_client()
+        response = client.post("/analyze", json={
+            "code": 'ps "😀" @',
+            "filename": "main.ps",
+            "language": "ps",
+        })
+        self.assertEqual(response.status_code, 200)
+        diagnostic = response.get_json()["diagnostics"][0]
+        self.assertEqual(diagnostic["code"], "PS0001")
+        self.assertEqual(diagnostic["range"]["start"], {"line": 0, "character": 8})
+
+    def test_analyze_endpoint_rejects_non_ps_language_explicitly(self):
+        response = app.app.test_client().post(
+            "/analyze",
+            json={"code": "print(1)", "language": "python"},
+        )
+        self.assertEqual(response.status_code, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()
