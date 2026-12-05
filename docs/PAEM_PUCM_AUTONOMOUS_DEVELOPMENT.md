@@ -12,7 +12,7 @@ Status: initial controlled implementation. Do not describe the system as fully a
 ## Runtime cycle
 
 P.A.E.M. is scheduled every 15 minutes and can also be started manually. Each run:
-1. Collects the current main SHA, up to 100 open PRs, up to 100 open issues, and the latest 30 workflow runs.
+1. Collects the current main SHA, up to 100 recent PRs across states (plus an open-PR view), up to 100 open issues, and the latest 30 workflow runs.
 2. Gives the bounded snapshot and repository checkout to Codex.
 3. Requests one evidence-based, narrowly scoped engineering change.
 4. Rejects changes outside the allowlist, changes larger than 12 files / 1,000 changed lines, and binary/generated changes.
