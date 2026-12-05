@@ -52,8 +52,8 @@ jobs:
               item.head?.ref?.startsWith("paem/") &&
               item.base?.ref === "main" &&
               item.head?.repo?.full_name === context.repo.owner + "/" + context.repo.repo &&
-              item.mergeable_state === "dirty" &&
-              item.mergeable === false
+              ((item.mergeable_state === "dirty" && item.mergeable === false) ||
+               item.mergeable_state === "behind")
             );
             if (!pr) {
               core.setOutput("selected", "false");
@@ -72,6 +72,16 @@ jobs:
           ref: ${{ steps.select_pr.outputs.branch }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify the selected branch head has not moved
+        if: steps.select_pr.outputs.selected == 'true'
+        env:
+          EXPECTED_HEAD_SHA: ${{ steps.select_pr.outputs.head_sha }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$EXPECTED_HEAD_SHA" || {
+            echo "::error::Selected P.A.E.M. branch moved after observation."
+            exit 1
+          }
 
       - name: Fetch current main
         if: steps.select_pr.outputs.selected == 'true'
@@ -119,9 +129,11 @@ jobs:
         with:
           openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           prompt-file: .github/pucm/CONFLICT_PROMPT.md
-          output-file: pucm-conflict-report.md
+          output-file: ${{ runner.temp }}/pucm-conflict-report.md
           permission-profile: ":workspace"
           safety-strategy: drop-sudo
+        env:
+          CONFLICT_FILE: ${{ runner.temp }}/pucm-conflict-paths.txt
 
       - name: Validate conflict resolution before staging
         if: steps.select_pr.outputs.selected == 'true' && steps.conflict_state.outputs.has_conflicts == 'true'
