@@ -43,9 +43,11 @@ TileMap:
     tilemap_define_tile("overworld", 1, "grass.png")
     tilemap_draw("overworld", 0, 0)
     tile = tilemap_get("overworld", 2, 3)
+path = find_path_2d("overworld", 0, 0, 12, 8)
 
 TileMap coordinates are integer cell coordinates. Tile IDs are unsigned 32-bit
-integers; zero is empty. Maps use sparse 32x32 chunks by default and are included
+integers; zero is empty. find_path_2d returns a deterministic four-way A* path as
+an array of [x, y] cell coordinates, with a fixed node budget. Maps use sparse 32x32 chunks by default and are included
 in local project persistence and .pstudio backups. A tile ID can map to an image
 asset; otherwise the renderer uses a deterministic fallback color.
 
