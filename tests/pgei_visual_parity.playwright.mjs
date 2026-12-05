@@ -456,7 +456,42 @@ async function capturePGEIAlternative() {
       if (!pgeiReady || typeof window.PStudioPGEI?.render !== "function") {
         throw new Error("The PGEI WebGPU renderer did not become ready. [stage=" + currentStage + "]");
       }
-      const pgei = window.PStudioPGEI;
+      // The app's regular PGEI instance intentionally inherits the protected
+      // GENESIS environment guard. For a renderer-to-renderer shader benchmark,
+      // replace it with an isolated test instance whose Studio profile is explicit.
+      // This does not modify production guard behavior or the protected sky.
+      const legacyCanvas = document.getElementById("game-3d-canvas");
+      const previousPgei = window.PStudioPGEI;
+      previousPgei.dispose();
+      const graphicsModule = await import("/static/pstudio_graphics_ps_command_runtime.mjs?v=20261202-pgei-sky-palette-v2");
+      const studioProfile = window.PStudioSceneEnvironment?.getPreset?.(comparisonContract.environmentPreset);
+      if (!studioProfile) throw new Error("The shared Studio environment profile is unavailable.");
+      const benchmarkGraphFeatures = Object.freeze({
+        shadows: true, depth: false, water: false, fog: false,
+        gi: false, volumetrics: false, post: false
+      });
+      const pgei = graphicsModule.createPStudioPSCommandRenderer({
+        legacyCanvas,
+        enableRenderGraph: true,
+        enableTimestampQuery: true,
+        getPVCS: () => window.PStudioPVCS || null,
+        getGraphFeatures: () => benchmarkGraphFeatures,
+        assetStore: () => window.PStudioAssetStore,
+        allowStudioEnvironment: true,
+        isProtectedEnvironmentActive: false,
+        getAtmosphereState: () => ({
+          ...studioProfile,
+          visualPreset: "studio",
+          skyPaletteTop: studioProfile.skyTop,
+          skyPaletteMid: studioProfile.skyMid,
+          skyPaletteHorizon: studioProfile.horizon,
+          skyPaletteGround: studioProfile.ground
+        })
+      });
+      window.PStudioPGEI = pgei;
+      if (!await withTimeout(pgei.initialize(), "isolated Studio PGEI benchmark initialization")) {
+        throw new Error("The isolated Studio PGEI benchmark renderer did not initialize.");
+      }
       const capturePGEI = async (renderer = pgei) => {
         const captured = await renderer.capturePVCSFrame({ maxWidth: comparisonContract.capture.width, maxHeight: comparisonContract.capture.height });
         const { width, height, data: pixels } = captured.frame;
@@ -491,7 +526,6 @@ async function capturePGEIAlternative() {
       window.__pgeiTimeline.push({ at: performance.now(), event: 'PGEI-ready', state: pgei.getState?.() || null });
       currentStage = "renderer-setup";
       window.switchWorkspaceView?.("game");
-      const legacyCanvas = document.getElementById("game-3d-canvas");
       if (!legacyCanvas || !pgei.canvas) throw new Error("Both PGEI and rollback canvases are required.");
       lockCanvasContract(legacyCanvas);
       lockCanvasContract(pgei.canvas);
@@ -680,7 +714,6 @@ async function capturePGEIAlternative() {
       // water disabled, and the existing fallback test above remains unchanged.
       currentStage = "water-preview-isolated";
       pgei.dispose();
-      const graphicsModule = await import("/static/pstudio_graphics_ps_command_runtime.mjs?v=20261202-pgei-sky-palette-v2");
       const waterFallbacks = [];
       const extendedGraphFeatures = Object.freeze({
         shadows: true, depth: false, water: true, fog: true,
