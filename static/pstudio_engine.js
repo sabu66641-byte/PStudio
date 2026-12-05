@@ -669,7 +669,9 @@ function callBuiltin(c, name, a) {
         const map=window.PStudio2D?.getTileMap?.(draw.mapName);
         if(map){
           const bounds=camera2D?.visibleBounds?.()||{minX:0,minY:0,maxX:canvas.width,maxY:canvas.height};
-          const tiles=map.queryVisible({minX:bounds.minX-draw.x,minY:bounds.minY-draw.y,maxX:bounds.maxX-draw.x,maxY:bounds.maxY-draw.y},100000);
+          let tiles=[];
+          try{tiles=map.queryVisible({minX:bounds.minX-draw.x,minY:bounds.minY-draw.y,maxX:bounds.maxX-draw.x,maxY:bounds.maxY-draw.y},100000);}
+          catch(_){return;}
           for(const tile of tiles){
             const x=draw.x+tile.x*map.tileWidth,y=draw.y+tile.y*map.tileHeight;
             const assetName=window.PStudio2D.getTileAsset(draw.mapName,tile.id),image=assetName?imageByName(assetName):null;
