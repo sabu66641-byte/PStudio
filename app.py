@@ -2038,6 +2038,7 @@ def _native_merge_numeric_types(left, right):
 
 def _native_system_locals(nodes, binding_types, field_types):
     local_types = {}
+    typed_names = set()
 
     def visit(body):
         for node in body:
@@ -2052,12 +2053,19 @@ def _native_system_locals(nodes, binding_types, field_types):
                 if not compatible:
                     raise Exception(f"Native ECS: typed local '{name}' initializer does not match its annotation.")
                 local_types[name] = annotation
+                typed_names.add(name)
             elif kind == "AssignmentExpression":
                 name = node.get("variable")
                 if name in binding_types or name in ("entity", "dt"):
                     raise Exception(f"Native ECS: System binding '{name}' cannot be reassigned.")
                 inferred = _native_expr_type(node.get("value"), local_types, binding_types, field_types)
-                local_types[name] = _native_merge_numeric_types(local_types[name], inferred) if name in local_types else inferred
+                if name in typed_names:
+                    declared = local_types[name]
+                    compatible = declared == inferred or (declared == "double" and inferred == "std::int64_t")
+                    if not compatible:
+                        raise Exception(f"Native ECS: assignment to typed local '{name}' is incompatible.")
+                else:
+                    local_types[name] = _native_merge_numeric_types(local_types[name], inferred) if name in local_types else inferred
             elif kind == "CompoundAssignment":
                 name = node.get("variable")
                 if name not in local_types:
