@@ -180,6 +180,11 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   assert.ok(state.skyMidColor[2] > state.skyMidColor[0], 'the explicit shared scene-environment middle color is preserved');
   assert.ok(state.groundColor[2] > state.groundColor[0], 'the named day preset retains the blue panorama ground instead of the atmosphere fallback');
   assert.equal(state.skyPaletteId, 0);
+  assert.equal(normalizePStudioAtmosphereState({
+    name: 'studio', skyPaletteId: -1,
+    skyTop: '#414B5B', skyMid: '#788493',
+    horizon: '#ADB8C4', ground: '#58616D'
+  }).skyPaletteId, -1, 'an explicit -1 palette ID must sample the supplied profile colors instead of the built-in 13-stop approximation');
   assert.equal(normalizePStudioAtmosphereState({ name: 'dusk' }).skyPaletteId, 1);
   assert.equal(normalizePStudioAtmosphereState({ name: 'night' }).skyPaletteId, 2);
   assert.equal(normalizePStudioAtmosphereState({ name: 'studio' }).skyPaletteId, 3);
