@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], renderPipelineDescriptors: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
+  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], renderPipelineDescriptors: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, frameUniforms: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
   const device = {
     queue: {
       writeBuffer(buffer, offset, data, dataOffset, size) {
@@ -15,6 +15,12 @@ function fakeDevice() {
             ? new Uint8Array(data)
             : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
           stats.shProbeField = new Float32Array(bytes.slice().buffer);
+        }
+        if (buffer?.descriptor?.label === 'PStudio Frame Uniforms') {
+          const bytes = data instanceof ArrayBuffer
+            ? new Uint8Array(data)
+            : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+          stats.frameUniforms = new Float32Array(bytes.slice().buffer);
         }
       },
       writeTexture(destination, data, layout, size) {
@@ -399,7 +405,11 @@ test('independent WebGPU PBR frame uniforms include additional directional, poin
   const {device,stats}=fakeDevice();
   const api={device,canvas:{width:640,height:360},getCapabilities:()=>({format:'rgba8unorm'}),getCurrentSurfaceView:()=>({})};
   renderPStudioGraphicsSceneFrame({scene,view:{viewProjectionMatrix:new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]),cameraPosition:[0,0,3]}},api,{});
-  assert.ok(stats.writeSizes.includes(736),'frame uniform buffer must pack eight lights and the separate hemisphere-ground color');
+  assert.ok(stats.writeSizes.includes(752),'frame uniform buffer must pack lights, hemisphere-ground color, and tone-mapping exposure');
+  assert.equal(stats.frameUniforms?.[184], 1.12, 'PGEI defaults to the same 1.12 exposure as the Three.js r187 production renderer');
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/pstudioThreeACESFilmicToneMapping\(linearColor, frame\.toneMapping\.x\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/pstudioRRTAndODTFit/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/0\.59719, 0\.35458, 0\.04823/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.lights\[index\]/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.ambientGroundColor/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/hemisphereAmbient \* frame\.ambientColor\.w \* \(1\.0 - metallic\) \/ 3\.14159265/,
