@@ -972,7 +972,7 @@ async function requestEditorCompletions(){
 
 
 function editorPositionToOffset(position){
- const lines=codeEditor.value.split("\\n");const line=Math.max(0,Math.min(lines.length-1,Number(position?.line)||0));
+ const lines=codeEditor.value.split("\n");const line=Math.max(0,Math.min(lines.length-1,Number(position?.line)||0));
  let offset=0;for(let i=0;i<line;i++)offset+=lines[i].length+1;
  return Math.min(codeEditor.value.length,offset+Math.max(0,Number(position?.character)||0));
 }
