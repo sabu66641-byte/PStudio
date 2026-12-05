@@ -290,7 +290,7 @@ def tokenize(source_code):
         ("COMMENT", r"#.*"),
         ("STRING", r'"[^"\\]*(?:\\.[^"\\]*)*"'),
         ("NUMBER", r"\d+(?:\.\d+)?"),
-        ("KEYWORDS", r"\b(if|elif|else|while|for|in|break|continue|func|return|let)\b"),
+        ("KEYWORDS", r"\b(if|elif|else|while|for|in|break|continue|func|return)\b"),
         ("LOGIC", r"\b(and|or|not)\b"),
         ("ID", r"[a-zA-Z_]\w*"),
         ("OP", r"\*\*|\+\+|--|\+=|-=|\*=|/=|%=|<<|>>|&=|\|=|\^=|==|!=|<=|>=|[+\-*/%=<>!&|^~.:]"),
@@ -753,7 +753,7 @@ def parse(tokens):
             stack.append((first["indent"], node))
             continue
 
-        if first["type"] == "KEYWORDS" and first["value"] == "let":
+        if (first["type"] == "ID" and first["value"] == "let" and len(line_tokens) > 2 and line_tokens[1]["type"] == "ID" and line_tokens[2]["value"] == ":"):
             if (
                 len(line_tokens) < 6
                 or line_tokens[1]["type"] != "ID"
