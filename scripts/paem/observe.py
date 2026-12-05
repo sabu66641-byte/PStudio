@@ -74,7 +74,7 @@ def main() -> int:
         return 2
 
     try:
-        prs = api_get(f"/repos/{repository}/pulls?state=open&per_page=100", token)
+        prs = api_get(f"/repos/{repository}/pulls?state=all&per_page=100", token)
         issues = api_get(f"/repos/{repository}/issues?state=open&per_page=100", token)
         runs = api_get(f"/repos/{repository}/actions/runs?per_page=30", token)
         main_ref = api_get(f"/repos/{repository}/git/ref/heads/main", token)
@@ -88,7 +88,8 @@ def main() -> int:
         "observed_at": datetime.now(timezone.utc).isoformat(),
         "repository": repository,
         "main_sha": (main_ref.get("object") or {}).get("sha"),
-        "open_pull_requests": [compact_pr(x) for x in prs],
+        "pull_requests": [compact_pr(x) for x in prs],
+        "open_pull_requests": [compact_pr(x) for x in prs if x.get("state") == "open"],
         "open_issues": [compact_issue(x) for x in issue_only],
         "recent_workflow_runs": [compact_run(x) for x in (runs.get("workflow_runs") or [])],
         "policy": {
@@ -105,7 +106,7 @@ def main() -> int:
     exclude = Path(".git/info/exclude")
     exclude.parent.mkdir(parents=True, exist_ok=True)
     with exclude.open("a", encoding="utf-8") as stream:
-        stream.write("\n/.paem-runtime/\n/paem-result.md\n")
+        stream.write("\n/.paem-runtime/\n/paem-result.md\n/codex-final.md\n")
     print(
         f"Observed main={snapshot['main_sha']}, "
         f"open_prs={len(prs)}, open_issues={len(issue_only)}, "
