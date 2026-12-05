@@ -105,7 +105,7 @@ class LanguageRegistryTests(unittest.TestCase):
         self.assertFalse(python_payload["executed"])
         self.assertTrue(python_payload["bytecode_base64"])
 
-        compiled = client.post("/compile", json={"code": "ps 42\n"})
+        compiled = client.post("/compile", json={"code": "count = 42\nps count\n"})
         self.assertEqual(compiled.status_code, 200)
         self.assertEqual(compiled.get_json()["language"], "ps")
         self.assertEqual(compiled.get_json()["ir_version"], 1)
