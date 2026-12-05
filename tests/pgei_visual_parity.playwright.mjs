@@ -99,10 +99,26 @@ async function captureLegacyReference() {
       legacyCanvas.style.display = "block";
       // Fix the CSS aspect ratio, then let the renderer's resize listener own
       // the drawing-buffer dimensions and WebGL viewport.
-      legacyCanvas.style.width = comparisonContract.cssCanvas.width + "px";
-      legacyCanvas.style.height = comparisonContract.cssCanvas.height + "px";
+      const lockCanvasContract = canvas => {
+        const width = comparisonContract.cssCanvas.width + "px";
+        const height = comparisonContract.cssCanvas.height + "px";
+        canvas.style.setProperty("width", width, "important");
+        canvas.style.setProperty("min-width", width, "important");
+        canvas.style.setProperty("max-width", "none", "important");
+        canvas.style.setProperty("height", height, "important");
+        canvas.style.setProperty("min-height", height, "important");
+        canvas.style.setProperty("max-height", height, "important");
+        canvas.style.setProperty("flex", "0 0 " + width, "important");
+      };
+      lockCanvasContract(legacyCanvas);
       window.dispatchEvent(new Event("resize"));
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const legacyRect = legacyCanvas.getBoundingClientRect();
+      if (legacyRect.width !== comparisonContract.cssCanvas.width || legacyRect.height !== comparisonContract.cssCanvas.height ||
+          legacyCanvas.width !== comparisonContract.cssCanvas.width || legacyCanvas.height !== comparisonContract.cssCanvas.height) {
+        throw new Error("Three.js reference canvas did not honor the fixed CSS/drawing-buffer contract: " +
+          JSON.stringify({ rect: { width: legacyRect.width, height: legacyRect.height }, drawingBuffer: { width: legacyCanvas.width, height: legacyCanvas.height } }));
+      }
       const commands = new Map([
         ["__scene__", [
           { type: "camera", ...comparisonContract.camera, dt: comparisonContract.simulation.legacyDeltaSeconds },
@@ -457,12 +473,18 @@ async function capturePGEIAlternative() {
       window.switchWorkspaceView?.("game");
       const legacyCanvas = document.getElementById("game-3d-canvas");
       if (!legacyCanvas || !pgei.canvas) throw new Error("Both PGEI and rollback canvases are required.");
-      legacyCanvas.style.width = "960px";
-      legacyCanvas.style.height = "540px";
-      pgei.canvas.style.width = comparisonContract.cssCanvas.width + "px";
-      pgei.canvas.style.height = comparisonContract.cssCanvas.height + "px";
+      lockCanvasContract(legacyCanvas);
+      lockCanvasContract(pgei.canvas);
       legacyCanvas.style.display = "none";
       pgei.canvas.style.display = "none";
+      window.dispatchEvent(new Event("resize"));
+      await waitFrames(2);
+      const pgeiRect = pgei.canvas.getBoundingClientRect();
+      if (pgeiRect.width !== comparisonContract.cssCanvas.width || pgeiRect.height !== comparisonContract.cssCanvas.height ||
+          pgei.canvas.width !== comparisonContract.cssCanvas.width || pgei.canvas.height !== comparisonContract.cssCanvas.height) {
+        throw new Error("PGEI canvas did not honor the fixed CSS/drawing-buffer contract: " +
+          JSON.stringify({ rect: { width: pgeiRect.width, height: pgeiRect.height }, drawingBuffer: { width: pgei.canvas.width, height: pgei.canvas.height } }));
+      }
       const commands = new Map([
         ["__scene__", [
           { type: "camera", ...comparisonContract.camera, dt: comparisonContract.simulation.legacyDeltaSeconds },
