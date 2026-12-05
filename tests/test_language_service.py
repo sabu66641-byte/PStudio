@@ -89,6 +89,18 @@ class PsLanguageServiceTests(unittest.TestCase):
         labels = {item["label"] for item in response.get_json()["items"]}
         self.assertIn("print", labels)
 
+    def test_game_prepare_returns_the_same_typed_ir_annotated_ast(self):
+        response = app.app.test_client().post(
+            "/game/prepare",
+            json={"scripts": {
+                "main.ps": "let speed: float = 1.0\nfunc update(dt)\n    speed += dt\n"
+            }},
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        tree = response.get_json()["scripts"]["main.ps"]
+        self.assertEqual(tree["body"][0]["symbol_id"], "ps000001")
+        self.assertEqual(tree["body"][1]["symbol_id"], "ps000002")
+
     def test_completion_rejects_unregistered_languages(self):
         response = app.app.test_client().post(
             "/complete",
