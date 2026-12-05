@@ -240,3 +240,5 @@ Sort deterministically by layer, order, then insertion sequence. Editor preview 
 These implementation slices are not a blanket completion claim for every possible A/B/C capability. Merge readiness still requires the full latest CI matrix, including browser rendering and supported native hosts, plus regression tests for the exact current head.
 
 - The editor now exposes Ctrl-Space completions for PS built-ins, game/2D APIs, project symbols, Python keywords, built-ins, and project functions, with source-rate-limit-aware live analysis.
+
+- The compiler now builds versioned PStudioTypedIR with symbol IDs, declared/inferred type metadata and statement source maps. PS `/analyze`, C++17 generation, reference interpreter input, `/game/prepare`, and native ECS export use this normalized program representation; IDs are compilation-local.
