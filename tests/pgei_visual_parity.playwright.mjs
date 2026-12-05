@@ -52,7 +52,7 @@ async function captureLegacyReference() {
       if (message.type() === "error") pageErrors.push(message.text());
     });
     await page.goto(buildUrl("webgl2"), { waitUntil: "domcontentloaded", timeout: 60000 });
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (comparisonContract) => {
       const waitFrames = async (count = 3) => {
         for (let index = 0; index < count; index += 1) {
           await new Promise(resolve => requestAnimationFrame(resolve));
@@ -193,7 +193,7 @@ async function captureLegacyReference() {
         rendererStats: window.PStudio3D.getPerformanceStats?.() || null,
         captureContext: rendererCapture.context || null
       };
-    });
+    }, comparisonContract);
     return { ...result, pageErrors };
   } finally {
     await browser.close();
@@ -358,7 +358,7 @@ async function capturePGEIAlternative() {
       }
     });
     await page.goto(buildUrl("pgei"), { waitUntil: "domcontentloaded", timeout: 60000 });
-    const result = await page.evaluate(async () => {
+    const result = await page.evaluate(async (comparisonContract) => {
       let currentStage = "bootstrap";
       const waitFrames = async (count = 3) => {
         for (let index = 0; index < count; index += 1) {
@@ -748,7 +748,7 @@ async function capturePGEIAlternative() {
         captures: { pgei: pgeiCapture, pgeiNext: pgeiNextCapture },
         stateAfterRollback
       };
-    });
+    }, comparisonContract);
     return { ...result, pageErrors };
   } finally {
     await browser.close();
