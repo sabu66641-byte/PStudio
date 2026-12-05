@@ -564,7 +564,10 @@ class ExpressionParser:
             return None
 
         if tok["type"] in ("NUMBER", "STRING"):
-            return {"type": "Literal", "value": self.consume()["value"]}
+            token = self.consume()
+            return {"type": "Literal", "value": token["value"],
+                    "line": token["line"], "column": token.get("column", 1),
+                    "start_column": token.get("start_column", 0), "end_column": token.get("end_column", 0)}
 
         if tok["type"] == "LBRACK":
             self.consume("LBRACK")
@@ -578,7 +581,10 @@ class ExpressionParser:
             return {"type": "ArrayLiteral", "elements": elements}
 
         if tok["type"] == "ID":
-            name = self.consume()["value"]
+            name_token = self.consume()
+            name = name_token["value"]
+            location = {"line": name_token["line"], "column": name_token.get("column", 1),
+                        "start_column": name_token.get("start_column", 0), "end_column": name_token.get("end_column", 0)}
             if self.consume("LPAREN"):
                 args = []
                 if self.peek() and self.peek()["type"] != "RPAREN":
@@ -587,12 +593,12 @@ class ExpressionParser:
                         if not self.consume("COMMA"):
                             break
                 self.expect("RPAREN")
-                return {"type": "CallExpr", "name": name, "args": args}
+                return {"type": "CallExpr", "name": name, "args": args, **location}
             if self.consume("LBRACK"):
                 index_node = self.parse_or()
                 self.expect("RBRACK")
-                return {"type": "IndexExpr", "name": name, "index": index_node}
-            return {"type": "Variable", "value": name}
+                return {"type": "IndexExpr", "name": name, "index": index_node, **location}
+            return {"type": "Variable", "value": name, **location}
 
         if tok["type"] == "LPAREN":
             self.consume("LPAREN")
@@ -746,7 +752,9 @@ def parse(tokens):
             node.update({
                 "type": "FunctionDef",
                 "name": func_name,
+                "name_location": {"line": line_tokens[1]["line"], "column": line_tokens[1].get("column", 1), "start_column": line_tokens[1].get("start_column", 0), "end_column": line_tokens[1].get("end_column", 0)},
                 "params": params,
+                "parameter_locations": [{"line": tok["line"], "column": tok.get("column", 1), "start_column": tok.get("start_column", 0), "end_column": tok.get("end_column", 0)} for tok in inner[::2]] if rest else [],
                 "body": []
             })
 
@@ -778,6 +786,7 @@ def parse(tokens):
             node.update({
                 "type": "VariableDeclaration",
                 "variable": line_tokens[1]["value"],
+                "name_location": {"line": line_tokens[1]["line"], "column": line_tokens[1].get("column", 1), "start_column": line_tokens[1].get("start_column", 0), "end_column": line_tokens[1].get("end_column", 0)},
                 "annotation": annotation,
                 "value": value_ast,
             })
@@ -846,6 +855,7 @@ def parse(tokens):
             node.update({
                 "type": "ForStatement",
                 "variable": loop_var,
+                "name_location": {"line": line_tokens[1]["line"], "column": line_tokens[1].get("column", 1), "start_column": line_tokens[1].get("start_column", 0), "end_column": line_tokens[1].get("end_column", 0)},
                 "range": range_ast,
                 "body": []
             })
@@ -1000,6 +1010,7 @@ def parse(tokens):
                 node.update({
                     "type": "AssignmentExpression" if op == "=" else "CompoundAssignment",
                     "variable": first["value"],
+                    "target_location": {"line": first["line"], "column": first.get("column", 1), "start_column": first.get("start_column", 0), "end_column": first.get("end_column", 0)},
                     "op": op,
                     "value": expr_parser.parse()
                 })
