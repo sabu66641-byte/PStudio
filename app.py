@@ -1639,6 +1639,15 @@ def generate_cpp(ast):
         for node in nodes:
             typ = node["type"]
 
+            # Preserve the originating .ps line in generated C++ diagnostics.
+            # #line is a standard C++ preprocessor directive and does not alter
+            # runtime behavior or generated expression semantics.
+            if typ != "FunctionDef":
+                source_line = node.get("line", 1)
+                if not isinstance(source_line, int) or source_line < 1:
+                    source_line = 1
+                lines.append(f'#line {source_line} "main.ps"')
+
             if typ == "AssignmentExpression":
                 var = node["variable"]
                 cpp_val = to_cpp_expr(node["value"], scoped_vars, parameter_names)
@@ -1731,7 +1740,10 @@ def generate_cpp(ast):
                 local_declarations, local_scoped_vars, local_loop_sequence = collect_scope_declarations(
                     node.get("body", []), parameter_names_inner
                 )
-                func_lines = header + [f"{ret_type} {node['name']}({param_str}) {{"]
+                source_line = node.get("line", 1)
+                if not isinstance(source_line, int) or source_line < 1:
+                    source_line = 1
+                func_lines = [f'#line {source_line} "main.ps"'] + header + [f"{ret_type} {node['name']}({param_str}) {{"]
                 func_lines.extend(local_declarations)
                 func_lines.extend(walk(
                     node.get("body", []), local_scoped_vars,
