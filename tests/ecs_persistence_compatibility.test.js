@@ -21,7 +21,7 @@ function loadBackupValidator() {
     extract(source, 'function validateAndBuildBackup(', '\nasync function importProjectBackup')
   ].join('\n\n');
   const context = {
-    window: { PStudioECS: { sceneComponentSchemaVersion: 1 } },
+    window: { PStudioECS: { sceneComponentSchemaVersion: 1 }, PStudio2D: { validateTileMaps: value => value, restoreTileMaps() {} } },
     PSTUDIO_BACKUP_FORMAT: 'pstudio-project',
     PSTUDIO_BACKUP_VERSION: 1,
     PSTUDIO_BACKUP_LIMIT: 64 * 1024 * 1024,
@@ -50,6 +50,7 @@ function loadProjectImportHarness({ failPersist = false } = {}) {
     window: {
       PStudioECS: { sceneComponentSchemaVersion: 1 },
       PStudioEngine: { isRunning: () => false },
+      PStudio2D: { validateTileMaps: value => value, restoreTileMaps() {} },
       PStudioAssetStore: {
         async get(name) { return assets.get(name) || null; },
         async put(name, blob) { assets.set(name, blob); },
