@@ -6,6 +6,7 @@ import app as pstudio_app
 class RequestLimitRegressionTests(unittest.TestCase):
     def setUp(self):
         pstudio_app.app.config.update(TESTING=True)
+        pstudio_app.source_rate_limit_state.clear()
         self.client = pstudio_app.app.test_client()
 
     def test_compile_rejects_source_above_512_kib(self):
@@ -39,6 +40,58 @@ class RequestLimitRegressionTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 413)
         self.assertEqual(response.get_json()["success"], False)
+
+    def test_source_api_rate_limit_is_per_client_and_ignores_spoofed_x_forwarded_for(self):
+        original_endpoint_limit = pstudio_app.MAX_SOURCE_REQUESTS_PER_MINUTE
+        original_client_limit = pstudio_app.MAX_SOURCE_REQUESTS_PER_CLIENT_PER_MINUTE
+        pstudio_app.MAX_SOURCE_REQUESTS_PER_MINUTE = 2
+        pstudio_app.MAX_SOURCE_REQUESTS_PER_CLIENT_PER_MINUTE = 4
+        try:
+            headers = {
+                "CF-Connecting-IP": "192.0.2.10",
+                "X-Forwarded-For": "198.51.100.99",
+            }
+            for _ in range(2):
+                response = self.client.post("/compile", json={"code": 'ps "ok"'}, headers=headers)
+                self.assertEqual(response.status_code, 200)
+
+            limited = self.client.post("/compile", json={"code": 'ps "ok"'}, headers=headers)
+            self.assertEqual(limited.status_code, 429)
+            self.assertGreaterEqual(int(limited.headers["Retry-After"]), 1)
+
+            other_client = self.client.post(
+                "/compile",
+                json={"code": 'ps "ok"'},
+                headers={"CF-Connecting-IP": "192.0.2.11"},
+            )
+            self.assertEqual(other_client.status_code, 200)
+        finally:
+            pstudio_app.MAX_SOURCE_REQUESTS_PER_MINUTE = original_endpoint_limit
+            pstudio_app.MAX_SOURCE_REQUESTS_PER_CLIENT_PER_MINUTE = original_client_limit
+            pstudio_app.source_rate_limit_state.clear()
+
+    def test_source_api_aggregate_limit_covers_all_source_endpoints(self):
+        original_endpoint_limit = pstudio_app.MAX_SOURCE_REQUESTS_PER_MINUTE
+        original_client_limit = pstudio_app.MAX_SOURCE_REQUESTS_PER_CLIENT_PER_MINUTE
+        pstudio_app.MAX_SOURCE_REQUESTS_PER_MINUTE = 10
+        pstudio_app.MAX_SOURCE_REQUESTS_PER_CLIENT_PER_MINUTE = 2
+        headers = {"CF-Connecting-IP": "192.0.2.20"}
+        routes = (
+            ("/compile", {"code": 'ps "ok"'}),
+            ("/game/prepare", {"scripts": {"main.ps": 'ps "ok"'}}),
+            ("/native/ecs/export", {"scripts": {"main.ps": 'ps "ok"'}}),
+        )
+        try:
+            for path, payload in routes[:2]:
+                response = self.client.post(path, json=payload, headers=headers)
+                self.assertNotEqual(response.status_code, 429)
+            path, payload = routes[2]
+            limited = self.client.post(path, json=payload, headers=headers)
+            self.assertEqual(limited.status_code, 429)
+        finally:
+            pstudio_app.MAX_SOURCE_REQUESTS_PER_MINUTE = original_endpoint_limit
+            pstudio_app.MAX_SOURCE_REQUESTS_PER_CLIENT_PER_MINUTE = original_client_limit
+            pstudio_app.source_rate_limit_state.clear()
 
     def test_run_returns_503_when_all_execution_slots_are_busy(self):
         acquired = 0
