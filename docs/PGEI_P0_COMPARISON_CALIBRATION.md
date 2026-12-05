@@ -36,14 +36,15 @@ Dimension mismatches and malformed RGBA buffers are rejected. Unit tests cover i
 - PGEI GPU time is accepted only from the PVCS timestamp-query sample. CPU submission time is never substituted for GPU time.
 - `performance.memory` reports browser JavaScript heap use when Chromium exposes it. It is not GPU memory. Portable GPU-memory totals are unavailable through standard WebGL/WebGPU APIs and are recorded as such.
 
-## Known calibration blocker
+## Current color-pipeline calibration
 
-The two renderers do **not** currently share an equivalent tone-mapping/exposure transform:
+The active production Render Graph uses the same ACES RRT/ODT transform and sRGB output transfer as Three.js r187:
 
-- Three.js r187 production setup: ACES Filmic tone mapping, exposure 1.12, sRGB output.
-- PGEI current fragment output: Reinhard-style `linearColor / (linearColor + 1)` mapping followed by an sRGB transfer; there is no matching explicit exposure control.
+- Three.js r187 production setup: ACES Filmic tone mapping, exposure 1.12.
+- PGEI Render Graph: matching ACES RRT/ODT matrices and curve, with an effective exposure of 0.8.
+- PGEI applies the lower exposure as a measured scene-radiance compensation because its independent PBR/IBL path currently carries more integrated radiance in the calibration scene.
 
-Both captures are read back as sRGB-encoded RGBA8, but matching the readback encoding does not make the upstream tone-mapping transforms equivalent. The report therefore sets `absoluteVisualParityVerdictAllowed: false`. MAE, changed-pixel ratio, SSIM and Delta E are diagnostic only until the color pipeline and exposure are aligned or a mathematically justified common linear-light capture path is available.
+The tone-mapping curve is equivalent, but exposure is not. Therefore `toneMappingEquivalent: true`, `exposureEquivalent: false`, and `absoluteVisualParityVerdictAllowed: false` are intentional. MAE, changed-pixel ratio, SSIM and Delta E remain diagnostic until exposure calibration is validated against matched production scenes or both renderers can be compared through a common linear-light capture path.
 
 ## Explicitly outside this calibration scene
 
