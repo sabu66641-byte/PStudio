@@ -283,6 +283,7 @@ class CompilerScopeRegressionTests(unittest.TestCase):
             "func update(dt)\n"
             '    physics_create_body_2d("player", 0, 0, 16, 16, 1.0)\n'
             '    physics_set_velocity_2d("player", 20, 0)\n'
+            '    physics_set_filter_2d("player", 1, 65535)\n'
             '    physics_apply_force_2d("player", 0, -100)\n'
             "    physics_step_2d(dt)\n"
             '    state = physics_get_state_2d("player")\n'
