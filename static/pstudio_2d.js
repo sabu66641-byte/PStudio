@@ -251,7 +251,6 @@
     destroyBody(bodyOrId){
       const id=typeof bodyOrId==='object'?bodyOrId?.id:bodyOrId;
       if(!this.bodies.delete(Number(id)))return false;
-      for(const key of [...this.contacts.keys()])if(key.split(':').map(Number).includes(Number(id)))this.contacts.delete(key);
       return true;
     }
     getBody(id){return this.bodies.get(Number(id))||null;}
@@ -283,7 +282,7 @@
       if(dist<1e-9){
         const left=Math.abs(circle.x-R.x),right=Math.abs(R.x+R.w-circle.x),top=Math.abs(circle.y-R.y),bottom=Math.abs(R.y+R.h-circle.y);
         const m=Math.min(left,right,top,bottom);
-        if(m===left){dx=-1;dy=0;}else if(m===right){dx=1;dy=0;}else if(m===top){dx=0;dy=-1;}else{dx=0;dy=1;}
+        if(m===left){dx=1;dy=0;}else if(m===right){dx=-1;dy=0;}else if(m===top){dx=0;dy=1;}else{dx=0;dy=-1;}
         penetration=circle.shape.radius+m;
       }else{dx/=dist;dy/=dist;penetration=circle.shape.radius-dist;}
       const circleToBox={x:dx,y:dy};
