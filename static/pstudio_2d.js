@@ -90,11 +90,12 @@
   }
 
   class TileMap2D {
-    constructor({tileWidth=16,tileHeight=16,chunkSize=32,maxTiles=250000}={}){
+    constructor({tileWidth=16,tileHeight=16,chunkSize=32,maxTiles=250000,maxChunks=8192}={}){
       this.tileWidth=Math.max(1,finite(tileWidth,16));
       this.tileHeight=Math.max(1,finite(tileHeight,16));
       this.chunkSize=clamp(Math.trunc(finite(chunkSize,32)),4,128);
       this.maxTiles=clamp(Math.trunc(finite(maxTiles,250000)),1,250000);
+      this.maxChunks=clamp(Math.trunc(finite(maxChunks,8192)),1,8192);
       this.tileCount=0;
       this.chunks=new Map();
     }
@@ -106,7 +107,10 @@
       if(!chunk&&id===0)return false;
       const offset=c.ly*this.chunkSize+c.lx,previous=chunk?chunk[offset]:0;
       if(id>0&&previous===0&&this.tileCount>=this.maxTiles)throw new RangeError('TileMap exceeds its configured tile limit.');
-      if(!chunk){chunk=new Uint32Array(this.chunkSize*this.chunkSize);this.chunks.set(c.key,chunk);}
+      if(!chunk){
+        if(this.chunks.size>=this.maxChunks)throw new RangeError('TileMap exceeds its configured chunk limit.');
+        chunk=new Uint32Array(this.chunkSize*this.chunkSize);this.chunks.set(c.key,chunk);
+      }
       if(id>0&&previous===0)this.tileCount++;
       else if(id===0&&previous>0)this.tileCount--;
       chunk[offset]=id;
@@ -122,10 +126,23 @@
     queryVisible(bounds,maxTiles=200000){
       const minX=Math.floor(bounds.minX/this.tileWidth),maxX=Math.floor(bounds.maxX/this.tileWidth);
       const minY=Math.floor(bounds.minY/this.tileHeight),maxY=Math.floor(bounds.maxY/this.tileHeight);
-      const estimated=(maxX-minX+1)*(maxY-minY+1);
-      if(!Number.isFinite(estimated)||estimated>maxTiles)throw new RangeError('Visible TileMap query exceeds its tile budget.');
+      const minChunkX=Math.floor(minX/this.chunkSize),maxChunkX=Math.floor(maxX/this.chunkSize);
+      const minChunkY=Math.floor(minY/this.chunkSize),maxChunkY=Math.floor(maxY/this.chunkSize);
       const result=[];
-      for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){const id=this.getTile(x,y);if(id)result.push({x,y,id});}
+      // Iterate allocated chunks, not every empty cell in a potentially huge world view.
+      for(const [chunkKey,chunk] of this.chunks){
+        const [cx,cy]=chunkKey.split(':').map(Number);
+        if(cx<minChunkX||cx>maxChunkX||cy<minChunkY||cy>maxChunkY)continue;
+        const baseX=cx*this.chunkSize,baseY=cy*this.chunkSize;
+        const fromX=Math.max(0,minX-baseX),toX=Math.min(this.chunkSize-1,maxX-baseX);
+        const fromY=Math.max(0,minY-baseY),toY=Math.min(this.chunkSize-1,maxY-baseY);
+        for(let y=fromY;y<=toY;y++)for(let x=fromX;x<=toX;x++){
+          const id=chunk[y*this.chunkSize+x];
+          if(id)result.push({x:baseX+x,y:baseY+y,id});
+          if(result.length>maxTiles)throw new RangeError('Visible TileMap query exceeds its tile budget.');
+        }
+      }
+      result.sort((a,b)=>a.y-b.y||a.x-b.x);
       return result;
     }
     serialize(){
