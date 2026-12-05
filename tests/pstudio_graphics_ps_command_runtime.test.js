@@ -152,16 +152,20 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
     await import('../static/pstudio_graphics_atmosphere.mjs');
   const state = normalizePStudioAtmosphereState({
     name: 'day',
-    ground: '#313B3D',
-    horizon: '#CDE5EF',
+    skyTop: '#1C5A92', skyMid: '#438FC3',
+    ground: '#313B3D', horizon: '#CDE5EF',
     skySunX: 0.35, skySunY: 0.89, skySunZ: 0.28, sunIntensity: 1.24,
     skyTurbidity: 2.05, skyExposure: 0.56, skyRayleigh: 2.6,
     skyMieCoefficient: 0.0042, skyMieDirectionalG: 0.82, sunAngularRadius: 0.28,
     atmosphereSunColor: '#FFF7E5', moonColor: '#C7DCFF'
   });
-  assert.ok(state.groundColor[0] > 0.04 && state.groundColor[0] < 0.06
-    && state.groundColor[1] > 0.09 && state.groundColor[1] < 0.12,
-    'the day preset retains the production panorama lower-hemisphere color in linear RGB');
+  assert.ok(state.groundColor[0] > 0.03 && state.groundColor[0] < 0.034
+    && state.groundColor[1] > 0.043 && state.groundColor[1] < 0.045
+    && state.groundColor[2] > 0.047 && state.groundColor[2] < 0.049,
+    'explicit shared scene-environment ground color must override the generic named-preset fallback');
+  assert.ok(state.horizonColor[0] > 0.6 && state.horizonColor[1] > 0.78
+    && state.horizonColor[2] > 0.86,
+    'explicit shared scene-environment horizon color must be preserved in linear RGB');
   assert.ok(state.horizonColor[0] > state.groundColor[0],
     'the horizon band must remain distinct from the ground hemisphere');
   assert.ok(state.sunDirection[1] > 0, 'the atmosphere uses the upward celestial sun direction');
@@ -172,8 +176,8 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   assert.equal(state.skyMieCoefficient, 0.0042);
   assert.equal(state.skyMieDirectionalG, 0.82);
   assert.equal(state.sunAngularRadius, 0.28);
-  assert.ok(state.skyTopColor[2] > state.skyTopColor[0], 'the named day preset imports the production panorama top color');
-  assert.ok(state.skyMidColor[2] > state.skyMidColor[0], 'the named day preset imports the production panorama middle color');
+  assert.ok(state.skyTopColor[2] > state.skyTopColor[0], 'the explicit shared scene-environment top color is preserved');
+  assert.ok(state.skyMidColor[2] > state.skyMidColor[0], 'the explicit shared scene-environment middle color is preserved');
   assert.ok(state.groundColor[2] > state.groundColor[0], 'the named day preset retains the blue panorama ground instead of the atmosphere fallback');
   assert.equal(state.skyPaletteId, 0);
   assert.equal(normalizePStudioAtmosphereState({ name: 'dusk' }).skyPaletteId, 1);
