@@ -1252,8 +1252,10 @@ def validate_ast(tree, allow_game=False, external_components=None):
         def collect_globals(nodes):
             for item in nodes:
                 kind = item.get("type")
-                if kind in ("AssignmentExpression", "VariableDeclaration"):
-                    game_globals.setdefault(item["variable"], item.get("annotation") if kind == "VariableDeclaration" else None)
+                if kind == "VariableDeclaration":
+                    game_globals[item["variable"]] = item.get("annotation")
+                elif kind == "AssignmentExpression":
+                    game_globals.setdefault(item["variable"], None)
                 elif kind == "CompoundAssignment":
                     game_globals.setdefault(item["variable"], None)
                 elif kind in ("FunctionDef", "ComponentDef", "SystemDef"):
