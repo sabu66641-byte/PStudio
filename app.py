@@ -145,6 +145,29 @@ def limit_ps_run_concurrency(view):
             ps_run_semaphore.release()
     return wrapped
 
+# Parsing/AST generation is non-executing, but still consumes CPU and memory.
+# Keep each web worker's active public source-processing requests bounded.
+MAX_CONCURRENT_SOURCE_REQUESTS = 2
+source_request_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_SOURCE_REQUESTS)
+
+
+def limit_source_processing_concurrency(view):
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not source_request_semaphore.acquire(blocking=False):
+            response = jsonify({
+                "success": False,
+                "error": "ソース処理枠が埋まっています。少し待ってから再試行してください。"
+            })
+            response.status_code = 503
+            response.headers["Retry-After"] = "1"
+            return response
+        try:
+            return view(*args, **kwargs)
+        finally:
+            source_request_semaphore.release()
+    return wrapped
+
 
 MAX_PS_SOURCE_BYTES = 512 * 1024
 MAX_PS_STDIN_BYTES = 128 * 1024
@@ -3337,6 +3360,7 @@ def contains_discord_features(tree):
 # ====================================================
 
 @app.route("/game/prepare", methods=["POST"])
+@limit_source_processing_concurrency
 def game_prepare():
     """Parse game scripts for the isolated browser runtime; never executes user code here."""
     data = request.get_json(silent=True) or {}
@@ -3393,6 +3417,7 @@ def game_prepare():
 # ====================================================
 
 @app.route("/native/ecs/export", methods=["POST"])
+@limit_source_processing_concurrency
 def native_ecs_export():
     """Export validated ps ECS declarations as a portable C++17/CMake source package."""
     data = request.get_json(silent=True) or {}
@@ -3461,6 +3486,7 @@ def native_ecs_export():
 
 
 @app.route("/compile", methods=["POST"])
+@limit_source_processing_concurrency
 def compile_code():
     data = request.get_json(silent=True) or {}
     source = data.get("code", "")
