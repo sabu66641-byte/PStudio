@@ -479,9 +479,21 @@
   }
 
   const camera=new Camera2D();
+  const physicsWorld=new PhysicsWorld2D();
+  const physicsHandles=new Map();
+  function physicsCreateBody2D(name,x,y,width,height,mass=1){
+    const key=String(name||'').trim();if(!key||key.length>96)throw new TypeError('Physics body name must contain 1 to 96 characters.');
+    const previous=physicsHandles.get(key);if(previous)physicsWorld.destroyBody(previous);
+    const body=physicsWorld.createBody({type:finite(mass,1)<=0?'static':'dynamic',mass:Math.max(0.0001,finite(mass,1)),x:finite(x),y:finite(y),shape:{type:'box',width:Math.max(0.01,finite(width,16)),height:Math.max(0.01,finite(height,16))}});
+    physicsHandles.set(key,body);return body.id;
+  }
+  function physicsDestroyBody2D(name){const key=String(name||'');const body=physicsHandles.get(key);if(!body)return false;physicsHandles.delete(key);return physicsWorld.destroyBody(body);}
+  function physicsSetVelocity2D(name,x,y){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.setVelocity(body,x,y);return true;}
+  function physicsApplyForce2D(name,x,y){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.applyForce(body,x,y);return true;}
+  function physicsGetState2D(name){const body=physicsHandles.get(String(name||''));return body?[body.x,body.y,body.vx,body.vy]:[];}
   window.PStudio2D=Object.freeze({
     Camera2D,TileMap2D,SpriteAnimation2D,SpatialHash2D,PhysicsWorld2D,NavigationGrid2D,
-    computePixelPerfectViewport,drawLights,
+    computePixelPerfectViewport,drawLights,physicsWorld,physicsCreateBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsApplyForce2D,physicsGetState2D,
     getCamera:()=>camera,
     createCamera:options=>new Camera2D(options),
     createTileMap,getTileMap,removeTileMap,setTileAsset,getTileAsset,
