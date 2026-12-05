@@ -237,10 +237,10 @@ class CompilerScopeRegressionTests(unittest.TestCase):
 
     def test_typed_ir_tracks_declarations_reads_writes_and_calls(self):
         source = (
-            "score = 1\\n"
-            "func increase(value)\\n"
-            "    score = score + value\\n"
-            "increase(score)\\n"
+            "score = 1\n"
+            "func increase(value)\n"
+            "    score = score + value\n"
+            "increase(score)\n"
         )
         ir = app.build_typed_ir(app.parse(app.tokenize(source)), source_name="main.ps")
         score = next(item for item in ir["symbols"] if item["name"] == "score")
@@ -253,7 +253,7 @@ class CompilerScopeRegressionTests(unittest.TestCase):
 
     def test_ps_definition_references_and_rename_endpoints_use_utf16_offsets(self):
         client = app.app.test_client()
-        source = 'ps "😀"\\nscore = 1\\nps score\\n'
+        source = 'ps "😀"\nscore = 1\nps score\n'
         cursor = len(source[:source.rindex("score")].encode("utf-16-le")) // 2
         payload = {"code": source, "filename": "main.ps", "offset": cursor}
         definition = client.post("/definition", json=payload)
@@ -268,7 +268,7 @@ class CompilerScopeRegressionTests(unittest.TestCase):
 
     def test_ps_rename_rejects_same_scope_collisions_and_invalid_names(self):
         client = app.app.test_client()
-        source = "score = 1\\nincrease = 2\\nps score\\n"
+        source = "score = 1\nincrease = 2\nps score\n"
         cursor = len(source[:source.index("score")].encode("utf-16-le")) // 2
         payload = {"code": source, "filename": "main.ps", "offset": cursor}
         collision = client.post("/rename", json={**payload, "new_name": "increase"})
