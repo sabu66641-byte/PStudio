@@ -266,7 +266,7 @@ Use the **Backup** menu in the application header to export or restore a portabl
 - Export saves the currently open file and active scene before creating the archive.
 - Restore validates the archive version, file names, asset references, object IDs and declared sizes before replacing the active project.
 - Existing model blobs, the previous localStorage project record, and the in-memory editor state are snapshotted before replacement. If an IndexedDB write, local project-storage write, or post-import UI refresh fails, the importer attempts to restore the previous project and asset state; it reports explicitly if rollback itself is incomplete.
-- The archive is limited to 64 MB. Individual image/audio assets retain the existing 2 MB import limit.
+- The archive is limited to 64 MB. Individual image/audio assets retain the existing 2 MB import limit. This is intentionally lower than the 1 GiB GLB import ceiling: accepting a large model does not guarantee it can be included in a single in-memory project backup. Large-project streaming backup is not yet implemented.
 - This is a project source/asset backup, not a standalone compiled game build. A portable runtime build/export pipeline remains future work.
 - Browser storage is still local to each device; export backups regularly before clearing browser data.
 
