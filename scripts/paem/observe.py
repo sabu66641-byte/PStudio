@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 API = "https://api.github.com"
+PAGE_SIZE = 100
+MAX_PAGES = 10
 
 
 def api_get(path: str, token: str | None) -> Any:
@@ -26,6 +28,24 @@ def api_get(path: str, token: str | None) -> Any:
     )
     with urllib.request.urlopen(request, timeout=20) as response:
         return json.loads(response.read().decode("utf-8"))
+
+
+def api_list(path: str, token: str | None) -> tuple[list[dict[str, Any]], bool]:
+    items: list[dict[str, Any]] = []
+    truncated = False
+    for page in range(1, MAX_PAGES + 1):
+        separator = "&" if "?" in path else "?"
+        batch = api_get(
+            f"{path}{separator}per_page={PAGE_SIZE}&page={page}",
+            token,
+        )
+        if not isinstance(batch, list):
+            raise ValueError(f"Expected a list response for {path}")
+        items.extend(batch)
+        if len(batch) < PAGE_SIZE:
+            return items, truncated
+    truncated = True
+    return items, truncated
 
 
 def compact_pr(item: dict[str, Any]) -> dict[str, Any]:
@@ -74,9 +94,9 @@ def main() -> int:
         return 2
 
     try:
-        prs = api_get(f"/repos/{repository}/pulls?state=all&per_page=100", token)
-        issues = api_get(f"/repos/{repository}/issues?state=open&per_page=100", token)
-        runs = api_get(f"/repos/{repository}/actions/runs?per_page=30", token)
+        prs, prs_truncated = api_list(f"/repos/{repository}/pulls?state=all", token)
+        issues, issues_truncated = api_list(f"/repos/{repository}/issues?state=open", token)
+        runs_response = api_get(f"/repos/{repository}/actions/runs?per_page=30", token)
         main_ref = api_get(f"/repos/{repository}/git/ref/heads/main", token)
     except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError) as exc:
         print(f"GitHub observation failed: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -91,7 +111,15 @@ def main() -> int:
         "pull_requests": [compact_pr(x) for x in prs],
         "open_pull_requests": [compact_pr(x) for x in prs if x.get("state") == "open"],
         "open_issues": [compact_issue(x) for x in issue_only],
-        "recent_workflow_runs": [compact_run(x) for x in (runs.get("workflow_runs") or [])],
+        "recent_workflow_runs": [
+            compact_run(x) for x in (runs_response.get("workflow_runs") or [])
+        ],
+        "collection": {
+            "pull_requests_truncated": prs_truncated,
+            "open_issues_truncated": issues_truncated,
+            "max_pages_per_collection": MAX_PAGES,
+            "page_size": PAGE_SIZE,
+        },
         "policy": {
             "one_task_per_cycle": True,
             "max_changed_files": 12,
@@ -109,8 +137,9 @@ def main() -> int:
         stream.write("\n/.paem-runtime/\n/paem-result.md\n/codex-final.md\n")
     print(
         f"Observed main={snapshot['main_sha']}, "
-        f"open_prs={len(prs)}, open_issues={len(issue_only)}, "
-        f"workflow_runs={len(snapshot['recent_workflow_runs'])}"
+        f"pull_requests={len(prs)}, open_issues={len(issue_only)}, "
+        f"workflow_runs={len(snapshot['recent_workflow_runs'])}, "
+        f"truncated={prs_truncated or issues_truncated}"
     )
     return 0
 
