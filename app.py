@@ -3583,8 +3583,8 @@ def _ps_symbol_at_offset(source, typed_ir, offset):
     except (TypeError, ValueError):
         raise ValueError("offset はUTF-16コード単位の整数で指定してください。")
     prefix = source.encode("utf-16-le")[:offset * 2].decode("utf-16-le", errors="ignore")
-    line = prefix.count("\\n")
-    character = len(prefix.rsplit("\\n", 1)[-1].encode("utf-16-le")) // 2
+    line = prefix.count("\n")
+    character = len(prefix.rsplit("\n", 1)[-1].encode("utf-16-le")) // 2
     for reference in typed_ir.get("references", []):
         source_range = reference.get("range", {})
         start = source_range.get("start", {})
