@@ -670,12 +670,16 @@ async function capturePGEIAlternative() {
       pgei.dispose();
       const graphicsModule = await import("/static/pstudio_graphics_ps_command_runtime.mjs?v=20261202-pgei-sky-palette-v2");
       const waterFallbacks = [];
+      const extendedGraphFeatures = Object.freeze({
+        shadows: true, depth: false, water: true, fog: true,
+        gi: true, volumetrics: true, post: true
+      });
       const waterRenderer = graphicsModule.createPStudioPSCommandRenderer({
         legacyCanvas,
         enableRenderGraph: true,
         enableTimestampQuery: true,
         getPVCS: () => window.PStudioPVCS || null,
-        getGraphFeatures: () => ({ shadows: true, depth: false, water: true }),
+        getGraphFeatures: () => extendedGraphFeatures,
         allowStudioEnvironment: true,
         isProtectedEnvironmentActive: false,
         getAtmosphereState: () => ({}),
@@ -725,6 +729,7 @@ async function capturePGEIAlternative() {
         waterPreview = {
           compatible: waterCompatibility.compatible,
           accepted: waterAccepted,
+          enabledGraphFeatures: extendedGraphFeatures,
           meanLuminance: waterCapture.meanLuminance,
           luminanceStdDev: waterCapture.luminanceStdDev,
           uniqueColorCount: waterCapture.uniqueColorCount,
@@ -926,6 +931,10 @@ assert.equal(alternative.waterPreview.compatible, true,
   "The explicit single-planar-water scene must pass PGEI feature preflight.");
 assert.equal(alternative.waterPreview.accepted, true,
   "The enabled water Render Graph must accept a real water scene.");
+assert.deepEqual(alternative.waterPreview.enabledGraphFeatures, {
+  shadows: true, depth: false, water: true, fog: true,
+  gi: true, volumetrics: true, post: true
+}, "The extended feature preview must run the opt-in water, fog, GI, volumetric and post passes together.");
 assert.ok(alternative.waterPreview.meanLuminance > 0.015 &&
   alternative.waterPreview.luminanceStdDev > 0.015 &&
   alternative.waterPreview.uniqueColorCount > 32,
