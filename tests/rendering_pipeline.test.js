@@ -998,6 +998,9 @@ test('runtime and Editor preview use ECS Scene Components for scripts, sprite bo
   assert.ok(engine.includes('astForScript(sceneScriptFile(object))'));
   assert.ok(engine.includes('astForScript(sceneScriptFile(o))'));
   assert.ok(engine.includes('sceneSpriteConfig(object)'));
+  assert.ok(engine.includes('const orderedObjects=(sceneObjects||[])'));
+  assert.ok(engine.includes('(Number(a.sprite.layer)||0)-(Number(b.sprite.layer)||0)'));
+  assert.ok(engine.includes('(Number(a.sprite.sortOrder)||0)-(Number(b.sprite.sortOrder)||0)'));
   assert.ok(engine.includes('sceneObjectBounds2D(a)'));
   assert.ok(engine.includes('sceneCollider2DEnabled(o)'));
   assert.ok(engine.includes('sceneRenderableAsset(object)'));
