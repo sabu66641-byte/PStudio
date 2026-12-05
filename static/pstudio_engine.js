@@ -401,6 +401,12 @@ function callBuiltin(c, name, a) {
       case 'play_sprite_animation': if(a.length===2&&Array.isArray(a[0])){const Animation=window.PStudio2D?.SpriteAnimation2D;if(!Animation)throw new PsRuntimeError('PStudio 2D animation module is unavailable.');const frames=a[0].map(sprite=>({sprite:String(sprite),duration:Math.max(0.001,finite(a[1]))}));spriteAnimations.set(String(o.id),new Animation(frames,{loop:true}));return true;} break;
       case 'play_sprite_animation_once': if(a.length===2&&Array.isArray(a[0])){const Animation=window.PStudio2D?.SpriteAnimation2D;if(!Animation)throw new PsRuntimeError('PStudio 2D animation module is unavailable.');const frames=a[0].map(sprite=>({sprite:String(sprite),duration:Math.max(0.001,finite(a[1]))}));spriteAnimations.set(String(o.id),new Animation(frames,{loop:false}));return true;} break;
       case 'stop_sprite_animation': if(!a.length)return spriteAnimations.delete(String(o.id)); break;
+      case 'physics_create_body_2d': if(a.length===6){const api=window.PStudio2D;if(!api?.physicsCreateBody2D)throw new PsRuntimeError('PStudio 2D physics module is unavailable.');return api.physicsCreateBody2D(String(a[0]),a[1],a[2],a[3],a[4],a[5]);} break;
+      case 'physics_destroy_body_2d': if(a.length===1)return window.PStudio2D?.physicsDestroyBody2D?.(String(a[0]))??false; break;
+      case 'physics_set_velocity_2d': if(a.length===3)return window.PStudio2D?.physicsSetVelocity2D?.(String(a[0]),a[1],a[2])??false; break;
+      case 'physics_apply_force_2d': if(a.length===3)return window.PStudio2D?.physicsApplyForce2D?.(String(a[0]),a[1],a[2])??false; break;
+      case 'physics_step_2d': if(a.length===1)return window.PStudio2D?.physicsWorld?.step?.(a[0])??null; break;
+      case 'physics_get_state_2d': if(a.length===1)return window.PStudio2D?.physicsGetState2D?.(String(a[0]))??[]; break;
       case 'find_path_2d': if(a.length===5){const map=window.PStudio2D?.getTileMap?.(String(a[0]));if(!map)return [];const Navigation=window.PStudio2D?.NavigationGrid2D;if(!Navigation)return [];return Navigation.findPath(map,{x:a[1],y:a[2]},{x:a[3],y:a[4]}).map(point=>[point.x,point.y]);} break;
       case 'tilemap_set': if(a.length===4){const map=window.PStudio2D?.createTileMap?.(String(a[0]));if(!map)throw new PsRuntimeError('PStudio TileMap module is unavailable.');map.setTile(a[1],a[2],a[3]);return true;} break;
       case 'tilemap_get': if(a.length===3){return window.PStudio2D?.getTileMap?.(String(a[0]))?.getTile(a[1],a[2])??0;} break;
@@ -1277,7 +1283,7 @@ function callBuiltin(c, name, a) {
       if(!window.PStudioECSScript)throw new PsRuntimeError('PStudio ECS Script Runtime bridge is unavailable.');
       window.PStudioECS?.syncSceneObjects?.(sceneObjects || []);
       window.syncEcsSceneMaterials?.();
-      spriteAnimations.clear();runtime={running:true,asts:data.scripts,contexts:new Map(),nextLandSequence:0,requires3D:needs3D,ecsSystemIds:[],ecsComponentTypes:[]};collisionPairs=new Set();collision3DPairs=new Set();window.PStudioECSCollision?.clear?.();window.PStudioECSAudio?.clear?.();lastTime=0;
+      spriteAnimations.clear();window.PStudio2D?.resetPhysicsWorld2D?.();runtime={running:true,asts:data.scripts,contexts:new Map(),nextLandSequence:0,requires3D:needs3D,ecsSystemIds:[],ecsComponentTypes:[]};collisionPairs=new Set();collision3DPairs=new Set();window.PStudioECSCollision?.clear?.();window.PStudioECSAudio?.clear?.();lastTime=0;
       if(typeof window.PStudioECSTime?.start!=='function')throw new PsRuntimeError('PStudio ECS Time bridge is unavailable.');
       window.PStudioECSTime.start();
       window.PStudioECSScript.sync(sceneObjects || []);
@@ -1292,7 +1298,7 @@ function callBuiltin(c, name, a) {
     } catch(err) {cleanupEcsRuntime();window.PStudioECS?.clearSceneObjects?.();window.PStudioECSInspector?.refresh?.();setOutput?.(`Game start failed: ${err.message}`,'error');}
   }
   function stopGame() {
-    if(raf)cancelFrame(raf);raf=0;if(runtime)runtime.running=false;cleanupEcsRuntime();runtime=null;stopAllOwnerAudio();window.PStudioECSAudio?.clear?.();collisionPairs.clear();collision3DPairs.clear();window.PStudioECSCollision?.clear?.();keys.clear();touchActive=false;activePointerId=null;resetVirtualControls();setTouchControlsEnabled(false);
+    if(raf)cancelFrame(raf);raf=0;if(runtime)runtime.running=false;cleanupEcsRuntime();runtime=null;window.PStudio2D?.resetPhysicsWorld2D?.();stopAllOwnerAudio();window.PStudioECSAudio?.clear?.();collisionPairs.clear();collision3DPairs.clear();window.PStudioECSCollision?.clear?.();keys.clear();touchActive=false;activePointerId=null;resetVirtualControls();setTouchControlsEnabled(false);
     $('engine-play')?.removeAttribute('disabled');$('engine-stop')?.setAttribute('disabled','disabled');
     window.PStudioECSStreaming?.clear?.();
     window.PStudioECSVisualFX?.clear?.();

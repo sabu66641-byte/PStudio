@@ -174,3 +174,79 @@ test('2D runtime integrates the camera transform and exposes PS camera control',
   assert.ok(engine.includes("case 'set_camera_2d': if(a.length===3)"));
   assert.ok(app.includes('"set_camera_2d": 3'));
 });
+
+test('PhysicsWorld2D resolves dynamic box collisions against static ground deterministically', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:600},fixedTimeStep:1/120});
+  const ground = world.createBody({type:'static',x:0,y:100,shape:{type:'box',width:300,height:20}});
+  const box = world.createBody({type:'dynamic',x:0,y:0,shape:{type:'box',width:20,height:20},restitution:0});
+  let began = 0;
+  world.onCollision(event => { if(event.type==='begin'&&event.bodyA===ground||event.type==='begin'&&event.bodyB===ground) began++; });
+  for(let i=0;i<120;i++)world.step(1/60);
+  assert.ok(box.y < 91, 'body should not fall through the ground');
+  assert.ok(Math.abs(box.vy) < 2, 'resting body should lose downward velocity');
+  assert.ok(began >= 1);
+});
+
+test('PhysicsWorld2D supports circle-circle contacts, sensors and post-step callbacks', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0}});
+  const a = world.createBody({x:0,y:0,shape:{type:'circle',radius:10},sensor:true});
+  const b = world.createBody({x:15,y:0,shape:{type:'circle',radius:10}});
+  const events=[];
+  world.onCollision(event => events.push(event.type));
+  world.step(1/60);
+  assert.deepEqual(events,['begin']);
+  assert.equal(a.x,0);
+  assert.equal(b.x,15);
+  world.destroyBody(b);
+  world.step(1/60);
+  assert.ok(events.includes('end'));
+});
+
+test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive listener stepping', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0},maxBodies:2,maxSubSteps:2});
+  world.createBody({x:0,y:0,sensor:true,shape:{type:'circle',radius:10}});
+  world.createBody({x:5,y:0,shape:{type:'circle',radius:10}});
+  assert.throws(()=>world.createBody(),/body limit/);
+  let recursive=false;
+  world.onCollision(()=>{try{world.step(1/60)}catch(error){recursive=/recursively/.test(error.message)}});
+  const result=world.step(1);
+  assert.ok(result.substeps<=2);
+  assert.ok(result.droppedTime>=0);
+  assert.equal(recursive,true);
+});
+
+test('Named 2D physics API creates, steps, reads and destroys bodies', () => {
+  const api = load2D();
+  const id = api.physicsCreateBody2D('player',0,0,16,16,1);
+  assert.ok(id > 0);
+  api.physicsSetVelocity2D('player',10,0);
+  api.physicsWorld.step(1/60);
+  const state=api.physicsGetState2D('player');
+  assert.equal(state.length,4);
+  assert.ok(state[0]>0);
+  assert.equal(state[2],10);
+  assert.equal(api.physicsDestroyBody2D('player'),true);
+  assert.deepEqual(Array.from(api.physicsGetState2D('player')),[]);
+});
+
+test('PS runtime and semantic validator expose the same 2D physics API', () => {
+  const engine=fs.readFileSync(path.join(__dirname,'..','static','pstudio_engine.js'),'utf8');
+  const app=fs.readFileSync(path.join(__dirname,'..','app.py'),'utf8');
+  for(const name of ['physics_create_body_2d','physics_destroy_body_2d','physics_set_velocity_2d','physics_apply_force_2d','physics_step_2d','physics_get_state_2d']){
+    assert.ok(engine.includes("case '"+name+"'"));
+    assert.ok(app.includes('"'+name+'"'));
+  }
+});
+
+test('Physics reset clears bodies, listeners and deterministic IDs between Play sessions', () => {
+  const api=load2D();
+  const first=api.physicsCreateBody2D('player',0,0,16,16,1);
+  let calls=0;
+  api.physicsWorld.onCollision(()=>calls++);
+  api.resetPhysicsWorld2D();
+  const second=api.physicsCreateBody2D('player',0,0,16,16,1);
+  assert.equal(first,second);
+  assert.deepEqual(Array.from(api.physicsGetState2D('player')).slice(0,2),[0,0]);
+  api.physicsWorld.step(1/60);
+  assert.equal(calls,0);
+});
