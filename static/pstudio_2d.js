@@ -491,9 +491,10 @@
   function physicsSetVelocity2D(name,x,y){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.setVelocity(body,x,y);return true;}
   function physicsApplyForce2D(name,x,y){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.applyForce(body,x,y);return true;}
   function physicsGetState2D(name){const body=physicsHandles.get(String(name||''));return body?[body.x,body.y,body.vx,body.vy]:[];}
+  function resetPhysicsWorld2D(){physicsHandles.clear();physicsWorld.clear();return true;}
   window.PStudio2D=Object.freeze({
     Camera2D,TileMap2D,SpriteAnimation2D,SpatialHash2D,PhysicsWorld2D,NavigationGrid2D,
-    computePixelPerfectViewport,drawLights,physicsWorld,physicsCreateBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsApplyForce2D,physicsGetState2D,
+    computePixelPerfectViewport,drawLights,physicsWorld,resetPhysicsWorld2D,physicsCreateBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsApplyForce2D,physicsGetState2D,
     getCamera:()=>camera,
     createCamera:options=>new Camera2D(options),
     createTileMap,getTileMap,removeTileMap,setTileAsset,getTileAsset,
