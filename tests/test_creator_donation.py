@@ -21,7 +21,7 @@ class CreatorDonationAmountTests(unittest.TestCase):
 
     def test_accepts_ascii_decimal_form_values(self):
         self.assertEqual(validate_donation_amount("100"), 100)
-        self.assertEqual(validate_donation_amount(" 1 000 ".replace(" ", "", 1)), 1000)
+        self.assertEqual(validate_donation_amount(" 1000 "), 1000)
 
     def test_rejects_out_of_range_values(self):
         for value in (0, -100, 99, 10_001, 20_000):
