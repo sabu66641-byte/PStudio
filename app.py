@@ -1402,7 +1402,7 @@ def validate_ast(tree, allow_game=False, external_components=None):
                 continue
             if typ == "FunctionDef":
                 function_env = dict(game_globals) if allow_game else {}
-                function_env.update({p: None for p in node.get("params", [])})
+                function_env.update({p: ("float" if allow_game and p == "dt" else None) for p in node.get("params", [])})
                 block(node.get("body", []), function_env, loop_depth=0, function_depth=function_depth + 1, typed_env={name: kind for name, kind in game_globals.items() if kind in ('int', 'float', 'bool', 'string')} if allow_game else {})
                 previous = typ
                 continue
