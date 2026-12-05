@@ -1,0 +1,117 @@
+name: P.A.E.M. autonomous development cycle
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: paem-autonomous-cycle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  actions: read
+
+jobs:
+  develop:
+    name: Observe, analyze, plan, develop and verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out main without persisting credentials
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check required repository secrets
+        id: credentials
+        shell: bash
+        env:
+          OPENAI_API_KEY: ${ secrets.OPENAI_API_KEY }}
+          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+        run: |
+          if [[ -n "$OPENAI_API_KEY" && -n "$PAEM_GITHUB_TOKEN" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::P.A.E.M. is installed but inactive. Configure OPENAI_API_KEY and PAEM_GITHUB_TOKEN as repository secrets."
+          fi
+
+      - name: Observe main, open PRs, issues and recent CI
+        if: steps.credentials.outputs.enabled == 'true'
+        env:
+          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${ github.repository }}
+        run: python scripts/paem/observe.py
+
+      - name: Install the repository test environment
+        if: steps.credentials.outputs.enabled == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          npm install --package-lock=false --ignore-scripts --no-audit --no-fund
+
+      - name: Run P.A.E.M. bounded engineering cycle
+        if: steps.credentials.outputs.enabled == 'true'
+        id: paem
+        uses: openai/codex-action@v1
+        with:
+          openai-api-key: ${ secrets.OPENAI_API_KEY }}
+          prompt-file: .github/paem/PROMPT.md
+          output-file: codex-final.md
+          permission-profile: ":workspace"
+          safety-strategy: drop-sudo
+
+      - name: Validate patch scope and run regression suites
+        if: steps.credentials.outputs.enabled == 'true'
+        shell: bash
+        run: |
+          test -s paem-result.md || {
+            echo "::error::P.A.E.M. did not produce paem-result.md"
+            exit 1
+          }
+          git add -N .
+          git diff --check
+          python scripts/paem/validate_diff.py
+          if [[ -z "$(git diff --name-only)" ]]; then
+            echo "No source change produced; this cycle ends without a PR."
+            exit 0
+          fi
+          python -m unittest discover -s tests -p "test_*.py" -v
+          node --test tests/*.test.js
+
+      - name: Publish a draft PR for P.U.C.M. audit
+        if: steps.credentials.outputs.enabled == 'true'
+        shell: bash
+        env:
+          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+          GH_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+          REPOSITORY: ${ github.repository }}
+          RUN_ID: ${ github.run_id }}
+          RUN_ATTEMPT: ${ github.run_attempt }}
+        run: |
+          if [[ -z "$(git diff --name-only)" ]]; then
+            echo "No changes to publish."
+            exit 0
+          fi
+          rm -rf .paem-runtime paem-result.md codex-final.md
+          git add -A
+          git diff --cached --check
+          git config user.name "P.A.E.M. Automation"
+          git config user.email "paem-automation@users.noreply.github.com"
+          git checkout -b "paem/$RUN_ID-$RUN_ATTEMPT"
+          git commit -m "feat(paem): autonomous improvement $RUN_ID"
+          AUTH="$(printf 'x-access-token:%s' "$PAEM_GITHUB_TOKEN" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" push -u origin "paem/$RUN_ID-$RUN_ATTEMPT"
+          gh pr create \
+            --repo "$REPOSITORY" \
+            --base main \
+            --head "paem/$RUN_ID-$RUN_ATTEMPT" \
+            --draft \
+            --title "[P.A.E.M.] Autonomous improvement $RUN_ID" \
+            --body "P.A.E.M. completed one bounded development cycle. This PR is intentionally draft until P.U.C.M. completes its independent audit. See the workflow run for the execution report."
