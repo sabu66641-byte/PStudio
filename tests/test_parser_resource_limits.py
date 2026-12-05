@@ -37,7 +37,7 @@ class ParserResourceLimitTests(unittest.TestCase):
         self.assertEqual(expression["right"]["op"], "**")
 
     def test_chained_unary_operators_are_parsed_without_recursive_descent(self):
-        source = "value = " + ("-" * 200) + "1\n"
+        source = "value = " + ("!" * 200) + "1\n"
         tree = app.parse(app.tokenize(source))
         expression = tree["body"][0]["value"]
         depth = 0
