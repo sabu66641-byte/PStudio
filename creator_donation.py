@@ -6,7 +6,7 @@ contribution records, provider webhook verification, idempotency, refunds, and
 guardian/legal review.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 MIN_DONATION_JPY = 100
@@ -23,9 +23,12 @@ class CreatorDonationOrder:
     """Validated one-time contribution terms; not a payment confirmation."""
 
     amount_jpy: int
-    currency: str = "JPY"
-    cadence: str = "one_time"
-    grants_entitlement: bool = False
+    currency: str = field(default="JPY", init=False)
+    cadence: str = field(default="one_time", init=False)
+    grants_entitlement: bool = field(default=False, init=False)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "amount_jpy", validate_donation_amount(self.amount_jpy))
 
 
 def validate_donation_amount(value: object) -> int:
