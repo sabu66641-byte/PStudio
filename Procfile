@@ -1,1 +1,1 @@
-web: gunicorn app:app --workers 1 --worker-class sync --timeout 30 --graceful-timeout 10 --max-requests 500 --max-requests-jitter 50 --limit-request-line 4094 --limit-request-fields 100 --limit-request-field_size 8190
+web: gunicorn app:app --workers 1 --worker-class sync --timeout 30 --graceful-timeout 10 --limit-request-line 4094 --limit-request-fields 100 --limit-request-field_size 8190
