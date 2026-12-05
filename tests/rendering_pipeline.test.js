@@ -2374,7 +2374,7 @@ test('2D runtime interleaves owner draw commands with scene sprites in stable so
   const drawScene = engine.slice(drawStart, drawEnd);
   assert.ok(drawScene.includes('for(const entry of orderedObjects)'));
   assert.ok(drawScene.includes('for(const draw of commandsByObject.get(object.id)||[])draw2DCommand(draw)'));
-  assert.ok(!drawScene.includes('for(const list of commandsByObject.values())'));
+  assert.ok(drawScene.includes('for(const list of commandsByObject.values())for(const draw of list)if(draw.type===\'light2d\')lights.push(draw)'));
   assert.ok(drawScene.includes('camera2D?.apply?.(ctx)'));
 });
 
