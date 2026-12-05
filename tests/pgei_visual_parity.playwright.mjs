@@ -14,7 +14,7 @@ const comparisonContract = Object.freeze({
   camera: { x: 6.2, y: 4.4, z: 8.6, targetX: 0, targetY: -0.1, targetZ: 0 },
   simulation: { timeSeconds: 0, deltaSeconds: 0, legacyDeltaSeconds: 0 },
   environmentPreset: "studio",
-  shadowAblation: true,
+  shadowAblation: false,
   colorMetric: "CIE76 (sRGB -> D65 Lab)",
   captureColorSpace: "RGBA8 browser canvas readback (sRGB-encoded)",
   legacyToneMapping: { mode: "ACESFilmicToneMapping", exposure: 1.12 },
@@ -478,7 +478,7 @@ async function capturePGEIAlternative() {
       // without the PGEI shadow pass so its ground-plane banding can be isolated.
       // The separate extended-feature test still exercises the shadow pass.
       const benchmarkGraphFeatures = Object.freeze({
-        shadows: false, depth: false, water: false, fog: false,
+        shadows: true, depth: false, water: false, fog: false,
         gi: false, volumetrics: false, post: false
       });
       const pgei = graphicsModule.createPStudioPSCommandRenderer({
@@ -1008,14 +1008,9 @@ assert.equal(result.pgei.deviceLosses.length, 0,
 assert.ok(result.pvcs.opaqueStageCpuSubmitSamples > 0 &&
   Number.isFinite(result.pvcs.opaqueStageCpuSubmitP95Ms),
   "PVCS must record PGEI opaque-pass CPU submission measurements without labelling them GPU time: " + JSON.stringify(result.pvcs));
-if (comparisonContract.shadowAblation) {
-  assert.equal(result.pvcs.shadowStageCpuSubmitSamples, 0,
-    "The shadow-ablation control must not submit PGEI shadow passes: " + JSON.stringify(result.pvcs));
-} else {
-  assert.ok(result.pvcs.shadowStageCpuSubmitSamples > 0 &&
-    Number.isFinite(result.pvcs.shadowStageCpuSubmitP95Ms),
-    "PVCS must record PGEI shadow-pass CPU submission measurements without labelling them GPU time: " + JSON.stringify(result.pvcs));
-}
+assert.ok(result.pvcs.shadowStageCpuSubmitSamples > 0 &&
+  Number.isFinite(result.pvcs.shadowStageCpuSubmitP95Ms),
+  "PVCS must record PGEI shadow-pass CPU submission measurements without labelling them GPU time: " + JSON.stringify(result.pvcs));
 assert.ok(Number.isFinite(result.visual.ssim) && result.visual.ssim >= -1 && result.visual.ssim <= 1, "SSIM must be a finite normalized value.");
 assert.ok(Number.isFinite(result.visual.meanDeltaE76) && result.visual.meanDeltaE76 >= 0, "CIE76 color difference must be recorded.");
 assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js visual parity exceeded the tolerated difference: " + JSON.stringify(result.visual));
