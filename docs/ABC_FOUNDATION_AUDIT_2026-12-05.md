@@ -122,7 +122,7 @@ PSを「C++に変換できるだけの簡易言語」に留めない。PSは読�
 - 2D/3D/AutoのView Modeがある。2D側はCanvas描画経路を持つ。
 - PSゲームAPIに`draw_rect`、`draw_circle`、`draw_sprite`がある。SpriteはAssetStoreの画像アセットを参照する。
 - `SpriteRenderer`は有効状態、画像参照、幅/高さ、色、形状、Layer、Sort Orderを保持するPersistent ECS Component。
-- 今回、Scene Sprite描画へLayer/Sort Orderを適用した。ただし、PSの一時的な`draw_rect`/`draw_circle`/`draw_sprite`コマンドはScene Sprite描画の後に別パスで描かれるため、全2D描画要素を一つのソート可能なRender Queueへ統合する作業は残る。
+- 今回、Scene Sprite描画へLayer/Sort Orderを適用し、Inspectorで両方を編集できるようにした。エディターの2Dプレビューと実行時Canvas描画のScene Sprite順序も揃えた。ただし、PSの一時的な`draw_rect`/`draw_circle`/`draw_sprite`コマンドはScene Sprite描画の後に別パスで描かれるため、全2D描画要素を一つのソート可能なRender Queueへ統合する作業は残る。
 - `Collider2D`はPersistent ECS Componentとして衝突有効状態を保持する。
 - 現在の衝突判定は矩形-矩形、円-円、円-矩形を中心とした重なり判定であり、衝突EnterイベントをPS callbackへ渡す。ペア探索はアクティブなColliderを二重ループで比較する方式で、Broad Phaseの空間分割はまだない。
 - ECS移行によりSprite/Colliderの設定保存は進んでいるが、これは2Dエンジン全体の完成を意味しない。
