@@ -699,11 +699,44 @@ function callBuiltin(c, name, a) {
   function updateCollisions() {
     const objs=(sceneObjects||[]).filter(o=>sceneCollider2DEnabled(o)&&window.PStudio3D?.isOwnerChunkActive?.(o.id)!==false);
     const now=new Set();
-    for(let i=0;i<objs.length;i++)for(let j=i+1;j<objs.length;j++){const a=objs[i],b=objs[j];if(collides(a,b)){const key=[a.id,b.id].sort().join('|');now.add(key);window.PStudioECSCollision?.observePair?.('2d',a,b);if(!collisionPairs.has(key)){dispatchCollision(a,b);dispatchCollision(b,a);}}}
+    const cellSize=128;
+    const maxCellsPerCollider=256;
+    const buckets=new Map();
+    const large=[];
+    const candidatePairs=new Map();
+    const addPair=(i,j)=>{
+      if(i===j)return;
+      const first=Math.min(i,j),second=Math.max(i,j);
+      candidatePairs.set(first+':'+second,[first,second]);
+    };
+    for(let index=0;index<objs.length;index++){
+      const bounds=sceneObjectBounds2D(objs[index]);
+      const minCellX=Math.floor(bounds.x/cellSize),maxCellX=Math.floor((bounds.x+bounds.w)/cellSize);
+      const minCellY=Math.floor(bounds.y/cellSize),maxCellY=Math.floor((bounds.y+bounds.h)/cellSize);
+      const cellCount=(maxCellX-minCellX+1)*(maxCellY-minCellY+1);
+      if(!Number.isFinite(cellCount)||cellCount>maxCellsPerCollider){large.push(index);continue;}
+      for(let y=minCellY;y<=maxCellY;y++)for(let x=minCellX;x<=maxCellX;x++){
+        const key=x+':'+y;
+        let bucket=buckets.get(key);if(!bucket){bucket=[];buckets.set(key,bucket);}
+        bucket.push(index);
+      }
+    }
+    for(const bucket of buckets.values()){
+      for(let i=0;i<bucket.length;i++)for(let j=i+1;j<bucket.length;j++)addPair(bucket[i],bucket[j]);
+    }
+    // Very large colliders use a bounded fallback path instead of flooding the grid.
+    for(const index of large)for(let other=0;other<objs.length;other++)if(index!==other)addPair(index,other);
+    const orderedPairs=[...candidatePairs.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    for(const [i,j] of orderedPairs){
+      const a=objs[i],b=objs[j];
+      if(!collides(a,b))continue;
+      const key=[String(a.id),String(b.id)].sort().join('|');
+      now.add(key);
+      window.PStudioECSCollision?.observePair?.('2d',a,b);
+      if(!collisionPairs.has(key)){dispatchCollision(a,b);dispatchCollision(b,a);}
+    }
     collisionPairs=now;
   }
-
-  // 3D AABB collision is isolated from the existing 2D collider system.
   function bounds3D(command) {
     const x=Number(command.x)||0, y=Number(command.y)||0, z=Number(command.z)||0;
     let hx=0,hy=0,hz=0;
