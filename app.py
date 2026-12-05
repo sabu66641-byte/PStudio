@@ -427,6 +427,12 @@ class ExpressionParser:
         tok = self.consume(expected_type, expected_value)
         if tok is None:
             wanted = expected_value or expected_type or "トークン"
+            current = self.peek()
+            if current:
+                raise Exception(
+                    f"構文エラー (行 {current['line']}, 列 {current.get('column', 1)}): "
+                    f"{wanted} が必要ですが '{current['value']}' が見つかりました。"
+                )
             raise Exception(f"構文エラー: {wanted} が必要です。")
         return tok
 
@@ -437,7 +443,7 @@ class ExpressionParser:
         node = self.parse_or()
         if not self.at_end():
             tok = self.peek()
-            raise Exception(f"構文エラー (行 {tok['line']}): 未対応または不正なトークン '{tok['value']}' があります。")
+            raise Exception(f"構文エラー (行 {tok['line']}, 列 {tok.get('column', 1)}): 未対応または不正なトークン '{tok['value']}' があります。")
         return node
 
     # Lowest -> highest precedence.
@@ -592,7 +598,7 @@ class ExpressionParser:
             self.expect("RPAREN")
             return node
 
-        raise Exception(f"構文エラー (行 {tok['line']}): 式として解釈できない '{tok['value']}' があります。")
+        raise Exception(f"構文エラー (行 {tok['line']}, 列 {tok.get('column', 1)}): 式として解釈できない '{tok['value']}' があります。")
 
 
 # ====================================================
