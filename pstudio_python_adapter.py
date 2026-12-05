@@ -4,8 +4,10 @@ The adapter parses and compiles source but never executes user-authored Python.
 """
 import ast
 import base64
+import importlib.util
 import marshal
 import re
+import struct
 import sys
 
 
@@ -94,12 +96,20 @@ def compile_python_source(source, filename="main.py"):
             syntax_tree, safe_name, "exec",
             dont_inherit=True, optimize=0,
         )
-        artifact = marshal.dumps(code_object)
+        source_bytes = source.encode('utf-8')
+        # PEP 552 unchecked-hash pyc header: magic, flags, source hash.
+        artifact = (
+            importlib.util.MAGIC_NUMBER
+            + struct.pack('<I', 3)
+            + importlib.util.source_hash(source_bytes)
+            + marshal.dumps(code_object)
+        )
         return {
             "success": True,
             "language": "python",
             "backend": "cpython-bytecode",
-            "artifact_format": "cpython-marshal-v1",
+            "artifact_format": "cpython-pyc-hash-v1",
+            "artifact_filename": safe_name + "c",
             "python_version": ".".join(str(part) for part in sys.version_info[:3]),
             "python_magic": importlib.util.MAGIC_NUMBER.hex(),
             "requires_same_python_minor": True,
@@ -122,5 +132,3 @@ def compile_python_source(source, filename="main.py"):
             }],
         }
 
-
-import importlib.util
