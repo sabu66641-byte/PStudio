@@ -193,10 +193,10 @@ class CompilerScopeRegressionTests(unittest.TestCase):
 
     def test_generated_cpp_qualifies_standard_library_symbols(self):
         source = (
-            'values = [1, 2]\\n'
-            'message = "ready"\\n'
-            'ps len(values)\\n'
-            'ps message\\n'
+            'values = [1, 2]\n'
+            'message = "ready"\n'
+            'ps len(values)\n'
+            'ps message\n'
         )
         tree = app.parse(app.tokenize(source))
         app.validate_ast(tree)
