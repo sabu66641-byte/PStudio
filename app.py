@@ -3555,6 +3555,7 @@ def analyze_ps_source():
             "ir_version": typed_ir["version"],
             "symbols": typed_ir["symbols"],
             "source_map": typed_ir["source_map"],
+            "references": typed_ir["references"],
         })
     except Exception as exc:
         return jsonify({
@@ -3563,6 +3564,95 @@ def analyze_ps_source():
             "filename": source_name,
             "diagnostics": [_ps_diagnostic_from_exception(exc)],
         })
+
+
+
+def _ps_editor_ir_for_request(data):
+    source = data.get("code", "")
+    source_name = data.get("filename") or "main.ps"
+    if not isinstance(source, str) or not isinstance(source_name, str):
+        raise ValueError("code と filename は文字列で指定してください。")
+    if source_size_bytes(source) > MAX_PS_SOURCE_BYTES:
+        raise OverflowError("ソースコードの上限を超えています。")
+    return source, build_typed_ir(parse(tokenize(source)), allow_game=True, source_name=source_name)
+
+
+def _ps_symbol_at_offset(source, typed_ir, offset):
+    try:
+        offset = max(0, min(len(source.encode("utf-16-le")) // 2, int(offset)))
+    except (TypeError, ValueError):
+        raise ValueError("offset はUTF-16コード単位の整数で指定してください。")
+    prefix = source.encode("utf-16-le")[:offset * 2].decode("utf-16-le", errors="ignore")
+    line = prefix.count("\\n")
+    character = len(prefix.rsplit("\\n", 1)[-1].encode("utf-16-le")) // 2
+    for reference in typed_ir.get("references", []):
+        source_range = reference.get("range", {})
+        start = source_range.get("start", {})
+        end = source_range.get("end", {})
+        if start.get("line") == line and start.get("character", 0) <= character <= end.get("character", 0):
+            symbol = next((item for item in typed_ir.get("symbols", []) if item.get("id") == reference.get("symbol_id")), None)
+            if symbol:
+                return symbol
+    return None
+
+
+@app.route("/definition", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def ps_go_to_definition():
+    data = request.get_json(silent=True) or {}
+    try:
+        source, typed_ir = _ps_editor_ir_for_request(data)
+        symbol = _ps_symbol_at_offset(source, typed_ir, data.get("offset", 0))
+    except OverflowError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 413
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    if not symbol:
+        return jsonify({"success": False, "error": "カーソル位置に解決可能なPSシンボルがありません。"}), 404
+    return jsonify({"success": True, "symbol": symbol, "target": symbol.get("declaration_range")})
+
+
+@app.route("/references", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def ps_find_references():
+    data = request.get_json(silent=True) or {}
+    try:
+        source, typed_ir = _ps_editor_ir_for_request(data)
+        symbol = _ps_symbol_at_offset(source, typed_ir, data.get("offset", 0))
+    except OverflowError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 413
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    if not symbol:
+        return jsonify({"success": False, "error": "カーソル位置に解決可能なPSシンボルがありません。"}), 404
+    locations = [item for item in typed_ir.get("references", []) if item.get("symbol_id") == symbol.get("id")]
+    return jsonify({"success": True, "symbol": symbol, "references": locations})
+
+
+@app.route("/rename", methods=["POST"])
+@limit_source_processing_rate
+@limit_source_processing_concurrency
+def ps_rename_symbol():
+    data = request.get_json(silent=True) or {}
+    new_name = data.get("new_name", "")
+    if not isinstance(new_name, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", new_name):
+        return jsonify({"success": False, "error": "new_name は英数字とアンダースコアからなるPS識別子で指定してください。"}), 400
+    try:
+        _validate_cpp_identifier(new_name, 1)
+        source, typed_ir = _ps_editor_ir_for_request(data)
+        symbol = _ps_symbol_at_offset(source, typed_ir, data.get("offset", 0))
+    except OverflowError as exc:
+        return jsonify({"success": False, "error": str(exc)}), 413
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 400
+    if not symbol:
+        return jsonify({"success": False, "error": "カーソル位置に解決可能なPSシンボルがありません。"}), 404
+    if any(item.get("name") == new_name and item.get("scope") == symbol.get("scope") and item.get("id") != symbol.get("id") for item in typed_ir.get("symbols", [])):
+        return jsonify({"success": False, "error": "同じスコープに同名のシンボルが存在します。"}), 409
+    edits = [{"range": item["range"], "newText": new_name} for item in typed_ir.get("references", []) if item.get("symbol_id") == symbol.get("id")]
+    return jsonify({"success": True, "symbol": symbol, "new_name": new_name, "edits": edits, "edit_count": len(edits)})
 
 
 @app.route("/complete", methods=["POST"])
