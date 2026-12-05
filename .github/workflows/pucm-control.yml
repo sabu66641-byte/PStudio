@@ -5,10 +5,9 @@ on:
     workflows: ["PStudio checks"]
     types: [completed]
     branches: [main]
-  workflow_dispatch:
 
 concurrency:
-  group: pucm-control-${ github.event.workflow_run.head_sha || github.run_id }}
+  group: pucm-control
   cancel-in-progress: false
 
 permissions:
@@ -19,7 +18,7 @@ permissions:
 jobs:
   control:
     name: Audit and conditionally integrate a P.A.E.M. PR
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request')
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -59,7 +58,7 @@ jobs:
         if: steps.find_pr.outputs.eligible == 'true'
         uses: actions/checkout@v7
         with:
-          ref: refs/pull/${ steps.find_pr.outputs.number }}/merge
+          ref: refs/pull/${{ steps.find_pr.outputs.number }}/merge
           fetch-depth: 0
           persist-credentials: false
 
@@ -72,8 +71,8 @@ jobs:
         id: credentials
         shell: bash
         env:
-          OPENAI_API_KEY: ${ secrets.OPENAI_API_KEY }}
-          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          PAEM_GITHUB_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
         run: |
           if [[ -n "$OPENAI_API_KEY" && -n "$PAEM_GITHUB_TOKEN" ]]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
@@ -86,7 +85,7 @@ jobs:
         if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true'
         uses: openai/codex-action@v1
         with:
-          openai-api-key: ${ secrets.OPENAI_API_KEY }}
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
           prompt-file: .github/pucm/REVIEW_PROMPT.md
           output-file: pucm-review.json
           output-schema-file: .github/pucm/review.schema.json
@@ -107,12 +106,12 @@ jobs:
       - name: Mark PR ready and verify all merge invariants
         if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true' && steps.review_gate.outputs.decision == 'approve'
         env:
-          GH_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
-          PAEM_GITHUB_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${ github.repository }}
-          PR_NUMBER: ${ steps.find_pr.outputs.number }}
-          CI_HEAD_SHA: ${ steps.find_pr.outputs.head_sha }}
-          CI_RUN_ID: ${ github.event.workflow_run.id }}
+          GH_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
+          PAEM_GITHUB_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.find_pr.outputs.number }}
+          CI_HEAD_SHA: ${{ steps.find_pr.outputs.head_sha }}
+          CI_RUN_ID: ${{ github.event.workflow_run.id }}
         run: |
           gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
           python scripts/pucm/merge_gate.py
@@ -120,7 +119,7 @@ jobs:
       - name: Automatically integrate approved P.A.E.M. change
         if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true' && steps.review_gate.outputs.decision == 'approve'
         env:
-          GH_TOKEN: ${ secrets.PAEM_GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${ github.repository }}
-          PR_NUMBER: ${ steps.find_pr.outputs.number }}
+          GH_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ steps.find_pr.outputs.number }}
         run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
