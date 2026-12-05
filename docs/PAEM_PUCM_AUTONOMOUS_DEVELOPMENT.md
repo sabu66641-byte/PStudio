@@ -45,7 +45,7 @@ Create these as GitHub repository Actions secrets. Optional repository Actions v
 
 1. This first implementation uses Codex's engineering agent for bounded task selection and code changes. PACF's deep reinforcement learning is not implemented or trained here. The learning log is a later evidence store; a real DRL policy requires a defined state/action/reward model, reproducible offline evaluation, and protection against reward hacking.
 2. The initial cycle is scheduled every 15 minutes, not a continuously running process. GitHub Actions starts independent cloud jobs and persists state in GitHub.
-3. Conflict resolution is fail-closed: conflicted PRs remain unmerged. A later phase may add a dedicated rebase/remediation worker with its own tests and bounded authority.
+3. P.U.C.M. has a separate scheduled conflict-remediation worker. It attempts a normal non-force merge of main into an eligible paem/ branch, and uses a network-isolated Codex worker only for recorded conflict paths. It refuses protected paths, binary conflicts, unresolved markers, unrelated edits, failed tests, and force-pushes. If a conflict cannot be resolved safely, the PR remains unmerged.
 4. Automatic integration depends on repository token permissions and repository rules. If branch protection requires a human approval, the merge command will fail rather than bypass it.
 5. A green CI and model review do not prove real-device GPU behavior, production safety, or commercial readiness. Existing release gates remain authoritative.
 6. GitHub-hosted runners and model API usage have quotas and costs. The 15-minute schedule can create recurring usage after secrets are configured.
