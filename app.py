@@ -150,6 +150,19 @@ MAX_PS_SOURCE_BYTES = 512 * 1024
 MAX_PS_STDIN_BYTES = 128 * 1024
 MAX_DISCORD_CONTENT_CHARS = 2000
 
+# Public deployment safety gates. These remain fail-closed until a real OS-level
+# sandbox and authenticated per-tenant Discord control plane are implemented.
+UNSANDBOXED_PS_RUN_ENABLED = False
+PUBLIC_DISCORD_API_ENABLED = False
+
+
+def unavailable_public_runtime_feature(message):
+    return jsonify({
+        "success": False,
+        "enabled": False,
+        "error": message,
+    }), 503
+
 
 @app.errorhandler(413)
 def request_too_large(_error):
@@ -3514,6 +3527,14 @@ def run_code():
             "error": "標準入力の上限は128KBです。"
         }), 413
 
+    # Timeouts/output caps are not an OS sandbox. Never execute generated native
+    # binaries inside the public web worker until process, filesystem, network,
+    # memory, CPU and child-process isolation has passed its acceptance suite.
+    if not UNSANDBOXED_PS_RUN_ENABLED:
+        return unavailable_public_runtime_feature(
+            "公開環境でのps実行は一時停止中です。OSレベルの実行隔離が完了するまで、/compileでのC++17生成をご利用ください。"
+        )
+
     try:
         tokens = tokenize(source)
 
@@ -3611,182 +3632,38 @@ def run_code():
 
 
 # ====================================================
-# REST Discord API
+# REST Discord API — fail-closed public deployment
 # ====================================================
 
 @app.route("/discord/status", methods=["GET"])
 def discord_status():
-    bot = get_discord_bot()
-
-    if bot is None:
-        return jsonify({
-            "running": False
-        })
-
-    return jsonify({
-        "running": True
-    })
+    return unavailable_public_runtime_feature(
+        "Discord APIは、ユーザー認証・Bot所有権・テナント分離が実装されるまで公開環境では無効です。"
+    )
 
 
 @app.route("/discord/start", methods=["POST"])
 def discord_start():
-    if not PS_DISCORD_AVAILABLE:
-        return jsonify({
-            "success": False,
-            "error": "discord_runtime.py が利用できません。"
-        }), 500
-
-    data = request.get_json(
-        silent=True
-    ) or {}
-
-    token = data.get(
-        "token",
-        ""
+    # Do not read, retain, or pass through a caller-supplied Bot token.
+    return unavailable_public_runtime_feature(
+        "Discord Botの起動は、認証と所有権管理が実装されるまで無効です。"
     )
-
-    if not token:
-        return jsonify({
-            "success": False,
-            "error": "Bot Tokenが必要です。"
-        }), 400
-
-    existing = get_discord_bot()
-
-    if existing is not None:
-        return jsonify({
-            "success": True,
-            "message": "Discord Botはすでに起動しています。",
-            "reused": True
-        })
-
-    try:
-        bot = DiscordBot(
-            str(token)
-        )
-
-        set_discord_bot(bot)
-
-        def runner():
-            try:
-                bot.start(
-                    background=False
-                )
-
-            except Exception as e:
-                print(
-                    f"[REST Discord] {e}"
-                )
-
-            finally:
-                current = get_discord_bot()
-
-                if current is bot:
-                    set_discord_bot(None)
-
-        threading.Thread(
-            target=runner,
-            daemon=True
-        ).start()
-
-        return jsonify({
-            "success": True,
-            "message": "Discord Botを起動しました。",
-            "reused": False
-        })
-
-    except Exception as e:
-        set_discord_bot(None)
-
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
 
 
 @app.route("/discord/stop", methods=["POST"])
 def discord_stop():
-    bot = get_discord_bot()
-
-    if bot is None:
-        return jsonify({
-            "success": True,
-            "message": "Discord Botは起動していません。"
-        })
-
-    try:
-        bot.stop()
-
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
-
-    finally:
-        set_discord_bot(None)
-
-    return jsonify({
-        "success": True,
-        "message": "Discord Botを停止しました。"
-    })
+    # A caller must never be able to stop another user's process-global Bot.
+    return unavailable_public_runtime_feature(
+        "Discord Botの停止は、認証と所有権管理が実装されるまで無効です。"
+    )
 
 
 @app.route("/discord/send", methods=["POST"])
 def discord_send():
-    bot = get_discord_bot()
-
-    if bot is None:
-        return jsonify({
-            "success": False,
-            "error": "Discord Botが起動していません。"
-        }), 400
-
-    data = request.get_json(
-        silent=True
-    ) or {}
-
-    channel_id = data.get(
-        "channel_id"
+    # No shared Bot is reachable through the public HTTP API.
+    return unavailable_public_runtime_feature(
+        "Discordメッセージ送信は、認証と所有権管理が実装されるまで無効です。"
     )
-
-    content = data.get(
-        "content"
-    )
-
-    if channel_id is None:
-        return jsonify({
-            "success": False,
-            "error": "channel_id が必要です。"
-        }), 400
-
-    if content is None:
-        return jsonify({
-            "success": False,
-            "error": "content が必要です。"
-        }), 400
-
-    if len(str(content)) > MAX_DISCORD_CONTENT_CHARS:
-        return jsonify({
-            "success": False,
-            "error": "Discordメッセージは2000文字以内にしてください。"
-        }), 400
-
-    try:
-        bot.send_message(
-            str(channel_id),
-            str(content)
-        )
-
-        return jsonify({
-            "success": True
-        })
-
-    except Exception as e:
-        return jsonify({
-            "success": False,
-            "error": str(e)
-        }), 500
 
 
 # ====================================================
