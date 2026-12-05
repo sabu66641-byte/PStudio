@@ -636,8 +636,16 @@ function callBuiltin(c, name, a) {
     ctx.strokeStyle='#28313d';ctx.lineWidth=1;
     for(let x=0;x<canvas.width;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);ctx.stroke();}
     for(let y=0;y<canvas.height;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);ctx.stroke();}
-    for(const object of sceneObjects||[]){
-      const sprite=sceneSpriteConfig(object);
+    const orderedObjects=(sceneObjects||[])
+      .map((object,index)=>({object,index,sprite:sceneSpriteConfig(object)}))
+      .sort((a,b)=>
+        (Number(a.sprite.layer)||0)-(Number(b.sprite.layer)||0)||
+        (Number(a.sprite.sortOrder)||0)-(Number(b.sprite.sortOrder)||0)||
+        a.index-b.index
+      );
+    for(const entry of orderedObjects){
+      const object=entry.object;
+      const sprite=entry.sprite;
       if(sprite.enabled!==false){
         const img=sprite.spriteAsset?imageByName(sprite.spriteAsset):null;
         if(img)ctx.drawImage(img,object.x,object.y,sprite.width,sprite.height);
