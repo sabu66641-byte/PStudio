@@ -28,13 +28,12 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 - Remaining acceptance: a dedicated unprivileged sandbox worker; no inherited secrets; isolated temporary filesystem; deny-by-default network; CPU, memory, PID, file-size, descriptor, and wall-time limits; process-group/descendant termination; immutable runtime image; adversarial regression suite; deployment verification.
 - Release rule: do not re-enable /run until every acceptance item passes. A container name or timeout flag alone is not sufficient evidence of isolation.
 
-### P0-02 — Unauthenticated Discord control API with process-global Bot state
-- Status: CONFIRMED in main; MITIGATED IN PR #143 by disabling all four public endpoints.
-- Evidence: /discord/start, /discord/stop, /discord/send, and /discord/status were publicly reachable without authentication or ownership checks. Bot state was held in one process-global variable.
-- Impact: an arbitrary caller could attempt to start, stop, inspect, or send through a Bot shared by other visitors; the API did not establish which user owned the Bot or supplied token.
-- PR #143 change: each endpoint now fails closed with 503. The start stub does not read or retain a submitted token.
-- Remaining acceptance: per-user authorization, Bot ownership records, encrypted server-side secret storage, tenant-scoped lifecycle, token rotation/revocation, audit events, abuse limits, and multi-worker behavior tests.
-- Release rule: never restore process-global shared Bot controls. The API stays disabled until tenant isolation is implemented and tested.
+### P0-02 — Discord integration retired from product scope
+- Status: RESOLVED BY REMOVAL IN PR #143; no Discord Bot runtime or public control API is retained.
+- Evidence: the previous implementation exposed process-global Bot state without authenticated ownership. The normal PS interpreter also contained Discord-specific side effects.
+- PR #143 change: remove the Discord runtime module, interpreter built-ins, public routes, dependency, dedicated tests, and product documentation. Retain the general PS interpreter and its execution limits.
+- Remaining acceptance: none for the removed feature. If Discord is proposed again, treat it as a new feature requiring authentication, tenant ownership, secret management, rate limiting, and multi-worker isolation before implementation.
+- Release rule: do not reintroduce Discord Bot execution or public endpoints as part of the core engine.
 
 ### P0-03 — Process-tree and resource containment
 - Status: CONFIRMED as a gap in the current runner design; covered by P0-01 mitigation.
@@ -220,12 +219,12 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 ## P0 acceptance checklist for this PR
 
 - [x] Public /run no longer parses or launches native code in the default public application path.
-- [x] Public Discord status/start/stop/send endpoints fail closed with 503.
+- [x] Discord Bot runtime, PS side-effect built-ins, public routes, and dependency are removed.
 - [ ] Regression tests for all above endpoint behavior pass in CI.
 - [ ] PR #143 CI is green on the final head SHA.
 - [ ] Deployment configuration is inspected to confirm the public service is running the reviewed commit and not an older or manually overridden build.
 - [ ] A real OS-level sandbox is implemented and passes adversarial isolation tests before /run can be re-enabled.
-- [ ] Discord authentication and tenant ownership are implemented before any Discord endpoint can be re-enabled.
+- [x] Discord integration is out of product scope; any future reintroduction requires a new security review.
 - [ ] Edge-wide abuse/rate limiting is configured and load-tested.
 - [ ] Payment endpoints remain absent/disabled until the full provider-backed lifecycle and legal/guardian gates are passed.
 
