@@ -404,6 +404,7 @@ function callBuiltin(c, name, a) {
       case 'physics_create_body_2d': if(a.length===6){const api=window.PStudio2D;if(!api?.physicsCreateBody2D)throw new PsRuntimeError('PStudio 2D physics module is unavailable.');return api.physicsCreateBody2D(String(a[0]),a[1],a[2],a[3],a[4],a[5]);} break;
       case 'physics_destroy_body_2d': if(a.length===1)return window.PStudio2D?.physicsDestroyBody2D?.(String(a[0]))??false; break;
       case 'physics_set_velocity_2d': if(a.length===3)return window.PStudio2D?.physicsSetVelocity2D?.(String(a[0]),a[1],a[2])??false; break;
+      case 'physics_set_filter_2d': if(a.length===3)return window.PStudio2D?.physicsSetFilter2D?.(String(a[0]),a[1],a[2])??false; break;
       case 'physics_apply_force_2d': if(a.length===3)return window.PStudio2D?.physicsApplyForce2D?.(String(a[0]),a[1],a[2])??false; break;
       case 'physics_step_2d': if(a.length===1)return window.PStudio2D?.physicsWorld?.step?.(a[0])??null; break;
       case 'physics_get_state_2d': if(a.length===1)return window.PStudio2D?.physicsGetState2D?.(String(a[0]))??[]; break;
