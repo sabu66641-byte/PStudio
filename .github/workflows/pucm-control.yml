@@ -102,7 +102,7 @@ jobs:
             echo "decision=reject" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Mark PR ready and verify all merge invariants
+      - name: Mark PR ready, verify all invariants, and integrate the exact head
         if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true' && steps.review_gate.outputs.decision == 'approve'
         env:
           GH_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
@@ -116,10 +116,3 @@ jobs:
           gh pr ready "$PR_NUMBER" --repo "$GITHUB_REPOSITORY"
           python scripts/pucm/merge_gate.py
 
-      - name: Automatically integrate approved P.A.E.M. change
-        if: steps.find_pr.outputs.eligible == 'true' && steps.credentials.outputs.enabled == 'true' && steps.review_gate.outputs.decision == 'approve'
-        env:
-          GH_TOKEN: ${{ secrets.PAEM_GITHUB_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          PR_NUMBER: ${{ steps.find_pr.outputs.number }}
-        run: gh pr merge "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --squash --delete-branch
