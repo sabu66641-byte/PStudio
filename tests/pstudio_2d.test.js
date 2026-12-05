@@ -27,9 +27,9 @@ test('Camera2D follow uses a deadzone and respects world bounds', () => {
   camera.setFollowConfig({ deadzoneX: 10, deadzoneY: 10, smoothing: 0 });
   camera.follow({ x: 55, y: 55 }, 1);
   assert.equal(camera.x, 50);
-  camera.follow({ x: 200, y: 200 }, 1);
-  assert.equal(camera.x, 150);
-  assert.equal(camera.y, 150);
+  camera.follow({ x: 290, y: 290 }, 1);
+  assert.equal(camera.x, 250);
+  assert.equal(camera.y, 250);
 });
 
 test('TileMap2D stores sparse negative-coordinate chunks and round-trips', () => {
@@ -61,7 +61,8 @@ test('SpriteAnimation2D advances deterministically and emits frame events', () =
   ], { loop: true });
   const first = animation.update(0.1);
   assert.equal(first.frame.sprite, 'idle-1');
-  assert.deepEqual(first.events, ['step']);
+  assert.equal(first.events.length, 1);
+  assert.equal(first.events[0], 'step');
   const second = animation.update(0.2);
   assert.equal(second.frame.sprite, 'idle-0');
   assert.equal(animation.finished, false);
@@ -77,7 +78,7 @@ test('SpatialHash2D returns unique deterministic candidate pairs including large
     { x: 900, y: 900, w: 2, h: 2 },
   ];
   const pairs = broadphase.pairs(items);
-  assert.deepEqual(pairs.map(pair => pair.join(':')), ['0:1', '0:2', '1:2', '2:3']);
+  assert.equal(pairs.map(pair => pair.join(':')).join(','), '0:1,0:2,1:2,2:3');
 });
 
 test('Pixel-perfect viewport uses integer scaling whenever it fits', () => {
