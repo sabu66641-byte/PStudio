@@ -368,8 +368,8 @@ async function capturePGEIAlternative() {
       const capture = async canvas => {
         const bitmap = await createImageBitmap(canvas);
         const output = document.createElement("canvas");
-        output.width = 320;
-        output.height = 180;
+        output.width = comparisonContract.capture.width;
+        output.height = comparisonContract.capture.height;
         const context = output.getContext("2d", { willReadFrequently: true });
         if (!context) throw new Error("The PGEI readback context is unavailable.");
         context.drawImage(bitmap, 0, 0, output.width, output.height);
@@ -418,7 +418,7 @@ async function capturePGEIAlternative() {
       }
       const pgei = window.PStudioPGEI;
       const capturePGEI = async (renderer = pgei) => {
-        const captured = await renderer.capturePVCSFrame({ maxWidth: 320, maxHeight: 180 });
+        const captured = await renderer.capturePVCSFrame({ maxWidth: comparisonContract.capture.width, maxHeight: comparisonContract.capture.height });
         const { width, height, data: pixels } = captured.frame;
         const image = new ImageData(new Uint8ClampedArray(pixels), width, height);
         const output = document.createElement('canvas');
