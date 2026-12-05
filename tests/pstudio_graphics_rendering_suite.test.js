@@ -32,7 +32,8 @@ test('PStudio native GPU executor uses GGX mip prefilter, material roughness LOD
  assert.ok(executor.includes('case "fog-composite":'),'depth-aware fog must execute as a real WebGPU composite stage');
  assert.ok(executor.includes('"fog-composite": new Set([1])'),'fog composite must bind scene depth as a depth texture');
  assert.ok(executor.includes('"gi-probes": new Set([1])'),'GI probes must bind scene depth as a depth texture');
- assert.ok(executor.includes('let centerDepth = textureSample(input1, linearSampler, input.uv);'),'GI depth-aware sampling must use the scalar depth result, not a color channel');
+ assert.ok(executor.includes('let centerDepth = textureLoad(input1, centerPixel, 0);'),'GI must load depth without binding a filtering sampler to a depth texture');
+ assert.ok(executor.includes('let neighborDepth = textureLoad(input1, samplePixel, 0);'),'GI depth-edge rejection must use exact per-pixel depth loads while color samples remain filtered');
  assert.ok(executor.includes('"fog-composite": "pgei-fog-composite"'),'fog composite must be included in PVCS stage attribution');
  assert.ok(executor.includes('let longitude = atan2(worldDirection.z, worldDirection.x);'),'screen background must reproject view rays into the equirectangular environment');
  assert.ok(executor.includes('let latitude = (0.5 - input.uv.y) * 3.14159265359;'),'atmosphere must render environment radiance in equirectangular coordinates');
