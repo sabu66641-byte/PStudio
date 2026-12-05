@@ -121,7 +121,9 @@ test('2D lighting respects the configured light budget and restores canvas state
   let gradients = 0, saves = 0, restores = 0;
   const context = {
     globalCompositeOperation: 'source-over', globalAlpha: 1, fillStyle: '',
-    save() { saves++; }, restore() { restores++; },
+    state: [],
+    save() { saves++; this.state.push({ globalCompositeOperation: this.globalCompositeOperation, globalAlpha: this.globalAlpha, fillStyle: this.fillStyle }); },
+    restore() { restores++; Object.assign(this, this.state.pop()); },
     fillRect() {},
     createRadialGradient() { gradients++; return { addColorStop() {} }; },
   };
