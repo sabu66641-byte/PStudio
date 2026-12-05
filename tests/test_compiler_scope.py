@@ -155,6 +155,32 @@ class CompilerScopeRegressionTests(unittest.TestCase):
                         + compiled.stderr + "\\n--- C++ ---\\n" + cpp,
                 )
 
+    def test_cpp_compiler_diagnostic_points_to_original_ps_line(self):
+        if not self.compiler:
+            self.skipTest("g++ is not installed; C++ diagnostic mapping test skipped.")
+
+        source = (
+            'func get_value()\\n'
+            '    return "x"\\n'
+            'if get_value() == 1\\n'
+            '    ps "unreachable"\\n'
+        )
+        tree = app.parse(app.tokenize(source))
+        app.validate_ast(tree)
+        cpp = app.generate_cpp(tree)
+
+        with tempfile.TemporaryDirectory(prefix="pstudio_source_error_test_") as workdir:
+            source_path = pathlib.Path(workdir) / "main.cpp"
+            executable_path = pathlib.Path(workdir) / "main"
+            source_path.write_text(cpp, encoding="utf-8")
+            compiled = subprocess.run(
+                [self.compiler, "-std=c++17", str(source_path), "-o", str(executable_path)],
+                capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=20, check=False,
+            )
+            self.assertNotEqual(compiled.returncode, 0, msg="The deliberately incompatible comparison unexpectedly compiled.")
+            self.assertRegex(compiled.stderr, r"main\\.ps:3(?::|\\b)")
+
     def test_cpp_reserved_identifier_is_rejected_as_ps_semantic_error(self):
         tree = app.parse(app.tokenize("class = 1\n"))
         with self.assertRaisesRegex(Exception, r"C\+\+予約語"):
