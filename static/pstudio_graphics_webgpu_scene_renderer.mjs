@@ -1505,6 +1505,9 @@ function disposeSceneRuntime(state) {
   state.geometries.clear();
   state.materials.clear();
   state.instances.clear();
+  // Per-batch CPU staging arrays are released with their GPU buffers.
+  // Keep cumulative allocation/upload counters, but report zero live capacity.
+  state.instanceCpuCapacityBytes = 0;
   state.textures.clear();
   state.skinPalettes?.clear?.();
   state.defaultSkinBuffer = null;
