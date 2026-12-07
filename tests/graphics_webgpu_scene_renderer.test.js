@@ -189,6 +189,21 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.equal(crowdedSteadyMetrics.instanceCpuCapacityBytes, 512);
   assert.equal(crowdedSteadyMetrics.instanceCpuUploadBytes - uploadBytesBeforeSteadyFrame, 384,
     'only the active three instance records are uploaded each frame, not the full capacity');
+
+  const hiddenScene = createPStudioGraphicsSceneAsset({
+    id: 'scene.direct-webgpu.hidden-batch',
+    geometries: [{
+      id: 'geo.triangle',
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint16Array([0, 1, 2])
+    }],
+    materials: [{ id: 'mat.pbr', model: 'pbr' }],
+    entities: [{ id: 'hidden-triangle', geometryId: 'geo.triangle', materialId: 'mat.pbr', visible: false }]
+  });
+  assert.equal(handle.render({ ...frame, scene: hiddenScene }), true);
+  assert.equal(handle.getMetrics().instanceCpuCapacityBytes, 0,
+    'pruning a batch that is no longer present releases its CPU staging memory');
+
   assert.equal(handle.dispose(), true);
   assert.equal(handle.getMetrics().instanceCpuCapacityBytes, 0,
     'disposing the scene releases all per-batch CPU staging capacity');
