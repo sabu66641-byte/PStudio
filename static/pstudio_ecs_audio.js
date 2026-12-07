@@ -34,10 +34,17 @@
       : null;
   }
   function normalizeEmitter(value = {}) {
+    const minDistance = Math.max(0.1, Math.min(10000, Number(value.minDistance) || 1));
+    const maxDistance = Math.max(minDistance + 0.1, Math.min(100000, Number(value.maxDistance) || 100));
+    const rolloff = Number(value.rolloff);
     return {
       enabled: value.enabled !== false,
       muted: value.muted === true,
-      volume: clamp01(value.volume, 1)
+      volume: clamp01(value.volume, 1),
+      spatial: value.spatial === true,
+      minDistance,
+      maxDistance,
+      rolloff: Number.isFinite(rolloff) ? Math.max(0, Math.min(10, rolloff)) : 1
     };
   }
 
@@ -54,9 +61,13 @@
         schema: {
           enabled: { type: 'boolean', default: true, label: 'Enabled' },
           muted: { type: 'boolean', default: false, label: 'Muted' },
-          volume: { type: 'number', min: 0, max: 1, default: 1, label: 'Volume' }
+          volume: { type: 'number', min: 0, max: 1, default: 1, label: 'Volume' },
+          spatial: { type: 'boolean', default: false, label: 'Spatial audio' },
+          minDistance: { type: 'number', min: 0.1, max: 10000, default: 1, label: 'Reference distance' },
+          maxDistance: { type: 'number', min: 1, max: 100000, default: 100, label: 'Maximum distance' },
+          rolloff: { type: 'number', min: 0, max: 10, default: 1, label: 'Distance rolloff' }
         },
-        create: () => ({ enabled: true, muted: false, volume: 1 })
+        create: () => ({ enabled: true, muted: false, volume: 1, spatial: false, minDistance: 1, maxDistance: 100, rolloff: 1 })
       });
     } else if (ecs.getComponentDefinition(TYPES.AudioEmitter)?.source !== SOURCE) {
       throw new Error('ECS Component name conflict: ' + TYPES.AudioEmitter);
@@ -170,13 +181,67 @@
 
   function getEmitter(ownerId) {
     const data = emitterData(ownerId, false);
-    return data ? Object.freeze({ enabled: data.enabled, muted: data.muted, volume: data.volume }) : null;
+    return data ? Object.freeze({
+      enabled: data.enabled, muted: data.muted, volume: data.volume,
+      spatial: data.spatial === true,
+      minDistance: Number(data.minDistance) || 1,
+      maxDistance: Number(data.maxDistance) || 100,
+      rolloff: Number(data.rolloff) || 0
+    }) : null;
   }
 
   function detachEmitter(ownerId) {
     const entity = ownerEntity(ownerId);
     if (entity === null || !ecs.hasComponent(entity, TYPES.AudioEmitter)) return false;
+    window.PStudioSpatialAudio?.clearEmitterPosition?.(String(ownerId));
     return ecs.removeComponent(entity, TYPES.AudioEmitter);
+  }
+
+  function updateSpatial(sceneObjects = [], commands = new Map()) {
+    const service = window.PStudioSpatialAudio;
+    if (!service || typeof service.setEmitterPosition !== 'function') return false;
+    const emitters = [];
+    for (const owner of sceneObjects || []) {
+      if (!owner?.id) continue;
+      const emitter = emitterData(owner.id, false);
+      if (emitter?.enabled && emitter.spatial === true) emitters.push({ owner, emitter });
+    }
+    if (!emitters.length) return false;
+
+    let camera = null;
+    if (commands && typeof commands.values === 'function') {
+      outer: for (const draws of commands.values()) {
+        for (const draw of draws || []) {
+          if (draw?.type === 'camera') { camera = draw; break outer; }
+        }
+      }
+    }
+    if (camera) {
+      const position = [Number(camera.x) || 0, Number(camera.y) || 0, Number(camera.z) || 0];
+      const forward = [
+        (Number(camera.targetX) || 0) - position[0],
+        (Number(camera.targetY) || 0) - position[1],
+        (Number(camera.targetZ) || 0) - position[2]
+      ];
+      service.setListenerPosition(position, forward, [0, 1, 0]);
+    }
+
+    for (const { owner, emitter } of emitters) {
+      const draws = commands?.get?.(String(owner.id)) || commands?.get?.(owner.id) || [];
+      const spatialDraw = Array.from(draws).find(draw =>
+        draw && draw.type !== 'camera' && Number.isFinite(Number(draw.x)) &&
+        Number.isFinite(Number(draw.y)) && Number.isFinite(Number(draw.z))
+      );
+      const position = spatialDraw
+        ? [Number(spatialDraw.x), Number(spatialDraw.y), Number(spatialDraw.z)]
+        : [
+            Number(owner.x ?? owner.position?.x) || 0,
+            Number(owner.y ?? owner.position?.y) || 0,
+            Number(owner.z ?? owner.position?.z) || 0
+          ];
+      service.setEmitterPosition(owner.id, position, emitter);
+    }
+    return true;
   }
 
   function dispatchCommands() {
@@ -244,7 +309,7 @@
     version: '1.0.0',
     componentTypes: Object.values(TYPES),
     play, stop, setVolume,
-    attachEmitter, getEmitter, detachEmitter,
+    attachEmitter, getEmitter, detachEmitter, updateSpatial,
     clear, getState
   });
 })();
