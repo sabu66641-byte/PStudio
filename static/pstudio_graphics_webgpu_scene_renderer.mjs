@@ -511,6 +511,15 @@ function writeInstanceTransform(data, offset, matrix, label) {
   writeFiniteFloat32(data, offset + 26, c33 * inverse, label + ' normal matrix');
   data[offset + 27] = 0;
 }
+const INSTANCE_VALIDATION_SCRATCH = new Float32Array(32);
+function validateSceneInstanceTransforms(scene) {
+  // Validate every visible transform before touching the GPU or renderer caches.
+  // In particular, finite JavaScript Numbers may overflow when represented as Float32.
+  for (const entity of scene.entities || []) {
+    if (!entity.visible) continue;
+    writeInstanceTransform(INSTANCE_VALIDATION_SCRATCH, 0, entity.matrixWorld, 'entity ' + String(entity.id || '') + ' matrixWorld');
+  }
+}
 function writeInstanceBatchData(data, entities) {
   const floatsPerInstance = 32;
   for (let index = 0; index < entities.length; index += 1) {
@@ -1588,6 +1597,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   state.skinPalettes ||= new Map();
   state.pipelineTransparent ||= null;
   const { geometries, materials, textures } = validatePStudioWebGPUSceneAsset(scene, frame.renderTarget);
+  validateSceneInstanceTransforms(scene);
   const device = api?.device;
   const target = frame.renderTarget || {};
   // Keep the exact canvas surface texture used by this render pass. Reading a
