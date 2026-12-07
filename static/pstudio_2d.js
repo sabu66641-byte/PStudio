@@ -214,9 +214,9 @@
           const key=key2(x,y);let bucket=buckets.get(key);if(!bucket){bucket=[];buckets.set(key,bucket);}bucket.push(index);
         }
       });
-      for(const bucket of buckets.values()){
-        const moving=bucket.filter(index=>!isStatic(items[index]));
-        for(const i of moving)for(const j of bucket){
+      for(const bucket of buckets.values())for(const i of bucket){
+        if(isStatic(items[i]))continue;
+        for(const j of bucket){
           if(i===j||(!isStatic(items[j])&&j<i))continue;
           add(i,j);
         }
