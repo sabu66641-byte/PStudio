@@ -72,7 +72,7 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 6. The current semaphore is process-local rather than deployment-wide.
 7. The normal ps path and browser game-script path have different semantics; their boundaries need explicit compatibility tests.
 8. Error responses should be checked for accidental path, environment, token, and stack-trace disclosure.
-9. Network helper behavior in network.py needs a dedicated SSRF and destination-policy audit before any user-controlled URL reaches it.
+9. RESOLVED FOR THE STANDALONE HELPER: `network.py` now validates every DNS answer as globally routable, pins the validated socket addresses to prevent a second-resolution/DNS-rebinding gap, revalidates redirects, disables environment proxies, and strips Authorization/Cookie/Proxy-Authorization across origins. Eight dedicated regression tests are in `tests/test_network_security.py`. The helper remains intentionally unreachable from public PS/game-script APIs.
 10. The deployed Gunicorn worker count, timeout, request limits, and reverse-proxy behavior need production configuration evidence.
 
 ### Persistence and data recovery
@@ -275,7 +275,7 @@ The following entries have been re-evaluated against the current main baseline a
 - **P1-04 — parser worst-case resource behavior:** PR #145 adds total-token, per-line-token, indentation-depth, and expression-nesting bounds. Unary and exponentiation chains are parsed iteratively. The new regression tests and full CI must pass before this mitigation is accepted. This is not a substitute for a measured Render load test.
 - **P1-06 — deployment-wide concurrency:** the limiter remains process-local. This matches the documented Render Free one-instance/one-Gunicorn-worker contract only; it is not deployment-wide protection if the topology changes.
 - **P1-08 — error disclosure:** PR #145 changes native ECS export file-I/O failures to a generic HTTP 500 response and keeps the server path out of the response. Other API error paths still need a broader disclosure review.
-- **P1-09 — SSRF / destination policy:** the audited Flask app does not import or invoke the standalone `network.py` helper in its public routes. Treat network access as unavailable in the current public service scope. Before exposing user-controlled network requests, implement URL scheme policy, DNS/IP destination validation, redirect revalidation, and private/link-local/loopback address denial.
+- **P1-09 — SSRF / destination policy:** RESOLVED for the standalone helper on 2026-12-07. `network.py` validates HTTP(S) destination DNS answers as globally routable, pins the validated sockaddr into the actual connection (no second DNS lookup), revalidates redirects, disables environment proxies, and removes credentials/cookies on cross-origin redirects. Dedicated tests cover public/private/mixed answers, loopback, link-local, IPv6, pinned connection behavior and redirect handling. The helper remains unexposed through public Flask routes, PS built-ins and browser game scripts; do not expose it until a separate user capability, quotas, audit and egress policy is reviewed.
 - **P1-10 — Render deployment evidence:** still unverified. The repository's Procfile expresses the intended one-worker configuration, but it does not prove the live Render service is running that exact command or reviewed commit.
 - **P1-13 — backup versus GLB size:** the 64 MiB project-backup ceiling is an intentional client-side safety limit, not a promise to back up every GLB accepted by the 1 GiB import ceiling. Do not raise it to 1 GiB without a streaming/chunked archive design and browser-memory acceptance. The UI and documentation must make this distinction explicit.
 
@@ -285,13 +285,13 @@ The following entries have been re-evaluated against the current main baseline a
 - Run bounded request/load tests against the deployed service and record response latency and memory.
 - Run parser adversarial tests in CI and a representative browser workload.
 - Complete the wider error-disclosure audit.
-- Keep user-controlled network access unavailable until the SSRF policy is implemented and independently tested.
+- Keep user-controlled network access unavailable until a separate capability/quotas policy is designed, even though the standalone helper now has an SSRF destination guard.
 - Design large-project backup as a separate streaming/chunked feature before changing the 64 MiB ceiling.
 
 
 ## Completion-scope source integrity — 2026-12-07
 
-PR #147 refers to a "21-area audit", but the tracked repository documents located in this review include only the A–C foundation audit (A: PS language/compiler; B: editor/developer experience; C: 2D engine). The canonical A–U task list was not found in the current docs, PR descriptions, issue search results or audit-named branches. Do not invent D–U and present them as the original list. The 141-entry Release Blocker Register remains a separate release-risk inventory; it is not a substitute for the missing A–U breakdown.
+PR #158 restored the canonical A–U source verbatim as `docs/PSTUDIO_A_U_REQUIREMENTS_VERBATIM.md` and merged it at `d986f88b1a6772d68c3155f0e4415a55b058fd49`. It contains 21 distinct areas and explicitly states that the entries are audit requirements, not a claim that every item is unimplemented. Use this source as the requirement baseline; use the 141-entry Release Blocker Register separately as the release-risk inventory.
 
 PR #146 was merged on 2026-12-07 as `644b3d361397dc5c7708ba655009c90bbbdf76cf`. Its five required CI jobs passed on the exact PR head. It fixes the synthetic Studio comparison's exposure mismatch (both paths now use authored exposure 1.12), improves PGEI point/spot attenuation, diffuse/specular occlusion separation, clearcoat energy handling and normal-aware 3×3 PCF shadows. It does not promote PGEI to the default renderer or close the application-wide Three.js migration.
 
@@ -327,3 +327,10 @@ The implementation enforces:
 - AO, SSR, cloud/fog pass quality, shadow tiers and temporal sampling can adapt only from fresh GPU timer queries. Physical memory-safety guards remain separate and observable.
 
 Regression tests cover the verifier state machine, ineffective-trial rollback, shared-budget no-op without GPU timing, device-invariant GENESIS source parameters, and unchanged quality API defaults. This is a source/CI acceptance improvement, not a physical-device performance result; named Android/desktop captures, real WebGPU hardware parity and long-duration soak are still not evidenced by repository CI.
+
+
+## 2026-12-07 — Q / SSRF destination guard
+
+The standalone PS network helper now resolves and validates the complete DNS answer set and rejects non-global, private, loopback, link-local, multicast, reserved and mixed public/private results. It passes the validated sockaddr list into the HTTP(S) connection and connects directly to those pinned addresses, preventing a second DNS lookup between validation and socket creation. HTTP(S) redirects receive the same destination validation; environment-configured proxies are disabled; Authorization, Cookie and Proxy-Authorization headers are removed on cross-origin redirects. Tests cover IPv4, IPv6, IPv4-mapped IPv6, mixed records, DNS failure, pinned socket use and redirect handling.
+
+This closes the standalone helper's destination-policy implementation gap. It does not make network access available to user PS scripts: the helper remains unreachable through public routes and normal game-script built-ins until a separate capability, per-user quota, audit and egress-control design exists.
