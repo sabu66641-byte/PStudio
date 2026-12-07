@@ -182,6 +182,7 @@
     if (ecs.hasComponent(entity, TYPES.AudioEmitter)) ecs.setComponent(entity, TYPES.AudioEmitter, value);
     else ecs.addComponent(entity, TYPES.AudioEmitter, value);
     window.PStudioAudioService?.setOwnerBus?.(String(ownerId), value.bus);
+    activeAudioBusOwners.add(String(ownerId));
     if (!value.spatial) {
       activeSpatialOwners.delete(String(ownerId));
       window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
