@@ -11,7 +11,11 @@ function createAudioRuntime(objects = [{ id: 'player', name: 'Player' }]) {
   const volumes = [];
   const active = new Set();
   const events = [];
+  const spatial = { listeners: [], emitters: [], cleared: [], setListenerPosition(...args) { this.listeners.push(args); return true; },
+    setSpatialPosition(...args) { this.emitters.push(args); return true; },
+    clearSpatialPosition(ownerId) { this.cleared.push(String(ownerId)); return true; } };
   const window = {
+    PStudioSpatialAudio: spatial,
     PStudioAudioService: {
       hasAsset: name => name === 'footstep' || name === 'music',
       hasSound: (owner, name) => active.has(String(owner) + ':' + String(name)),
@@ -27,7 +31,10 @@ function createAudioRuntime(objects = [{ id: 'player', name: 'Player' }]) {
       setVolume(owner, name, volume) {
         volumes.push({ owner, name, volume });
         return active.has(String(owner) + ':' + String(name));
-      }
+      },
+      setListenerPosition(...args) { spatial.listeners.push(args); return true; },
+      setSpatialPosition(...args) { spatial.emitters.push(args); return true; },
+      clearSpatialPosition(ownerId) { spatial.cleared.push(String(ownerId)); return true; }
     },
     PStudioEvents: { emit(type, payload) { events.push({ type, payload }); } }
   };
@@ -40,7 +47,7 @@ function createAudioRuntime(objects = [{ id: 'player', name: 'Player' }]) {
   const ecs = window.PStudioECS;
   const audio = window.PStudioECSAudio;
   ecs.syncSceneObjects(objects);
-  return { ecs, audio, objects, played, stopped, volumes, active, events, window };
+  return { ecs, audio, objects, played, stopped, volumes, active, events, spatial, window };
 }
 
 test('AudioEmitter is persistent authoring data while AudioCommand is transient runtime data', () => {
@@ -51,6 +58,34 @@ test('AudioEmitter is persistent authoring data while AudioCommand is transient 
   assert.equal(emitter.internal, false);
   assert.equal(command.persistent, false);
   assert.equal(command.internal, true);
+});
+
+
+test('spatial AudioEmitter follows camera listener and Scene Object world transforms', () => {
+  const { ecs, audio, objects, spatial } = createAudioRuntime();
+  assert.equal(audio.attachEmitter('player', {
+    spatial: true, minDistance: 2, maxDistance: 40, rolloff: 1.5
+  }), true);
+  const commands = new Map([
+    ['camera', [{ type: 'camera', x: 1, y: 2, z: 3, targetX: 1, targetY: 2, targetZ: -7 }]],
+    ['player', [{ type: 'model', x: 7, y: 8, z: 9 }]]
+  ]);
+  assert.equal(audio.updateSpatial(objects, commands), true);
+  assert.equal(JSON.stringify(spatial.listeners[0]), JSON.stringify([[1, 2, 3], [0, 0, -10], [0, 1, 0]]));
+  assert.equal(spatial.emitters.length, 1);
+  assert.equal(spatial.emitters[0][0], 'player');
+  assert.equal(JSON.stringify(spatial.emitters[0][1]), JSON.stringify([7, 8, 9]));
+  assert.equal(spatial.emitters[0][2].minDistance, 2);
+  assert.equal(spatial.emitters[0][2].maxDistance, 40);
+  assert.equal(spatial.emitters[0][2].rolloff, 1.5);
+
+  const playerEntity = ecs.getEntityForSceneObject('player');
+  ecs.setComponent(playerEntity, 'AudioEmitter', {
+    enabled: true, muted: false, volume: 1, spatial: false,
+    minDistance: 1, maxDistance: 100, rolloff: 1
+  });
+  audio.updateSpatial(objects, commands);
+  assert.deepEqual(spatial.cleared, ['player'], 'direct ECS component edits clear stale spatial state without deleting the emitter');
 });
 
 test('Audio play requests dispatch through the Audio service during postUpdate', () => {
@@ -68,7 +103,9 @@ test('Audio play requests dispatch through the Audio service during postUpdate',
 test('AudioEmitter settings scale volume and mute without taking ownership of Audio resources', () => {
   const { ecs, audio, played } = createAudioRuntime();
   assert.equal(audio.attachEmitter('player', { volume: 0.4, muted: false }), true);
-  assert.deepEqual(JSON.parse(JSON.stringify(audio.getEmitter('player'))), { enabled: true, muted: false, volume: 0.4 });
+  assert.deepEqual(JSON.parse(JSON.stringify(audio.getEmitter('player'))), {
+    enabled: true, muted: false, volume: 0.4, spatial: false, minDistance: 1, maxDistance: 100, rolloff: 1
+  });
 
   audio.play('player', 'footstep', 0.5, true);
   ecs.updatePhase('postUpdate', 1 / 60, {});

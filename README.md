@@ -662,6 +662,8 @@ func update(dt)
 
 The audio asset must already be imported into the project. `play_sound(name, volume, loop)` plays it for the calling Game Object; `stop_sound(name)` stops that owner's sound and `set_sound_volume(name, volume)` changes its volume. Browser autoplay restrictions can still prevent playback until the user interacts with the page.
 
+Attach an `AudioEmitter` component to a Scene Object to configure `spatial`, `minDistance`, `maxDistance` and `rolloff`. With spatial mode enabled, the active 3D camera supplies the listener pose and the Scene Object supplies the emitter's world position. Browsers with a running Web Audio context use an HRTF panner and inverse-distance attenuation; browsers where Web Audio is unavailable or cannot be unlocked retain native HTMLAudio playback as a 2D fallback. This is spatial positioning, not yet a full mixer: environmental occlusion, convolution reverb, DSP effect routing and authored audio buses remain separate work.
+
 ## Rendering Engine 1.9 — Worker inspection and staged GPU startup
 
 Large .glb files are now structurally inspected in static/pstudio_model_worker.js. The worker checks the GLB header and chunk boundaries, parses the glTF JSON, validates buffer-view references, inspects embedded PNG/JPEG dimensions, and estimates geometry, decoded-texture, CPU and GPU resource sizes. The editor transfers the File object to the worker rather than first copying the complete model into a JavaScript ArrayBuffer. If Web Workers are unavailable or fail to start, the previous main-thread validator remains as a compatibility fallback.
