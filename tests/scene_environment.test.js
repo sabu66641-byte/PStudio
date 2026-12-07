@@ -254,11 +254,11 @@ test('night moon is a real spherical mesh with one-time surface texture creation
   assert.match(renderer,/updateMoonSkyMesh\(\)/);
   assert.doesNotMatch(renderer,/const moonRadius=48|context\.ellipse\(moon\.x/);
 });
-test('night moon sphere has finer surface detail, a larger apparent size and a real lunar aureole',()=>{
+test('night moon sphere has fine surface detail, a physically plausible apparent size and a real lunar aureole',()=>{
   assert.match(renderer,/canvas\.width=1024;canvas\.height=512/);
   assert.ok(renderer.includes("for(let i=0;i<280;i++)"));
   assert.ok(renderer.includes("for(let i=0;i<900;i++)"));
-  assert.ok(renderer.includes("Math.tan(3.0*Math.PI/180)"));
+  assert.ok(renderer.includes("Math.tan(0.27*Math.PI/180)"), 'the lunar disk must retain a natural ~0.54-degree apparent diameter');
   assert.match(renderer,/const glowLayers=\[/);
   assert.match(renderer,/radius:height\*\.026,stops:/);
   assert.match(renderer,/radius:height\*\.074,stops:/);
@@ -550,9 +550,9 @@ test('night panorama keeps full-resolution Milky Way detail and wraps its longit
   assert.match(renderer,/texture\.mapping=T\.EquirectangularReflectionMapping/);
 });
 
-test('moon has a larger angular diameter and higher sphere tessellation',()=>{
+test('moon keeps natural apparent angular diameter and high sphere tessellation',()=>{
   assert.match(renderer,/new T\.SphereGeometry\(1,64,48\)/);
-  assert.match(renderer,/Math\.tan\(3\.0\*Math\.PI\/180\)/);
+  assert.match(renderer,/Math\.tan\(0\.27\*Math\.PI\/180\)/);
 });
 
 

@@ -5837,7 +5837,8 @@ void main(){
     moonMesh.visible=moonVisibilityAllowed&&moonIntensity>.015&&!hdrBackgroundVisible;
     if(!moonMesh.visible||!moonDirection)return;
     const distance=Math.max(camera.near+2,camera.far*.88);
-    const radius=distance*Math.tan(3.0*Math.PI/180);
+    // The Moon's apparent angular radius is about 0.26 degrees; keep the game view close to the real sky.
+    const radius=distance*Math.tan(0.27*Math.PI/180);
     moonMesh.position.copy(camera.position).addScaledVector(moonDirection,distance);
     moonMesh.scale.setScalar(radius);
     if(!sunViewDirection)sunViewDirection=new window.THREE.Vector3();
