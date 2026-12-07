@@ -62,7 +62,7 @@ test('AudioEmitter is persistent authoring data while AudioCommand is transient 
 
 
 test('spatial AudioEmitter follows camera listener and Scene Object world transforms', () => {
-  const { audio, objects, spatial } = createAudioRuntime();
+  const { ecs, audio, objects, spatial } = createAudioRuntime();
   assert.equal(audio.attachEmitter('player', {
     spatial: true, minDistance: 2, maxDistance: 40, rolloff: 1.5
   }), true);
@@ -79,8 +79,13 @@ test('spatial AudioEmitter follows camera listener and Scene Object world transf
   assert.equal(spatial.emitters[0][2].maxDistance, 40);
   assert.equal(spatial.emitters[0][2].rolloff, 1.5);
 
-  audio.attachEmitter('player', { spatial: false });
-  assert.deepEqual(spatial.cleared, ['player'], 'disabling spatial audio clears the panner without deleting the emitter');
+  const playerEntity = ecs.getEntityForSceneObject('player');
+  ecs.setComponent(playerEntity, 'AudioEmitter', {
+    enabled: true, muted: false, volume: 1, spatial: false,
+    minDistance: 1, maxDistance: 100, rolloff: 1
+  });
+  audio.updateSpatial(objects, commands);
+  assert.deepEqual(spatial.cleared, ['player'], 'direct ECS component edits clear stale spatial state without deleting the emitter');
 });
 
 test('Audio play requests dispatch through the Audio service during postUpdate', () => {
