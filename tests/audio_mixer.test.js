@@ -75,9 +75,15 @@ test('forget and clear release mixer tracking without mutating playback objects'
   assert.equal(mixer.clearOwner('owner'), 1);
   assert.equal(mixer.getState().ownerCount, 0);
   mixer.track('another', { volume: 0 }, 0.5, 'ambience');
-  assert.equal(mixer.clear(), true);
+  mixer.setMasterVolume(0.6);
+  mixer.setBusVolume('ambience', 0.3);
+  assert.equal(mixer.clearPlayback(), true);
   assert.equal(mixer.getState().soundCount, 0);
   assert.equal(mixer.getState().ownerBusCount, 0);
+  assert.equal(mixer.getState().masterVolume, 0.6);
+  assert.equal(mixer.getState().busVolumes.ambience, 0.3);
+  mixer.setMasterVolume(0.6);
+  assert.equal(mixer.clear(), true);
   assert.equal(mixer.getState().masterVolume, 1);
   assert.equal(mixer.getState().busVolumes.ambience, 1);
 });
