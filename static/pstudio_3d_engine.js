@@ -383,13 +383,9 @@
     dynamicResolutionTrialVerifier?.reset?.('quality-preset-reset');dynamicResolutionFallbackValidated=false;
     adaptiveQualityFrameEMAReset();
     const selected=resolveQualityPreset(qualityPreset);
-    const isTouchDevice=Number(window.navigator?.maxTouchPoints||0)>0;
-    const hardware=qualityHardwareCapabilities();
-    adaptiveMaximumTouchMode=qualityPreset==='maximum'&&isTouchDevice&&
-      (hardware.memoryGiB<=6||hardware.cpuCores<=6||hardware.maxTextureSize<8192);
-    adaptiveUltraTouchMode=qualityPreset==='ultra'&&isTouchDevice&&
-      (hardware.memoryGiB<=6||hardware.cpuCores<=6||hardware.maxTextureSize<8192);
-    adaptiveTouchResolutionBudget=adaptiveMaximumTouchMode||adaptiveUltraTouchMode;
+    // Kept as false-valued compatibility fields for existing telemetry consumers.
+    // Touch capability is input metadata, never a render-quality or scene-density gate.
+    adaptiveMaximumTouchMode=false;adaptiveUltraTouchMode=false;adaptiveTouchResolutionBudget=false;
     // Adaptive quality is driven by measured GPU time; touch input only remains telemetry.
     adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra';
     adaptiveQualityLevel=2;
@@ -423,7 +419,7 @@
     }
     try{window.PStudioEvents?.emit('render.quality.changed',{requested:qualityPreset,active:selected,profile,adaptive:adaptiveQualityEnabled,outputMultiplier:qualityPreset==='ultra'?2:1});}catch(_){}
     try{window.localStorage?.setItem('pstudio-render-quality',qualityPreset);}catch(_){}
-    try{window.dispatchEvent(new CustomEvent('pstudio-quality-state-changed',{detail:{requested:qualityPreset,active:selected,adaptiveLevel:adaptiveQualityLevel,adaptiveEnabled:adaptiveQualityEnabled,safetyLimited:memorySafetyApplied,touchResolutionBudget:adaptiveTouchResolutionBudget}}));}catch(_){}
+    try{window.dispatchEvent(new CustomEvent('pstudio-quality-state-changed',{detail:{requested:qualityPreset,active:selected,adaptiveLevel:adaptiveQualityLevel,adaptiveEnabled:adaptiveQualityEnabled,safetyLimited:memorySafetyApplied,touchResolutionBudget:false}}));}catch(_){}
     return{preset:selected,...profile,adaptiveLevel:adaptiveQualityLevel};
   }
   function adaptiveQualityFrameEMAReset(){adaptiveFrameEMA=0;adaptiveSlowFrames=0;adaptiveFastFrames=0;}
@@ -1641,7 +1637,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
       renderWidth:Number(activeRenderer?.domElement?.width||renderer?.domElement?.width)||null,
       renderHeight:Number(activeRenderer?.domElement?.height||renderer?.domElement?.height)||null,
       quality:resolveQualityPreset(qualityPreset),adaptiveEnabled:adaptiveQualityEnabled,
-      adaptiveLevel:adaptiveQualityLevel,mobileResolutionBudget:adaptiveTouchResolutionBudget,
+      adaptiveLevel:adaptiveQualityLevel,mobileResolutionBudget:false,
       effectSuppressionReason:memorySafetyApplied?'memory-safety-guard':null,
       renderEffects:{ao:qualityAOEnabled,ssr:ssrEnabled,volumetricClouds:volumetricCloudsEnabled,volumetricFog:volumetricFogEnabled,contactShadows:contactShadowsEnabled},
       dynamicResolutionScale:Number(dynamicResolutionScale.toFixed(3)),dynamicResolutionSource:dynamicResolutionMetricSource,
@@ -8841,7 +8837,7 @@ void main(){
       const active=resolveQualityPreset(qualityPreset),hardware=qualityHardwareCapabilities();
       const targetPixelRatio=qualityPreset==='ultra'?Math.min(hardware.pixelRatio,QUALITY_PROFILES.maximum.pixelRatio)*2:resolveQualityRenderPixelRatio(active,adaptiveQualityLevel,adaptiveQualityEnabled);
       const renderPixelRatio=renderer?.getPixelRatio?.()||resolveQualityRenderPixelRatio(active,adaptiveQualityLevel,adaptiveQualityEnabled);
-      return{requested:qualityPreset,active,adaptiveEnabled:adaptiveQualityEnabled,adaptiveLevel:adaptiveQualityLevel,safetyLimited:memorySafetyApplied,touchResolutionBudget:adaptiveTouchResolutionBudget,hardware,outputMultiplier:qualityPreset==='ultra'?2:1,targetPixelRatio,renderPixelRatio,resolutionLimited:qualityPreset==='ultra'&&renderPixelRatio+0.001<targetPixelRatio};
+      return{requested:qualityPreset,active,adaptiveEnabled:adaptiveQualityEnabled,adaptiveLevel:adaptiveQualityLevel,safetyLimited:memorySafetyApplied,touchResolutionBudget:false,hardware,outputMultiplier:qualityPreset==='ultra'?2:1,targetPixelRatio,renderPixelRatio,resolutionLimited:qualityPreset==='ultra'&&renderPixelRatio+0.001<targetPixelRatio};
     },
     getMemoryStats:memorySnapshot,
     getStats:()=>renderer?{
