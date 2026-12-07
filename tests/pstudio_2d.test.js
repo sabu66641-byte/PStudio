@@ -125,7 +125,7 @@ test('SpatialHash2D skips static-static pairs while preserving movable and overs
     { type: 'kinematic', bounds: { x: 14, y: 14, w: 4, h: 4 } }
   ];
   const pairs = hash.pairs(items, item => item.bounds, item => item.type === 'static');
-  assert.deepEqual(pairs, [[0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]);
+  assert.equal(pairs.map(pair => pair.join(':')).join(','), '0:2,0:3,1:2,1:3,2:3');
   assert.ok(!pairs.some(([a, b]) => items[a].type === 'static' && items[b].type === 'static'));
 });
 
