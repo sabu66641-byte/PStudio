@@ -100,7 +100,8 @@ test('frame pacing changes resolution only through a verified trial and never ch
   const adaptive=renderer.slice(adaptiveStart,adaptiveEnd);
   assert.match(adaptive,/if\(!hasRecentGpuSample\)return/);
   assert.match(adaptive,/const ms=lastGpuRenderDurationMs/);
-  assert.doesNotMatch(adaptive,/lastFrameIntervalMs|fallbackFrameMs/);
+  assert.ok(adaptive.includes("adaptiveMetricSource=hasRecentGpuSample?gpuSample.source:lastFrameIntervalMs>0?'frame-interval-fallback':'unavailable'"));
+  assert.doesNotMatch(adaptive,/const fallbackFrameMs|const ms=Math\.max\(Number\(lastRenderDurationMs\)/);
   assert.match(adaptive,/adaptiveSlowFrames>=35/);
   assert.match(adaptive,/adaptiveFastFrames>=150/);
   assert.ok(renderer.includes('dynamicResolutionValidation:dynamicResolutionTrialVerifier?.getState?.()'));
