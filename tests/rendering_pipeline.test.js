@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
+const renderingBudget = require('../static/pstudio_rendering_budget.js');
 const renderer = fs.readFileSync(path.join(root, 'static/pstudio_3d_engine.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'templates/index.html'), 'utf8');
 const renderingGI = fs.readFileSync(path.join(root, 'static/pstudio_rendering_gi.mjs'), 'utf8');
@@ -61,41 +62,114 @@ test('advanced Three.js rendering add-ons are optional and version-aligned', () 
   assert.ok(renderer.includes("tslNodesEnabled:false"));
 });
 
-test('auto quality keeps device-aware scaling while Ultra uses the shared 2x render helper',()=>{
-  assert.ok(renderer.includes("if(qualityPreset==='auto'&&selected==='mobile'&&isTouchDevice&&deviceMemoryGiB()>2)adaptiveQualityLevel=1"));
-  assert.ok(renderer.includes("const base=resolveQualityRenderPixelRatio(selected,level,adaptive)"));
-  assert.ok(renderer.includes("applyEffectiveRenderScale()"));
+test('render quality selection and resolution limits use hardware capabilities, not touch input',()=>{
+  const presetStart=renderer.indexOf('  function resolveQualityPreset(name){');
+  const presetEnd=renderer.indexOf('  function resolveShadowMapSize(',presetStart);
+  assert.ok(presetStart>=0&&presetEnd>presetStart);
+  const preset=renderer.slice(presetStart,presetEnd);
+  assert.doesNotMatch(preset,/touch|maxTouchPoints/);
+  assert.match(preset,/memoryGiB<=3\|\|cpuCores<4\|\|maxTextureSize<4096/);
+  const pixelStart=renderer.indexOf('  function resolveQualityRenderPixelRatio(');
+  const pixelEnd=renderer.indexOf('  function effectiveRenderPixelRatio(',pixelStart);
+  assert.ok(pixelStart>=0&&pixelEnd>pixelStart);
+  const pixel=renderer.slice(pixelStart,pixelEnd);
+  assert.doesNotMatch(pixel,/mobilePixelRatioCap|adaptiveTouchResolutionBudget/);
+  assert.ok(pixel.includes('const targetRatio=requested*adaptiveScale'));
+  assert.ok(pixel.includes('textureCap=hardware.maxTextureSize/Math.max(width,height)'));
+  assert.ok(pixel.includes('pixelCap=Math.sqrt(pixelBudget/(width*height))'));
   assert.ok(renderer.includes("selected==='maximum'?[.66,.78,.94][level]"));
   assert.ok(renderer.includes("const adaptiveScale=adaptive?[0.35,0.65,1][level]:1"));
-  assert.ok(renderer.includes("const targetRatio=Math.min(requested*adaptiveScale,mobilePixelRatioCap)"));
-  assert.ok(renderer.includes("lastFrameIntervalMs>0?'frame-interval-fallback':'cpu-render-submission'"));
-});
-test('Ultra can reduce actual drawing-buffer resolution when adaptive quality steps down',()=>{
-  assert.ok(renderer.includes('const adaptiveScale=adaptive?[0.35,0.65,1][level]:1'));
-  assert.ok(renderer.includes('const targetRatio=Math.min(requested*adaptiveScale,mobilePixelRatioCap)'));
-  assert.ok(renderer.includes('frame-interval-fallback'));
-  assert.ok(renderer.includes('Math.max(Number(lastRenderDurationMs)||0,Number(lastFrameIntervalMs)||0)'));
+  assert.ok(renderer.includes('applyEffectiveRenderScale()'));
 });
 
-test('constrained touch Maximum and Ultra preserve configured effects while applying resolution budgeting',()=>{
-  assert.ok(renderer.includes("adaptiveTouchResolutionBudget=adaptiveMaximumTouchMode||adaptiveUltraTouchMode"));
-  assert.ok(renderer.includes("const premiumEffectsEnabled=effectsEnabled;"));
-  assert.ok(renderer.includes("const effects=!memorySafetyApplied;"));
-  assert.ok(renderer.includes("const cloudTierActive=!memorySafetyApplied;"));
-  assert.ok(renderer.includes("adaptiveTouchResolutionBudget?[.72,.9,1.05][level]:Infinity"));
-  assert.ok(renderer.includes("adaptiveTouchResolutionBudget?[.8,1.0,1.2][level]:Infinity"));
-  assert.ok(renderer.includes("mobileResolutionBudget:adaptiveTouchResolutionBudget"));
-  assert.ok(renderer.includes("touchResolutionBudget:adaptiveTouchResolutionBudget"));
+test('frame pacing changes resolution only through a verified trial and never changes pass quality',()=>{
+  const start=renderer.indexOf('  function updateDynamicResolutionFromMetrics(');
+  const end=renderer.indexOf('  function applyAdaptiveQuality(',start);
+  assert.ok(start>=0&&end>start);
+  const controller=renderer.slice(start,end);
+  assert.match(controller,/source==='frame-interval-fallback'/);
+  assert.match(controller,/dynamicResolutionTrialVerifier\?\.begin\?\./);
+  assert.match(controller,/dynamicResolutionTrialVerifier\?\.observe\?\./);
+  assert.ok(controller.includes("trial?.status==='improved'"));
+  assert.ok(controller.includes("trial?.status==='ineffective'"));
+  assert.match(controller,/validationRequired:source==='frame-interval-fallback'/);
+  assert.match(controller,/restoreScale=Number\(trial\.beforeScale\)/);
+  assert.doesNotMatch(controller,/qualityAOEnabled|ssrEnabled|volumetricCloudsEnabled|volumetricFogEnabled/);
+  const adaptiveStart=renderer.indexOf('  function applyAdaptiveQuality(){');
+  const adaptiveEnd=renderer.indexOf('  function ensureRenderer(){',adaptiveStart);
+  const adaptive=renderer.slice(adaptiveStart,adaptiveEnd);
+  assert.match(adaptive,/if\(!hasRecentGpuSample\)return/);
+  assert.match(adaptive,/const ms=lastGpuRenderDurationMs/);
+  assert.ok(adaptive.includes("adaptiveMetricSource=hasRecentGpuSample?gpuSample.source:lastFrameIntervalMs>0?'frame-interval-fallback':'unavailable'"));
+  assert.doesNotMatch(adaptive,/const fallbackFrameMs|const ms=Math\.max\(Number\(lastRenderDurationMs\)/);
+  assert.match(adaptive,/adaptiveSlowFrames>=35/);
+  assert.match(adaptive,/adaptiveFastFrames>=150/);
+  assert.ok(renderer.includes('dynamicResolutionValidation:dynamicResolutionTrialVerifier?.getState?.()'));
+  assert.ok(renderer.includes('adaptiveQualityValidation:gpuFresh?'));
+});
+
+test('resolution trial verifier requires repeatable improvement and blocks ineffective fallback',()=>{
+  const verifier=renderingBudget.createPStudioResolutionTrialVerifier({sampleCount:4,minimumImprovement:0.025});
+  assert.equal(verifier.getState().status,'unverified');
+  const started=verifier.begin(1,0.95,20);
+  assert.equal(started.status,'measuring');
+  for(const value of [18.9,19.0,18.8])assert.equal(verifier.observe(value).status,'measuring');
+  const improved=verifier.observe(18.9);
+  assert.equal(improved.status,'improved');
+  assert.equal(improved.active,false);
+  assert.equal(improved.blocked,false);
+  assert.ok(improved.improvement>=0.025);
+  assert.equal(verifier.begin(0.95,0.9,18.9).status,'measuring');
+  for(const value of [20.1,20.2,20.3])verifier.observe(value);
+  const ineffective=verifier.observe(20.2);
+  assert.equal(ineffective.status,'ineffective');
+  assert.equal(ineffective.blocked,true);
+  assert.equal(ineffective.reason,'frame-pacing-did-not-improve');
+  assert.equal(verifier.begin(0.9,0.85,20),false);
+  assert.equal(verifier.reset('profile-changed').status,'unverified');
+  assert.equal(verifier.getState().blocked,false);
+});
+
+test('shared pass-quality budget ignores frame pacing and requires fresh GPU timing',()=>{
+  const budget=renderingBudget.createPStudioFrameBudgetController();
+  const before={...budget.state};
+  const unverified=budget.update(0,false,38,16.67,0,true,true,true,true);
+  assert.equal(unverified.source,before.source);
+  assert.equal(unverified.scale,before.scale);
+  assert.equal(unverified.mirrorIntervalFrames,before.mirrorIntervalFrames);
+  assert.equal(unverified.mirrorResolutionScale,before.mirrorResolutionScale);
+  assert.equal(unverified.giCaptureAllowed,before.giCaptureAllowed);
+  assert.equal(unverified.cloudStepScale,before.cloudStepScale);
+  assert.equal(unverified.fogStepScale,before.fogStepScale);
+  const measured=budget.update(30,true,0,16.67,0,true,true,true,true);
+  assert.equal(measured.source,'gpu-timer-query');
+  assert.equal(measured.measuredMs,30);
+  assert.ok(measured.scale<1);
+  assert.ok(measured.cloudStepScale<1);
+});
+
+test('touch input is telemetry only; GENESIS content and authored effects are device-invariant',()=>{
+  assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra'"));
+  assert.ok(renderer.includes('adaptiveMaximumTouchMode=false;adaptiveUltraTouchMode=false;adaptiveTouchResolutionBudget=false;'));
+  assert.ok(renderer.includes('const premiumEffectsEnabled=effectsEnabled;'));
+  assert.ok(renderer.includes('const effects=!memorySafetyApplied;'));
   assert.ok(renderer.includes("effectSuppressionReason:memorySafetyApplied?'memory-safety-guard':null"));
-  assert.ok(renderer.includes("volumetricFogEnabled=!!enabled&&!memorySafetyApplied"));
-  assert.ok(renderer.includes("volumetricCloudsEnabled=!!enabled&&!memorySafetyApplied&&!!volumetricCloudPass"));
-  assert.ok(renderer.includes("contactShadowsEnabled=!!contactShadowPass&&!memorySafetyApplied&&"));
-  assert.ok(renderer.includes("ssaoEnabled=!!ssao&&!memorySafetyApplied"));
-  assert.ok(renderer.includes("ssrEnabled=!!ssr&&!memorySafetyApplied"));
-  assert.doesNotMatch(renderer,/premiumEffectsEnabled=effectsEnabled&&!adaptiveTouchResolutionBudget/);
-  assert.doesNotMatch(renderer,/volumetricCloudsEnabled=!!enabled&&!adaptiveTouchResolutionBudget/);
+  assert.ok(renderer.includes("const detailTextureSize=qualityPreset==='ultra'?1024:512;"));
+  assert.ok(renderer.includes('const effectiveTileDensity=tileDensity;'));
+  assert.ok(renderer.includes('blossomCapacity=22000'));
+  assert.ok(renderer.includes('const cityRowCount=11;'));
+  assert.ok(renderer.includes('const skyLanternCount=320,'));
+  assert.ok(renderer.includes('const vortexCount=28000,'));
+  assert.doesNotMatch(renderer,/constrainedMobile|mobileDetailScale/);
+  const mirrorStart=renderer.indexOf('  function mirrorWaterResolutionScale(){');
+  const mirrorEnd=renderer.indexOf('  function configureMirrorWaterMaterial(',mirrorStart);
+  const mirror=renderer.slice(mirrorStart,mirrorEnd);
+  assert.match(mirror,/const base=memorySafetyApplied\?0\.86:1\.0/);
+  assert.doesNotMatch(mirror,/touch|hardware|genesisCap/);
+  const budgetStart=renderer.indexOf('  function updateRenderingFrameBudget(');
+  assert.ok(budgetStart>=0);
+  assert.doesNotMatch(renderer.slice(budgetStart,Math.min(renderer.length,budgetStart+2500)),/frameFresh\?lastFrameIntervalMs|touch\?20:16\.67/);
 });
-
 test('quality presets configure render resolution and shadow filtering', () => {
   for (const preset of ['mobile', 'balanced', 'high', 'maximum', 'ultra']) assert.ok(renderer.includes(preset));
   assert.ok(renderer.includes('VSMShadowMap'));
@@ -126,11 +200,13 @@ test('Mirror Water uses bounded reflection targets coordinated by the shared fra
   for(const token of [
     'renderMirrorWaterReflections','configureMirrorWaterMaterial','createMirrorWaterState',
     'pstudio-planar-mirror-water-v4-bounded-projection','uMirrorReflectivity','uMirrorWaveStrength',
-    'mirrorWaterResolutionScale','new T.WebGLRenderTarget','reflectionCamera.lookAt',
+    'mirrorWaterResolutionScale',
+    'return base*(renderingFrameBudgetController?renderingFrameBudget.mirrorResolutionScale:1)',
+    'const base=memorySafetyApplied?0.86:1.0','new T.WebGLRenderTarget','reflectionCamera.lookAt',
     'renderer.clippingPlanes=[state.plane.clone()]','state.hasRendered=true',
-    'const ultraFullDetail=qualityPreset===\'ultra\'&&!memorySafetyApplied;\n    const base=ultraFullDetail?1.0:(memorySafetyApplied||adaptiveTouchResolutionBudget||(hardware.touch&&adaptiveQualityLevel===0)?0.86:1.0)',
-    'const genesisCap=genesisShrineDemoRequested?(hardware.touch?0.78:0.92):1.0',
-    'return Math.min(base,genesisCap)*(renderingFrameBudgetController?renderingFrameBudget.mirrorResolutionScale:1)',
+
+
+
     'renderer.capabilities?.maxTextureSize',
     'Math.floor(size.x*scale)',
     'Math.floor(size.y*scale)',
@@ -139,7 +215,7 @@ test('Mirror Water uses bounded reflection targets coordinated by the shared fra
     'renderer.render(scene,reflectionCamera)',
     'const updateInterval=renderingFrameBudgetController',
     'renderingFrameBudget.mirrorIntervalFrames',
-    ':touch?(memorySafetyApplied||adaptiveQualityLevel===0?3:2):1'
+
   ])assert.ok(renderer.includes(token),token);
   assert.ok(engine.includes("case 'draw_mirror_water'"));
   assert.ok(engine.includes("type:'mirror_water'"));
@@ -574,7 +650,7 @@ test('renderer exposes live memory telemetry and activates a safe graphics mode 
 test('low-memory devices disable hardware MSAA and Auto selects conservative tiers without overriding manual quality',()=>{
   assert.ok(renderer.includes('antialias:deviceGiB>=6'));
   assert.ok(renderer.includes('if(memoryGiB<=2||cpuCores<=2||maxTextureSize<2048)return \'mobile\''));
-  assert.ok(renderer.includes('if(memoryGiB<=3||cpuCores<4||maxTextureSize<4096||(touch&&memoryGiB<=4))return \'balanced\''));
+  assert.ok(renderer.includes("if(memoryGiB<=3||cpuCores<4||maxTextureSize<4096)return 'balanced'"));
   assert.ok(renderer.includes("const memoryCap=qualityPreset==='ultra'"));
   assert.ok(renderer.includes('const baseProfile=QUALITY_PROFILES[selected],profile=baseProfile'));
 });
@@ -1315,15 +1391,15 @@ test('contact shadows are profile/adaptive controlled, use the depth prepass, an
 test('manual quality presets are never silently downgraded; auto selects a tier from hardware capabilities',()=>{
   assert.match(renderer,/if\(name!=='auto'\)return QUALITY_PROFILES\[name\]\?name:'balanced'/);
   assert.match(renderer,/if\(memoryGiB<=2\|\|cpuCores<=2\|\|maxTextureSize<2048\)return 'mobile'/);
-  assert.match(renderer,/if\(memoryGiB<=3\|\|cpuCores<4\|\|maxTextureSize<4096\|\|\(touch&&memoryGiB<=4\)\)return 'balanced'/);
+  assert.match(renderer,/if\(memoryGiB<=3\|\|cpuCores<4\|\|maxTextureSize<4096\)return 'balanced'/);
   assert.match(renderer,/if\(memoryGiB>=8&&cpuCores>=8&&maxTextureSize>=8192\)return 'maximum'/);
   assert.match(renderer,/const baseProfile=QUALITY_PROFILES\[selected\],profile=baseProfile/);
   assert.ok(renderer.includes("const memoryCap=qualityPreset==='ultra'"));
 });
 
 test('Maximum remains distinct from Ultra, which requests true 2x output and device-aware sampling',()=>{
-  assert.ok(renderer.includes("adaptiveMaximumTouchMode=qualityPreset==='maximum'&&isTouchDevice"));
-  assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='ultra'||adaptiveMaximumTouchMode"));
+  assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra'"));
+  assert.ok(renderer.includes('adaptiveMaximumTouchMode=false;adaptiveUltraTouchMode=false;adaptiveTouchResolutionBudget=false;'));
   assert.ok(renderer.includes("maximum:{pixelRatio:2.1,shadowSize:4096"));
   assert.ok(renderer.includes("ultra:{pixelRatio:4.2,shadowSize:8192,shadowMode:'vsm'"));
   assert.ok(renderer.includes("const requested=Math.min(dpr,QUALITY_PROFILES.maximum.pixelRatio)*2"));
@@ -1332,7 +1408,7 @@ test('Maximum remains distinct from Ultra, which requests true 2x output and dev
   assert.ok(renderer.includes("outputMultiplier:qualityPreset==='ultra'?2:1"));
   assert.ok(renderer.includes("resolutionLimited:qualityPreset==='ultra'"));
   assert.ok(renderer.includes("const aoSamples=selected==='ultra'?[16,28,40][adaptiveQualityLevel]"));
-  assert.ok(renderer.includes("const shadowSizes=adaptiveUltraTouchMode?[1024,1536,2048]:adaptiveMaximumTouchMode?[768,1024,1536]:qualityPreset==='ultra'?[3072,4096,8192]"));
+  assert.ok(renderer.includes("const shadowSizes=qualityPreset==='ultra'?[3072,4096,8192]:qualityPreset==='maximum'?[1024,2048,4096]:[1024,1536,2048]"));
   assert.ok(renderer.includes("const base=resolveQualityRenderPixelRatio(selected,level,adaptive)"));
   assert.ok(renderer.includes("const safeScale=applyEffectiveRenderScale()"));
 });
@@ -1492,14 +1568,14 @@ test('GENESIS river capital builds a dense Japanese city around a true river, mo
     'baseY=2+tier*31,wallHeight=20',
     'roofDimsFor(halfW+5.2,halfD+4.8,9.5,4.1,2.5)',
     'addRoof(pagodaX,pagodaZ,baseY+wallHeight,roofDims,tier%2===0?materials.roof:materials.roofGreen,.64)',
-    'const vortexCount=constrainedMobile?12000:28000,vortexStrandCount=7,vortexHeight=138,vortexRadiusGrowth=28',
+    'const vortexCount=28000,vortexStrandCount=7,vortexHeight=138,vortexRadiusGrowth=28',
     'vortexBaseHeight[index]=vortexRandom()*vortexHeight',
     'vortexGeometry.boundingSphere=new T.Sphere(',
     'vortex.frustumCulled=true',
-    'blossomCapacity=constrainedMobile?12000:22000',
+    'blossomCapacity=22000',
     'const cityColumns=[102,188,276,366,446]',
     'addGrandHall(-236,248,54,42,2,materials.roofGreen)',
-    'const skyLanternCount=constrainedMobile?160:320,skyTopDummy=new T.Object3D(),skyBottomDummy=new T.Object3D(),skyCoreDummy=new T.Object3D()',
+    'const skyLanternCount=320,skyTopDummy=new T.Object3D(),skyBottomDummy=new T.Object3D(),skyCoreDummy=new T.Object3D()',
     'skyCoreDummy.rotation.copy(dummy.rotation)',
     'GENESIS Sky Lanterns | warm paper bodies',
     'vortexRadius[index]=49+vortexRandom()*11',
@@ -1541,16 +1617,18 @@ test('GENESIS river capital builds a dense Japanese city around a true river, mo
   assert.ok(renderer.includes('destination.set(batch.matrices.subarray(offset,end),offset)'));
   assert.ok(renderer.includes('matrices:new Float32Array(256),count:0'));
   assert.ok(renderer.includes('transparent:true,opacity:1,depthWrite:false'));
-  assert.ok(renderer.includes('genesisCap=genesisShrineDemoRequested?(hardware.touch?0.78:0.92):1.0'));
-  assert.ok(renderer.includes('const constrainedMobile=hardware.touch&&(hardware.memoryGiB<=4||hardware.cpuCores<=4||(hardware.memoryGiB<=6&&hardware.maxTextureSize<=4096))'));
-  assert.ok(renderer.includes('const detailTextureSize=constrainedMobile?256'));
-  assert.ok(renderer.includes('const cityRowCount=constrainedMobile?8:11'));
-  assert.ok(renderer.includes('blossomCapacity=constrainedMobile?12000:22000'));
-  assert.ok(renderer.includes('constrainedMobile?12000:28000'));
-  assert.ok(renderer.includes('skyLanternCount=constrainedMobile?160:320'));
+  const mirrorStart=renderer.indexOf('  function mirrorWaterResolutionScale(){');
+  const mirrorEnd=renderer.indexOf('  function configureMirrorWaterMaterial(',mirrorStart);
+  assert.match(renderer.slice(mirrorStart,mirrorEnd),/const base=memorySafetyApplied\?0\.86:1\.0/);
+  assert.doesNotMatch(renderer,/constrainedMobile|mobileDetailScale/);
+  assert.ok(renderer.includes("const detailTextureSize=qualityPreset==='ultra'?1024:512;"));
+  assert.ok(renderer.includes('const cityRowCount=11;'));
+  assert.ok(renderer.includes('blossomCapacity=22000'));
+  assert.ok(renderer.includes('const vortexCount=28000'));
+  assert.ok(renderer.includes('const skyLanternCount=320'));
   assert.ok(renderer.includes('mesh.castShadow=batch.material!==materials.roofTile&&!tinyBox&&!thinCylinder'));
   assert.ok(renderer.includes('mesh.castShadow=geometry===trunkGeometry'));
-  assert.ok(html.includes('20261201-pgei-webgpu-ownership-guard-v1'));
+  assert.ok(html.includes('20261207-device-content-parity-v1'));
 });
 
 test('TSL PBR conversion preserves legacy GLSL-hook materials instead of silently dropping custom shading',()=>{
@@ -1563,7 +1641,7 @@ test('TSL PBR conversion preserves legacy GLSL-hook materials instead of silentl
 });
 
 test('quality-selector and rendering script updates use fresh cache-busting versions',()=>{
-  assert.ok(html.includes('/static/pstudio_3d_engine.js?v=20261201-pgei-webgpu-ownership-guard-v1'));
+  assert.ok(html.includes('/static/pstudio_3d_engine.js?v=20261207-device-content-parity-v1'));
   assert.ok(html.includes('/static/pstudio_genesis_environment.js?v=20261127-genesis-snap-v2'));
   assert.ok(html.includes('/static/pstudio_engine.js?v=20261201-pgei-visual-integration-v1'));
   assert.ok(html.includes('/static/pstudio_environment_fx.js?v=20261126-natural-clouds-v2'));
@@ -1611,7 +1689,7 @@ test('editor orbit camera reaches near-vertical top-down and bottom-up views wit
 
 test('Ultra preserves 2x output while avoiding oversized shadow maps and excessive AO sampling',()=>{
   assert.ok(renderer.includes("outputMultiplier:qualityPreset==='ultra'?2:1"));
-  assert.ok(renderer.includes("const requestedShadow=adaptiveUltraTouchMode?[1024,1536,2048][adaptiveQualityLevel]:adaptiveMaximumTouchMode?[768,1024,1536][adaptiveQualityLevel]:qualityPreset==='ultra'?[3072,4096,8192][adaptiveQualityLevel]"));
+  assert.ok(renderer.includes("const requestedShadow=qualityPreset==='ultra'?[3072,4096,8192][adaptiveQualityLevel]:Math.min(4096,profile.shadowSize)"));
   assert.ok(renderer.includes("qualityPreset==='ultra'?[3072,4096,8192]"));
   assert.ok(renderer.includes("const aoSamples=selected==='ultra'?[16,28,40][level]"));
 });
@@ -1625,7 +1703,7 @@ test('High, Maximum and Ultra have progressively stronger independent ray-march 
   assert.match(renderer,/maximum:\{pixelRatio:2\.1,shadowSize:4096/);
   assert.match(renderer,/ultra:\{pixelRatio:4\.2,shadowSize:8192,shadowMode:'vsm'/);
   assert.match(renderer,/selected==='ultra'\?\[16,28,40\]\[level\]:selected==='maximum'\?\[12,20,32\]\[level\]/);
-  assert.match(renderer,/adaptiveUltraTouchMode=qualityPreset==='ultra'/);
+  assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra'"));
 });
 
 

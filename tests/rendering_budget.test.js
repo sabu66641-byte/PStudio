@@ -32,13 +32,19 @@ test('heavy GPU frames reduce reflection cadence/resolution and GI/volumetric wo
   assert.ok(state.contactShadowStepScale<0.75);
 });
 
-test('visible frame pacing fallback respects the touch frame budget', () => {
+test('frame pacing cannot lower shared rendering quality without fresh GPU timing', () => {
   const controller = budget.createPStudioFrameBudgetController();
+  const before = {...controller.state};
   const state = controller.update(0,false,24,20,0,false,true,true,true);
-  assert.equal(state.source,'frame-interval-fallback');
-  assert.ok(state.scale<1&&state.scale>0.4);
-  assert.ok(state.mirrorIntervalFrames>=2);
-  assert.equal(state.giCaptureAllowed,true);
+  assert.equal(state.source,before.source);
+  assert.equal(state.scale,before.scale);
+  assert.equal(state.mirrorIntervalFrames,before.mirrorIntervalFrames);
+  assert.equal(state.mirrorResolutionScale,before.mirrorResolutionScale);
+  assert.equal(state.giCaptureAllowed,before.giCaptureAllowed);
+  assert.equal(state.giCadenceMultiplier,before.giCadenceMultiplier);
+  assert.equal(state.cloudStepScale,before.cloudStepScale);
+  assert.equal(state.fogStepScale,before.fogStepScale);
+  assert.equal(state.contactShadowStepScale,before.contactShadowStepScale);
 });
 
 test('resource pressure caps optional rendering work even when GPU timing is fast', () => {
@@ -96,7 +102,10 @@ test('renderer, planar reflections, Dynamic GI and post FX consume the shared br
   assert.equal(budgetIntegration.includes('waterMaterials.size'),false,'water surfaces are hidden during reflection and should not alone force refreshes');
   assert.ok(budgetIntegration.includes('dynamicLights.size>0'));
   assert.ok(budgetIntegration.includes("activeEnvironmentPreset==='night'"));
-  assert.ok(html.includes('pstudio_rendering_budget.js?v=20261128-frame-budget-compensation-v1'));
+  assert.ok(budgetIntegration.includes('gpuFresh?lastGpuRenderDurationMs:0'));
+  assert.ok(budgetIntegration.includes('      gpuFresh,\n      0,\n      16.67,'));
+  assert.ok(budgetIntegration.includes('window.PStudioEnvironmentFX?.setFrameBudget?.(renderingFrameBudget)'));
+  assert.ok(html.includes('pstudio_rendering_budget.js?v=20261207-resolution-trial-verifier-v1'));
 });
 
 

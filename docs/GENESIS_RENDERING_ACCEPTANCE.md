@@ -36,9 +36,22 @@ The following is a source-level review of the default branch as of 2026-11-26. I
 - The shared environment state currently represents named presets (day, dusk, night, studio). Its normalized contract does not yet provide a complete time-of-day clock or weather model for rain, wind, precipitation, and wetness.
 - The WebGPU equirectangular sky/IBL map is regenerated on explicit environment changes. That is a useful foundation, but it is not proof of smooth time-of-day transitions or view-dependent dynamic weather.
 - Water already has depth-aware absorption, procedural waves/foam, a depth prepass, and planar reflection support. The integrated scene still needs visual and temporal verification across day, dusk, night, camera motion, wind, and rain.
-- The frame-budget broker coordinates reflection cadence/resolution, GI capture cadence, and cloud/fog/contact-shadow steps. The baseline audit found an adaptive touch-mode path that disabled premium screen-space and volumetric passes. This GENESIS 0 change removes that coupling: the touch budget now applies to resolution and sampling policy only, while configured effects remain active. The regression test enforces this; emergency memory-safety suppression remains separately visible. Physical-device validation is still pending.
+- The frame-budget broker coordinates reflection cadence/resolution, GI capture cadence, and cloud/fog/contact-shadow steps only from fresh GPU timer queries. Frame pacing is not treated as GPU time. If GPU timers are unavailable, it cannot lower AO, SSR, clouds, fog, shadows, GI cadence, or mirror quality. Dynamic resolution may use frame pacing only as a 30-sample A/B trial; the lower scale is retained only when mean frame interval improves by at least 2.5%, otherwise the prior scale is restored and further fallback trials are blocked until the quality profile changes.
+- Source update 2026-12-07 removes touch-specific scene-density reductions from GENESIS: tile density, trees, blossom instances, pine rows, city rows, lanterns and vortex particles no longer vary with touch input. Touch is retained only as input-capability telemetry, not as a proxy for GPU capability. Render scale remains bounded by actual DPR, texture-size and pixel/memory budgets; emergency memory-safety suppression is separately observable. These are source/contract changes, not physical-device performance evidence.
 - Existing telemetry has known limits: WebGL GPU timer queries depend on browser extensions; CPU render-submission time is not total CPU frame time; resource-registry GPU memory is an estimate, not driver-reported allocation; these values must be labeled accordingly.
 - Automated tests and module smoke tests do not prove browser image parity, Android GPU behavior, sustained frame pacing, total memory stability, or device-loss recovery on physical hardware.
+
+## 2026-12-07 adaptive-rendering parity contract
+
+The current production renderer now enforces these source-level invariants:
+
+1. Touch input does not select the quality preset, cap the render pixel ratio, choose smaller shadow maps, reduce mirror cadence, or alter GENESIS object counts.
+2. GENESIS authored scene density is identical for a given scene and quality preset across input-device classes. Actual texture-size, framebuffer-pixel, memory-safety and browser API limits remain explicit execution constraints.
+3. The shared rendering frame-budget broker accepts fresh GPU timer queries only. Frame interval, CPU submission time and browser scheduling cannot lower cloud/fog/contact-shadow work, GI cadence, or reflection quality.
+4. When a fresh GPU timer query is unavailable, frame-interval-based dynamic resolution is a reversible trial: 30 valid samples are compared with the 30-sample reference; a mean improvement of at least 2.5% is required. Ineffective trials restore the previous scale and block repeated fallback downscales until a profile reset. GPU timer-query availability cancels an in-progress fallback trial and returns to GPU-timed control.
+5. Adaptive pass-quality changes require fresh GPU timing. A fallback frame interval may never lower AO, SSR, volumetric clouds, volumetric fog, shadow map tiers, or temporal sampling quality.
+
+CI regression coverage verifies the trial state machine, no-op behavior of the shared broker without fresh GPU timing, and device-invariant GENESIS source parameters. This does not replace the named-device WebGL2/WebGPU captures, 60-minute soak or recovery checks listed below; those remain explicitly unverified.
 
 ## GENESIS 0 — Baseline & Audit
 

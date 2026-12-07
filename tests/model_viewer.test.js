@@ -82,10 +82,11 @@ test('selecting a scene object marks it as the camera focus collision exclusion'
   assert.match(renderer, /if\(id!==null&&id!==undefined\)cameraFocusOwnerId=String\(id\)/);
 });
 
-test('touch-device auto quality starts with a balanced adaptive render scale',()=>{
-  assert.match(renderer,/selected==='mobile'&&isTouchDevice&&deviceMemoryGiB\(\)>2\)adaptiveQualityLevel=1/);
-  assert.match(renderer,/adaptiveMaximumTouchMode=qualityPreset==='maximum'&&isTouchDevice/);
-  assert.ok(renderer.includes("const base=resolveQualityRenderPixelRatio(selected,level,adaptive)"));
+test('touch input does not silently lower the selected render quality',()=>{
+  assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra'"));
+  assert.ok(renderer.includes('adaptiveMaximumTouchMode=false;adaptiveUltraTouchMode=false;adaptiveTouchResolutionBudget=false;'));
+  assert.ok(renderer.includes('const base=resolveQualityRenderPixelRatio(selected,level,adaptive)'));
+  assert.ok(renderer.includes('dynamicResolutionTrialVerifier'));
 });
 test('large GLB scenes bypass recursive CPU occlusion raycasts while keeping frustum culling',()=>{
   assert.match(renderer,/occlusionEligible:meshes\.length<=256/);

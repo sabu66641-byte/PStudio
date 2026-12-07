@@ -82,14 +82,13 @@
     }
     function update(gpuRenderMs,gpuFresh,frameIntervalMs,targetFrameMs,resourcePressure,cameraMoving,dynamicScene,hasMirrors,giEnabled) {
       const target = clamp(targetFrameMs,8,60,16.67);
-      const gpuMs = Number(gpuRenderMs), frameMs = Number(frameIntervalMs);
+      const gpuMs = Number(gpuRenderMs);
+      // Frame pacing includes CPU, browser scheduling and display cadence. Only a fresh
+      // GPU timer query may drive shared pass-quality, mirror, GI or step-budget changes.
       const useGpu = gpuFresh === true && Number.isFinite(gpuMs) && gpuMs > 0;
-      const useFrame = !useGpu && Number.isFinite(frameMs) && frameMs >= 1 && frameMs <= 100;
-      if (!useGpu && !useFrame) return state;
-      const measured = useGpu ? gpuMs : frameMs, ratio = measured / target;
-      let scale = useGpu
-        ? clamp(1 - Math.max(0,ratio - 0.58) * 1.25,0.35,1,1)
-        : clamp(1 - Math.max(0,ratio - 0.72) * 1.1,0.42,1,1);
+      if (!useGpu) return state;
+      const measured = gpuMs, ratio = measured / target;
+      let scale = clamp(1 - Math.max(0,ratio - 0.58) * 1.25,0.35,1,1);
       const pressure = clamp(resourcePressure,0,1,0);
       if (pressure >= 0.96) scale = Math.min(scale,0.38);
       else if (pressure >= 0.88) scale = Math.min(scale,0.52);
@@ -106,7 +105,7 @@
       const fogScale = clamp(0.60 + scale * 0.40,0.60,1,1);
       const contactScale = clamp(0.50 + scale * 0.50,0.50,1,1);
       const changed =
-        lastBaseState.source !== (useGpu ? 'gpu-timer-query' : 'frame-interval-fallback') ||
+        lastBaseState.source !== 'gpu-timer-query' ||
         Math.abs(lastBaseState.scale - scale) >= 0.015 ||
         lastBaseState.mirrorIntervalFrames !== mirrorInterval ||
         Math.abs(lastBaseState.mirrorResolutionScale - mirrorResolution) >= 0.015 ||
@@ -115,7 +114,7 @@
         Math.abs(lastBaseState.cloudStepScale - cloudScale) >= 0.015 ||
         Math.abs(lastBaseState.fogStepScale - fogScale) >= 0.015 ||
         Math.abs(lastBaseState.contactShadowStepScale - contactScale) >= 0.015;
-      state.source = useGpu ? 'gpu-timer-query' : 'frame-interval-fallback';
+      state.source = 'gpu-timer-query';
       state.measuredMs = measured; state.targetFrameMs = target; state.resourcePressure = pressure;
       state.scale = scale; state.mirrorIntervalFrames = mirrorInterval; state.mirrorResolutionScale = mirrorResolution;
       state.giCaptureAllowed = giAllowed; state.giCadenceMultiplier = giCadence;
@@ -127,5 +126,38 @@
     }
     return Object.freeze({state,update,applyCompensation,restoreCompensation});
   }
-  return Object.freeze({createPStudioFrameBudgetController});
+  function createPStudioResolutionTrialVerifier(options = {}) {
+    const requiredSamples = Math.floor(clamp(options.sampleCount, 4, 120, 30));
+    const minimumImprovement = clamp(options.minimumImprovement, 0.005, 0.2, 0.025);
+    let trial = null, blocked = false;
+    let last = {status:'unverified',beforeScale:null,afterScale:null,referenceFrameMs:null,observedFrameMs:null,improvement:null,sampleCount:0,reason:null};
+    function snapshot() { return Object.freeze({...last,active:!!trial,blocked,requiredSamples,minimumImprovement}); }
+    function begin(beforeScale,afterScale,referenceFrameMs) {
+      const before=Number(beforeScale),after=Number(afterScale),reference=Number(referenceFrameMs);
+      if(trial||blocked||!Number.isFinite(before)||!Number.isFinite(after)||!Number.isFinite(reference)||before<=0||after<=0||after>=before||reference<=0||reference>100)return false;
+      trial={beforeScale:before,afterScale:after,referenceFrameMs:reference,samples:[]};
+      last={status:'measuring',beforeScale:before,afterScale:after,referenceFrameMs:reference,observedFrameMs:null,improvement:null,sampleCount:0,reason:null};
+      return snapshot();
+    }
+    function observe(frameIntervalMs) {
+      if(!trial)return snapshot();
+      const value=Number(frameIntervalMs);
+      if(!Number.isFinite(value)||value<1||value>100)return snapshot();
+      trial.samples.push(value);last={...last,sampleCount:trial.samples.length};
+      if(trial.samples.length<requiredSamples)return snapshot();
+      const observed=trial.samples.reduce((sum,sample)=>sum+sample,0)/trial.samples.length;
+      const improvement=(trial.referenceFrameMs-observed)/trial.referenceFrameMs;
+      const improved=improvement>=minimumImprovement;blocked=!improved;
+      last={status:improved?'improved':'ineffective',beforeScale:trial.beforeScale,afterScale:trial.afterScale,referenceFrameMs:trial.referenceFrameMs,observedFrameMs:observed,improvement,sampleCount:trial.samples.length,reason:improved?null:'frame-pacing-did-not-improve'};
+      trial=null;return snapshot();
+    }
+    function reset(reason='reset') {
+      trial=null;blocked=false;
+      last={status:'unverified',beforeScale:null,afterScale:null,referenceFrameMs:null,observedFrameMs:null,improvement:null,sampleCount:0,reason:String(reason||'reset')};
+      return snapshot();
+    }
+    return Object.freeze({begin,observe,reset,getState:snapshot});
+  }
+
+  return Object.freeze({createPStudioFrameBudgetController,createPStudioResolutionTrialVerifier});
 });
