@@ -14,10 +14,10 @@ export const supportsPStudioTSLSSR = typeof ssr === 'function';
 export const supportsPStudioTSLTRAA = typeof TRAANode === 'function' && TSL.velocity !== undefined;
 export const supportsPStudioTSLSMAA = typeof SMAANode === 'function';
 export const supportsPStudioTSLGodRays = typeof TSL.Fn === 'function' && typeof TSL.Loop === 'function' && typeof TSL.smoothstep === 'function' && typeof TSL.screenUV !== 'undefined';
-export const supportsPStudioTSLColorGrading = [
-  'Fn', 'uniform', 'float', 'vec2', 'vec3', 'vec4', 'exp2', 'mix', 'sin', 'fract',
-  'floor', 'smoothstep', 'dot', 'max', 'screenUV'
-].every(name => TSL[name] !== undefined);
+export const supportsPStudioTSLColorGrading =
+  ['Fn', 'uniform', 'float', 'vec2', 'vec3', 'vec4', 'exp2', 'mix', 'sin', 'fract',
+    'floor', 'smoothstep', 'dot', 'max'].every(name => typeof TSL[name] === 'function')
+  && TSL.screenUV !== undefined;
 
 export const supportsPStudioTSLVolumetricFog = [
   'getViewPosition', 'projectionDepth', 'cameraProjectionMatrixInverse',
