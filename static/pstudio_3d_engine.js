@@ -36,6 +36,8 @@
   let ssrEnabled=false,qualityAOEnabled=false,qualityPreset=readSavedQualityPreset();
   let csm=null,adaptiveQualityEnabled=true,adaptiveQualityLevel=2,adaptiveFrameEMA=0,adaptiveSlowFrames=0,adaptiveFastFrames=0,adaptiveLastChange=0;
   let dynamicResolutionScale=1,dynamicResolutionSlowSamples=0,dynamicResolutionFastSamples=0,dynamicResolutionLastChange=0,dynamicResolutionLastSampleAt=0,dynamicResolutionMetricSource='unavailable';
+  const dynamicResolutionTrialVerifier=window.PStudioRenderingBudget?.createPStudioResolutionTrialVerifier?.({sampleCount:30,minimumImprovement:0.025})||null;
+  let dynamicResolutionFallbackValidated=false;
   const frameIntervalSamples=[],cpuRenderSamples=[],gpuRenderSamples=[];
   let lastFrameRenderStats={calls:0,triangles:0,points:0,geometries:0,textures:0};
   let lastDrawFrameStartedAt=0,lastFrameIntervalMs=0,lastFrameIntervalSampleAt=0,lastPerformanceEmitAt=0,performanceMonitorEnabled=false;
@@ -304,10 +306,10 @@
   function resolveQualityPreset(name){
     if(name!=='auto')return QUALITY_PROFILES[name]?name:'balanced';
     const hardware=qualityHardwareCapabilities();
-    const {memoryGiB,cpuCores,maxTextureSize,touch}=hardware;
-    // Choose the strongest sensible starting tier, then adapt from real frame timing.
+    const {memoryGiB,cpuCores,maxTextureSize}=hardware;
+    // Touch input is not a GPU capability. Choose by exposed resource limits, then adapt from measured cost.
     if(memoryGiB<=2||cpuCores<=2||maxTextureSize<2048)return 'mobile';
-    if(memoryGiB<=3||cpuCores<4||maxTextureSize<4096||(touch&&memoryGiB<=4))return 'balanced';
+    if(memoryGiB<=3||cpuCores<4||maxTextureSize<4096)return 'balanced';
     if(memoryGiB>=8&&cpuCores>=8&&maxTextureSize>=8192)return 'maximum';
     return 'high';
   }
@@ -340,9 +342,8 @@
       // shadow/AO settings. Level 2 preserves the full 2x Maximum target; lower
       // levels trade resolution for frame time on constrained devices.
       const adaptiveScale=adaptive?[0.35,0.65,1][level]:1;
-      // A constrained touch device must not allocate a desktop-class Ultra drawing buffer.
-      const mobilePixelRatioCap=adaptiveTouchResolutionBudget?[.8,1.0,1.2][level]:Infinity;
-      const targetRatio=Math.min(requested*adaptiveScale,mobilePixelRatioCap);
+      // Bound output by actual framebuffer, texture and memory limits below, not touch status.
+      const targetRatio=requested*adaptiveScale;
       const rect=canvas?.getBoundingClientRect?.()||{};
       const width=Math.max(0,Number(rect.width)||0),height=Math.max(0,Number(rect.height)||0);
       if(width<=0||height<=0)return targetRatio;
@@ -356,8 +357,7 @@
     const scale=adaptive
       ?(selected==='maximum'?[.66,.78,.94][level]:[.68,.84,1][level])
       :1;
-    const mobilePixelRatioCap=adaptiveTouchResolutionBudget?[.72,.9,1.05][level]:Infinity;
-    return Math.min(dpr,profile.pixelRatio*scale,mobilePixelRatioCap);
+    return Math.min(dpr,profile.pixelRatio*scale);
   }
 
   function effectiveRenderPixelRatio(selected=resolveQualityPreset(qualityPreset),level=adaptiveQualityLevel,adaptive=adaptiveQualityEnabled){
@@ -380,6 +380,7 @@
     resetPostProcessingFailure();
     qualityPreset=QUALITY_PROFILES[name]?name:'auto';
     dynamicResolutionScale=1;dynamicResolutionSlowSamples=0;dynamicResolutionFastSamples=0;dynamicResolutionLastChange=0;dynamicResolutionLastSampleAt=0;dynamicResolutionMetricSource='unavailable';
+    dynamicResolutionTrialVerifier?.reset?.('quality-preset-reset');dynamicResolutionFallbackValidated=false;
     adaptiveQualityFrameEMAReset();
     const selected=resolveQualityPreset(qualityPreset);
     const isTouchDevice=Number(window.navigator?.maxTouchPoints||0)>0;
@@ -389,12 +390,11 @@
     adaptiveUltraTouchMode=qualityPreset==='ultra'&&isTouchDevice&&
       (hardware.memoryGiB<=6||hardware.cpuCores<=6||hardware.maxTextureSize<8192);
     adaptiveTouchResolutionBudget=adaptiveMaximumTouchMode||adaptiveUltraTouchMode;
-    adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='ultra'||adaptiveMaximumTouchMode;
-    // Ultra retains its configured 2x Maximum output target. Constrained touch devices begin one
-    // adaptive rung lower for buffer/sampling safety; the requested effect set remains enabled.
+    // Adaptive quality is driven by measured GPU time; touch input only remains telemetry.
+    adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra';
     adaptiveQualityLevel=2;
-    if(adaptiveMaximumTouchMode||adaptiveUltraTouchMode)adaptiveQualityLevel=1;
-    if(qualityPreset==='auto'&&selected==='mobile'&&isTouchDevice&&deviceMemoryGiB()>2)adaptiveQualityLevel=1;
+    dynamicResolutionTrialVerifier?.reset?.('quality-preset-changed');
+    dynamicResolutionFallbackValidated=false;
     const baseProfile=QUALITY_PROFILES[selected],profile=baseProfile;
     const effectsEnabled=!memorySafetyApplied;
     const premiumEffectsEnabled=effectsEnabled;
@@ -410,7 +410,7 @@
       renderer.shadowMap.type=profile.shadowMode==='vsm'&&effectsEnabled?window.THREE.VSMShadowMap:window.THREE.PCFSoftShadowMap;
       renderer.shadowMap.needsUpdate=true;
       const lights=csm?.lights?.length?csm.lights:(keyLight?[keyLight]:[]);
-      const requestedShadow=adaptiveUltraTouchMode?[1024,1536,2048][adaptiveQualityLevel]:adaptiveMaximumTouchMode?[768,1024,1536][adaptiveQualityLevel]:qualityPreset==='ultra'?[3072,4096,8192][adaptiveQualityLevel]:Math.min(4096,profile.shadowSize);
+      const requestedShadow=qualityPreset==='ultra'?[3072,4096,8192][adaptiveQualityLevel]:Math.min(4096,profile.shadowSize);
       for(const light of lights)if(light?.shadow){const size=resolveShadowMapSize(csm?requestedShadow:Math.min(requestedShadow,profile.shadowSize));light.shadow.mapSize.set(size,size);light.shadow.dispose?.();light.shadow.radius=profile.shadowMode==='vsm'&&effectsEnabled?(qualityPreset==='ultra'?1.9:2.5):2;light.shadow.bias=-0.00003;light.shadow.normalBias=0.006;light.shadow.needsUpdate=true;}
       if(csm){csm.maxFar=worldRenderConfig.shadowDistance;csm.updateFrustums?.();}
       volumetricCloudsEnabled=!!(premiumEffectsEnabled&&profile.clouds&&volumetricCloudPass&&activeEnvironmentPreset!=='studio');
