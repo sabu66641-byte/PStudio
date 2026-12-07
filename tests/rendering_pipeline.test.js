@@ -129,6 +129,24 @@ test('resolution trial verifier requires repeatable improvement and blocks ineff
   assert.equal(verifier.getState().blocked,false);
 });
 
+test('shared pass-quality budget ignores frame pacing and requires fresh GPU timing',()=>{
+  const budget=renderingBudget.createPStudioFrameBudgetController();
+  const before=budget.snapshot();
+  const unverified=budget.update(0,false,38,16.67,0.9,true,true,true,true);
+  assert.equal(unverified.source,before.source);
+  assert.equal(unverified.scale,before.scale);
+  assert.equal(unverified.mirrorIntervalFrames,before.mirrorIntervalFrames);
+  assert.equal(unverified.mirrorResolutionScale,before.mirrorResolutionScale);
+  assert.equal(unverified.giCaptureAllowed,before.giCaptureAllowed);
+  assert.equal(unverified.cloudStepScale,before.cloudStepScale);
+  assert.equal(unverified.fogStepScale,before.fogStepScale);
+  const measured=budget.update(30,true,0,16.67,0,true,true,true,true);
+  assert.equal(measured.source,'gpu-timer-query');
+  assert.equal(measured.measuredMs,30);
+  assert.ok(measured.scale<1);
+  assert.ok(measured.cloudStepScale<1);
+});
+
 test('touch input is telemetry only; GENESIS content and authored effects are device-invariant',()=>{
   assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra'"));
   assert.ok(renderer.includes('adaptiveMaximumTouchMode=false;adaptiveUltraTouchMode=false;adaptiveTouchResolutionBudget=false;'));
