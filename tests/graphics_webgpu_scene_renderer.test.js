@@ -552,6 +552,25 @@ test('independent WebGPU renderer runs spatial SH multi-bounce before uploading 
   assert.equal(state.shProbeCpuBufferAllocations, 1);
   assert.equal(state.shProbeGpuUploadCount, 1, 'unchanged probe data is not uploaded again');
   assert.equal(state.shProbeUploadCacheHits, 1, 'the unchanged immutable probe field takes the cache-hit path');
+
+  const changedCoefficients = sourceCoefficients.map(rgb => rgb.map(value => value * 0.75));
+  const updatedScene = createPStudioGraphicsSceneAsset({
+    id: 'scene.gi-runtime-updated',
+    geometries: [{ id: 'geo', positions: [0,0,0,1,0,0,0,1,0] }],
+    materials: [{ id: 'mat', model: 'pbr' }],
+    lighting: {
+      shGrid: { min: [0,0,0], max: [2,1,1], dimensions: [2,1,1] },
+      shProbes: [
+        { position: [0,0,0], coefficients: changedCoefficients, albedo: [0.7,0.6,0.5] },
+        { position: [2,0,0], coefficients: zeroCoefficients, albedo: [0.7,0.6,0.5] }
+      ]
+    },
+    entities: [{ id: 'entity', geometryId: 'geo', materialId: 'mat' }]
+  });
+  assert.equal(renderPStudioGraphicsSceneFrame({ ...frame, scene: updatedScene }, api, state), true);
+  assert.equal(state.shProbeStagingBuffer, staging, 'a changed field reuses the existing staging allocation');
+  assert.equal(state.shProbeCpuBufferAllocations, 1);
+  assert.equal(state.shProbeGpuUploadCount, 2, 'a new immutable scene lighting descriptor triggers exactly one new upload');
 });
 
 test('independent WebGPU PBR evaluates a validated spatial SH probe volume', async () => {
