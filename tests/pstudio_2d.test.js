@@ -249,6 +249,10 @@ test('PhysicsWorld2D detects circle-to-convex-polygon contact and rejects concav
     () => world.createBody({x:80,y:0,shape:{type:'polygon',vertices:[[-10,0],[10,0],[-8,10],[0,-10],[8,10]]}}),
     /self-intersect/
   );
+  assert.throws(
+    () => world.createBody({x:80,y:0,shape:{type:'polgyon',vertices:[[-8,-8],[8,-8],[0,8]]}}),
+    /Unsupported/
+  );
 });
 
 test('Named 2D physics API creates circle capsule and convex-polygon bodies', () => {
