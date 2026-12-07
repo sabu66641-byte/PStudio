@@ -17,7 +17,7 @@ const architecture = fs.readFileSync(path.join(root, 'docs', 'ARCHITECTURE.md'),
 test('cinematic APIs are game-only AST built-ins with strict arity', () => {
   for (const [name, arity] of [
     ['camera_shake', 2], ['set_time_scale', 1],
-    ['draw_trail', 4], ['set_god_rays', 2]
+    ['draw_trail', 4], ['set_god_rays', 2], ['set_color_grading', 6]
   ]) assert.match(app, new RegExp('"' + name + '": ' + arity));
   assert.match(app, /game_functions = GAME_FUNCTIONS if allow_game else \{\}/);
   assert.match(app, /known_calls = \(set\(BUILTIN_FUNCTIONS\) - \{"input"\}\) \| set\(functions\) \| set\(game_functions\)/);
@@ -25,6 +25,7 @@ test('cinematic APIs are game-only AST built-ins with strict arity', () => {
   assert.match(runtime, /case 'set_time_scale': if\(a\.length===1\)/);
   assert.match(runtime, /case 'draw_trail': if\(a\.length===4\)/);
   assert.match(runtime, /case 'set_god_rays': if\(a\.length===2\)/);
+  assert.match(runtime, /case 'set_color_grading': if\(a\.length===6\)/);
 });
 
 test('time scale is owned by ECS TimeState while preserving the browser simulation delta contract', () => {
