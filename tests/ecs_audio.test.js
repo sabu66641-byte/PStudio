@@ -11,6 +11,8 @@ function createAudioRuntime(objects = [{ id: 'player', name: 'Player' }]) {
   const volumes = [];
   const active = new Set();
   const events = [];
+  const busChanges = [];
+  const clearedBuses = [];
   const spatial = { listeners: [], emitters: [], cleared: [], setListenerPosition(...args) { this.listeners.push(args); return true; },
     setSpatialPosition(...args) { this.emitters.push(args); return true; },
     clearSpatialPosition(ownerId) { this.cleared.push(String(ownerId)); return true; } };
@@ -34,7 +36,9 @@ function createAudioRuntime(objects = [{ id: 'player', name: 'Player' }]) {
       },
       setListenerPosition(...args) { spatial.listeners.push(args); return true; },
       setSpatialPosition(...args) { spatial.emitters.push(args); return true; },
-      clearSpatialPosition(ownerId) { spatial.cleared.push(String(ownerId)); return true; }
+      clearSpatialPosition(ownerId) { spatial.cleared.push(String(ownerId)); return true; },
+      setOwnerBus(ownerId, bus) { busChanges.push({ ownerId: String(ownerId), bus }); return true; },
+      clearOwnerBus(ownerId) { clearedBuses.push(String(ownerId)); return true; }
     },
     PStudioEvents: { emit(type, payload) { events.push({ type, payload }); } }
   };
@@ -47,7 +51,7 @@ function createAudioRuntime(objects = [{ id: 'player', name: 'Player' }]) {
   const ecs = window.PStudioECS;
   const audio = window.PStudioECSAudio;
   ecs.syncSceneObjects(objects);
-  return { ecs, audio, objects, played, stopped, volumes, active, events, spatial, window };
+  return { ecs, audio, objects, played, stopped, volumes, active, events, spatial, busChanges, clearedBuses, window };
 }
 
 test('AudioEmitter is persistent authoring data while AudioCommand is transient runtime data', () => {
@@ -104,7 +108,7 @@ test('AudioEmitter settings scale volume and mute without taking ownership of Au
   const { ecs, audio, played } = createAudioRuntime();
   assert.equal(audio.attachEmitter('player', { volume: 0.4, muted: false }), true);
   assert.deepEqual(JSON.parse(JSON.stringify(audio.getEmitter('player'))), {
-    enabled: true, muted: false, volume: 0.4, spatial: false, minDistance: 1, maxDistance: 100, rolloff: 1
+    enabled: true, muted: false, volume: 0.4, spatial: false, minDistance: 1, maxDistance: 100, rolloff: 1, bus: 'sfx'
   });
 
   audio.play('player', 'footstep', 0.5, true);
@@ -144,6 +148,20 @@ test('missing audio assets fail synchronously and clearing drops pending command
   assert.equal(ecs.query(['AudioCommand']).length, 0);
   ecs.updatePhase('postUpdate', 1 / 60, {});
   assert.equal(played.length, 0);
+});
+
+test('AudioEmitter assigns a validated mixer bus and clears its owner override on detach', () => {
+  const { audio, busChanges, clearedBuses } = createAudioRuntime();
+  assert.equal(audio.attachEmitter('player', { bus: 'voice' }), true);
+  assert.equal(audio.getEmitter('player').bus, 'voice');
+  assert.deepEqual(busChanges, [{ ownerId: 'player', bus: 'voice' }]);
+
+  assert.equal(audio.attachEmitter('player', { bus: '__proto__' }), true);
+  assert.equal(audio.getEmitter('player').bus, 'sfx');
+  assert.deepEqual(busChanges[1], { ownerId: 'player', bus: 'sfx' });
+
+  assert.equal(audio.detachEmitter('player'), true);
+  assert.deepEqual(clearedBuses, ['player']);
 });
 
 test('AudioEmitter attachment follows Scene Object identity and detaches safely', () => {
