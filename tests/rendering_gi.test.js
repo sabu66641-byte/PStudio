@@ -59,6 +59,26 @@ test('SH temporal blending converges smoothly and mutates the reusable buffer', 
   assert.equal(blendSHCoefficients(current, incoming, 0, 240), 0);
 });
 
+test('SH blend and decay sanitize non-finite and extreme coefficient inputs', async () => {
+  const { blendSHCoefficients, decaySHCoefficients } = await gi;
+  const target = new Float32Array(27);
+  const incoming = new Float32Array(27).fill(Infinity);
+  incoming[1] = NaN;
+  incoming[2] = -Infinity;
+  incoming[3] = 1e30;
+  assert.ok(blendSHCoefficients(target, incoming, 240, 240) > 0);
+  assert.ok(Array.from(target).every(Number.isFinite));
+  assert.equal(target[0], 10000);
+  assert.equal(target[1], 0);
+  assert.equal(target[2], 0);
+  assert.equal(target[3], 10000);
+  target[4] = Infinity;
+  const faded = decaySHCoefficients(target, 320, 320, 0);
+  assert.equal(faded.finished, false);
+  assert.ok(Array.from(target).every(Number.isFinite));
+  assert.equal(target[4], 0);
+});
+
 test('dynamic SH contributions fade out smoothly and retire below the residual threshold', async () => {
   const { decaySHCoefficients } = await gi;
   const coefficients = new Float32Array(27).fill(1);
@@ -68,6 +88,27 @@ test('dynamic SH contributions fade out smoothly and retire below the residual t
   const second = decaySHCoefficients(coefficients, 8000, 320, 1e-4);
   assert.equal(second.finished, true);
   assert.equal(coefficients[0], 0);
+});
+
+test('TSL SH uniforms sanitize non-finite and extreme coefficient arrays before GPU upload', async () => {
+  const THREE = await import('three/webgpu');
+  const { createPStudioTSLSHProbeNode, blendPStudioTSLSHCoefficients } = await import('../static/pstudio_rendering_gi_tsl.mjs');
+  const probe = createPStudioTSLSHProbeNode();
+  const values = new Float32Array(27).fill(Infinity);
+  values[1] = NaN;
+  values[2] = -Infinity;
+  values[3] = -1e30;
+  assert.equal(probe.setCoefficients(values), true);
+  assert.equal(probe.uniforms[0].value.x, 10000);
+  assert.equal(probe.uniforms[0].value.y, 0);
+  assert.equal(probe.uniforms[0].value.z, 0);
+  assert.equal(probe.uniforms[1].value.x, -10000);
+  assert.ok(probe.uniforms.every(uniform => [uniform.value.x,uniform.value.y,uniform.value.z].every(Number.isFinite)));
+  const target = new Float32Array(27);
+  const blended = new Float32Array(27).fill(Infinity);
+  assert.ok(blendPStudioTSLSHCoefficients(target, blended, 240, 240) > 0);
+  assert.ok(Array.from(target).every(Number.isFinite));
+  assert.equal(target[0], 10000);
 });
 
 test('r187 SH probe readback is async, backend-native and excludes stale legacy/TSL probe lighting', () => {
