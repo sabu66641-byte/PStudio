@@ -601,9 +601,16 @@
   const physicsHandles=new Map();
   function physicsCreateNamedBody2D(name,x,y,mass,shape){
     const key=String(name||'').trim();if(!key||key.length>96)throw new TypeError('Physics body name must contain 1 to 96 characters.');
-    const previous=physicsHandles.get(key);if(previous)physicsWorld.destroyBody(previous);
+    const previous=physicsHandles.get(key);
+    if(previous){physicsWorld.destroyBody(previous);physicsHandles.delete(key);}
     const numericMass=finite(mass,1);
-    const body=physicsWorld.createBody({type:numericMass<=0?'static':'dynamic',mass:Math.max(0.0001,numericMass),x:finite(x),y:finite(y),shape});
+    let body;
+    try{
+      body=physicsWorld.createBody({type:numericMass<=0?'static':'dynamic',mass:Math.max(0.0001,numericMass),x:finite(x),y:finite(y),shape});
+    }catch(error){
+      if(previous){physicsWorld.bodies.set(previous.id,previous);physicsHandles.set(key,previous);}
+      throw error;
+    }
     physicsHandles.set(key,body);return body.id;
   }
   function physicsCreateBody2D(name,x,y,width,height,mass=1){
