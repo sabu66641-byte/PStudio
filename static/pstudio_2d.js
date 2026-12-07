@@ -221,12 +221,13 @@
           add(i,j);
         }
       }
+      const largeSet=new Set(large);
       for(const i of large){
         const staticItem=isStatic(items[i]);
         for(let j=0;j<items.length;j++){
           if(i===j)continue;
           if(staticItem&&isStatic(items[j]))continue;
-          if(!staticItem&&!isStatic(items[j])&&j<i)continue;
+          if(largeSet.has(j)&&j<i)continue;
           add(i,j);
         }
       }
