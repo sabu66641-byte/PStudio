@@ -2018,7 +2018,7 @@ async function importAssets(files){
    added++;
   }catch(error){toast(file.name+': '+error.message);}
  }
- persistProject();renderProjectTree();renderGamePreview();
+ persistProject();renderProjectTree();renderGamePreview();await refreshAssetStorageInfo();
  if(added)toast(added+' 個のアセットをインポートしました');
  else toast('インポートできるアセットはありませんでした');
 }
@@ -2029,7 +2029,7 @@ async function refreshAssetStorageInfo(){
   if(!info){node.textContent='Browser asset storage is unavailable.';return;}
   const format=value=>value!==null&&value!==undefined&&Number.isFinite(Number(value))?(Number(value)/1048576).toFixed(0)+' MiB':'unknown';
   const backend=info.opfsSupported?'OPFS primary · IndexedDB compatibility fallback':'IndexedDB fallback (OPFS unavailable)';
-  node.textContent=backend+' · quota '+format(info.quota)+' · available '+format(info.available)+(info.persisted?' · persistent storage granted':' · persistence not granted');
+  node.textContent=backend+' · used '+format(info.usage)+' · quota '+format(info.quota)+' · available '+format(info.available)+(info.persisted?' · persistent storage granted':' · persistence not granted');
  }catch(error){node.textContent='Browser asset storage status unavailable: '+String(error?.message||error);}
 }
 window.addEventListener('pstudio-asset-stored',()=>refreshAssetStorageInfo());
