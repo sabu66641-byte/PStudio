@@ -119,9 +119,14 @@
     return count;
   }
 
-  function clear() {
+  function clearPlayback() {
     ownerSounds.clear();
     ownerBuses.clear();
+    return true;
+  }
+
+  function clear() {
+    clearPlayback();
     masterVolume = 1;
     for (const bus of BUS_NAMES) busVolumes.set(bus, 1);
     return true;
@@ -159,6 +164,7 @@
     setOwnerBus,
     clearOwnerBus,
     clearOwner,
+    clearPlayback,
     clear,
     getState
   });
