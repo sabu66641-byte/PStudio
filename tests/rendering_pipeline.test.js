@@ -629,7 +629,7 @@ test('renderer exposes live memory telemetry and activates a safe graphics mode 
 test('low-memory devices disable hardware MSAA and Auto selects conservative tiers without overriding manual quality',()=>{
   assert.ok(renderer.includes('antialias:deviceGiB>=6'));
   assert.ok(renderer.includes('if(memoryGiB<=2||cpuCores<=2||maxTextureSize<2048)return \'mobile\''));
-  assert.ok(renderer.includes('if(memoryGiB<=3||cpuCores<4||maxTextureSize<4096||(touch&&memoryGiB<=4))return \'balanced\''));
+  assert.ok(renderer.includes("if(memoryGiB<=3||cpuCores<4||maxTextureSize<4096)return 'balanced'"));
   assert.ok(renderer.includes("const memoryCap=qualityPreset==='ultra'"));
   assert.ok(renderer.includes('const baseProfile=QUALITY_PROFILES[selected],profile=baseProfile'));
 });
@@ -1370,15 +1370,15 @@ test('contact shadows are profile/adaptive controlled, use the depth prepass, an
 test('manual quality presets are never silently downgraded; auto selects a tier from hardware capabilities',()=>{
   assert.match(renderer,/if\(name!=='auto'\)return QUALITY_PROFILES\[name\]\?name:'balanced'/);
   assert.match(renderer,/if\(memoryGiB<=2\|\|cpuCores<=2\|\|maxTextureSize<2048\)return 'mobile'/);
-  assert.match(renderer,/if\(memoryGiB<=3\|\|cpuCores<4\|\|maxTextureSize<4096\|\|\(touch&&memoryGiB<=4\)\)return 'balanced'/);
+  assert.match(renderer,/if\(memoryGiB<=3\|\|cpuCores<4\|\|maxTextureSize<4096\)return 'balanced'/);
   assert.match(renderer,/if\(memoryGiB>=8&&cpuCores>=8&&maxTextureSize>=8192\)return 'maximum'/);
   assert.match(renderer,/const baseProfile=QUALITY_PROFILES\[selected\],profile=baseProfile/);
   assert.ok(renderer.includes("const memoryCap=qualityPreset==='ultra'"));
 });
 
 test('Maximum remains distinct from Ultra, which requests true 2x output and device-aware sampling',()=>{
-  assert.ok(renderer.includes("adaptiveMaximumTouchMode=qualityPreset==='maximum'&&isTouchDevice"));
-  assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='ultra'||adaptiveMaximumTouchMode"));
+  assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra'"));
+  assert.ok(renderer.includes('adaptiveMaximumTouchMode=false;adaptiveUltraTouchMode=false;adaptiveTouchResolutionBudget=false;'));
   assert.ok(renderer.includes("maximum:{pixelRatio:2.1,shadowSize:4096"));
   assert.ok(renderer.includes("ultra:{pixelRatio:4.2,shadowSize:8192,shadowMode:'vsm'"));
   assert.ok(renderer.includes("const requested=Math.min(dpr,QUALITY_PROFILES.maximum.pixelRatio)*2"));
@@ -1387,7 +1387,7 @@ test('Maximum remains distinct from Ultra, which requests true 2x output and dev
   assert.ok(renderer.includes("outputMultiplier:qualityPreset==='ultra'?2:1"));
   assert.ok(renderer.includes("resolutionLimited:qualityPreset==='ultra'"));
   assert.ok(renderer.includes("const aoSamples=selected==='ultra'?[16,28,40][adaptiveQualityLevel]"));
-  assert.ok(renderer.includes("const shadowSizes=adaptiveUltraTouchMode?[1024,1536,2048]:adaptiveMaximumTouchMode?[768,1024,1536]:qualityPreset==='ultra'?[3072,4096,8192]"));
+  assert.ok(renderer.includes("const shadowSizes=qualityPreset==='ultra'?[3072,4096,8192]:qualityPreset==='maximum'?[1024,2048,4096]:[1024,1536,2048]"));
   assert.ok(renderer.includes("const base=resolveQualityRenderPixelRatio(selected,level,adaptive)"));
   assert.ok(renderer.includes("const safeScale=applyEffectiveRenderScale()"));
 });
@@ -1547,14 +1547,14 @@ test('GENESIS river capital builds a dense Japanese city around a true river, mo
     'baseY=2+tier*31,wallHeight=20',
     'roofDimsFor(halfW+5.2,halfD+4.8,9.5,4.1,2.5)',
     'addRoof(pagodaX,pagodaZ,baseY+wallHeight,roofDims,tier%2===0?materials.roof:materials.roofGreen,.64)',
-    'const vortexCount=constrainedMobile?12000:28000,vortexStrandCount=7,vortexHeight=138,vortexRadiusGrowth=28',
+    'const vortexCount=28000,vortexStrandCount=7,vortexHeight=138,vortexRadiusGrowth=28',
     'vortexBaseHeight[index]=vortexRandom()*vortexHeight',
     'vortexGeometry.boundingSphere=new T.Sphere(',
     'vortex.frustumCulled=true',
-    'blossomCapacity=constrainedMobile?12000:22000',
+    'blossomCapacity=22000',
     'const cityColumns=[102,188,276,366,446]',
     'addGrandHall(-236,248,54,42,2,materials.roofGreen)',
-    'const skyLanternCount=constrainedMobile?160:320,skyTopDummy=new T.Object3D(),skyBottomDummy=new T.Object3D(),skyCoreDummy=new T.Object3D()',
+    'const skyLanternCount=320,skyTopDummy=new T.Object3D(),skyBottomDummy=new T.Object3D(),skyCoreDummy=new T.Object3D()',
     'skyCoreDummy.rotation.copy(dummy.rotation)',
     'GENESIS Sky Lanterns | warm paper bodies',
     'vortexRadius[index]=49+vortexRandom()*11',
@@ -1596,13 +1596,15 @@ test('GENESIS river capital builds a dense Japanese city around a true river, mo
   assert.ok(renderer.includes('destination.set(batch.matrices.subarray(offset,end),offset)'));
   assert.ok(renderer.includes('matrices:new Float32Array(256),count:0'));
   assert.ok(renderer.includes('transparent:true,opacity:1,depthWrite:false'));
-  assert.ok(renderer.includes('genesisCap=genesisShrineDemoRequested?(hardware.touch?0.78:0.92):1.0'));
-  assert.ok(renderer.includes('const constrainedMobile=hardware.touch&&(hardware.memoryGiB<=4||hardware.cpuCores<=4||(hardware.memoryGiB<=6&&hardware.maxTextureSize<=4096))'));
-  assert.ok(renderer.includes('const detailTextureSize=constrainedMobile?256'));
-  assert.ok(renderer.includes('const cityRowCount=constrainedMobile?8:11'));
-  assert.ok(renderer.includes('blossomCapacity=constrainedMobile?12000:22000'));
-  assert.ok(renderer.includes('constrainedMobile?12000:28000'));
-  assert.ok(renderer.includes('skyLanternCount=constrainedMobile?160:320'));
+  const mirrorStart=renderer.indexOf('  function mirrorWaterResolutionScale(){');
+  const mirrorEnd=renderer.indexOf('  function configureMirrorWaterMaterial(',mirrorStart);
+  assert.match(renderer.slice(mirrorStart,mirrorEnd),/const base=memorySafetyApplied\?0\.86:1\.0/);
+  assert.doesNotMatch(renderer,/constrainedMobile|mobileDetailScale/);
+  assert.ok(renderer.includes("const detailTextureSize=qualityPreset==='ultra'?1024:512;"));
+  assert.ok(renderer.includes('const cityRowCount=11;'));
+  assert.ok(renderer.includes('blossomCapacity=22000'));
+  assert.ok(renderer.includes('const vortexCount=28000'));
+  assert.ok(renderer.includes('const skyLanternCount=320'));
   assert.ok(renderer.includes('mesh.castShadow=batch.material!==materials.roofTile&&!tinyBox&&!thinCylinder'));
   assert.ok(renderer.includes('mesh.castShadow=geometry===trunkGeometry'));
   assert.ok(html.includes('20261201-pgei-webgpu-ownership-guard-v1'));
@@ -1666,7 +1668,7 @@ test('editor orbit camera reaches near-vertical top-down and bottom-up views wit
 
 test('Ultra preserves 2x output while avoiding oversized shadow maps and excessive AO sampling',()=>{
   assert.ok(renderer.includes("outputMultiplier:qualityPreset==='ultra'?2:1"));
-  assert.ok(renderer.includes("const requestedShadow=adaptiveUltraTouchMode?[1024,1536,2048][adaptiveQualityLevel]:adaptiveMaximumTouchMode?[768,1024,1536][adaptiveQualityLevel]:qualityPreset==='ultra'?[3072,4096,8192][adaptiveQualityLevel]"));
+  assert.ok(renderer.includes("const requestedShadow=qualityPreset==='ultra'?[3072,4096,8192][adaptiveQualityLevel]:Math.min(4096,profile.shadowSize)"));
   assert.ok(renderer.includes("qualityPreset==='ultra'?[3072,4096,8192]"));
   assert.ok(renderer.includes("const aoSamples=selected==='ultra'?[16,28,40][level]"));
 });
@@ -1680,7 +1682,7 @@ test('High, Maximum and Ultra have progressively stronger independent ray-march 
   assert.match(renderer,/maximum:\{pixelRatio:2\.1,shadowSize:4096/);
   assert.match(renderer,/ultra:\{pixelRatio:4\.2,shadowSize:8192,shadowMode:'vsm'/);
   assert.match(renderer,/selected==='ultra'\?\[16,28,40\]\[level\]:selected==='maximum'\?\[12,20,32\]\[level\]/);
-  assert.match(renderer,/adaptiveUltraTouchMode=qualityPreset==='ultra'/);
+  assert.ok(renderer.includes("adaptiveQualityEnabled=qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra'"));
 });
 
 
