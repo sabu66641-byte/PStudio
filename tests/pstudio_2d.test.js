@@ -115,6 +115,20 @@ test('SpatialHash2D returns unique deterministic candidate pairs including large
   const pairs = broadphase.pairs(items);
   assert.equal(pairs.map(pair => pair.join(':')).join(','), '0:1,0:2,1:2,2:3');
 });
+test('SpatialHash2D skips static-static pairs while preserving movable and oversized contacts', () => {
+  const { SpatialHash2D } = load2D();
+  const hash = new SpatialHash2D({ cellSize: 16, maxCellsPerBounds: 1 });
+  const items = [
+    { type: 'static', bounds: { x: 0, y: 0, w: 64, h: 64 } },
+    { type: 'static', bounds: { x: 8, y: 8, w: 64, h: 64 } },
+    { type: 'dynamic', bounds: { x: 12, y: 12, w: 4, h: 4 } },
+    { type: 'kinematic', bounds: { x: 14, y: 14, w: 4, h: 4 } }
+  ];
+  const pairs = hash.pairs(items, item => item.bounds, item => item.type === 'static');
+  assert.equal(pairs.map(pair => pair.join(':')).join(','), '0:2,0:3,1:2,1:3,2:3');
+  assert.ok(!pairs.some(([a, b]) => items[a].type === 'static' && items[b].type === 'static'));
+});
+
 
 test('2D lighting respects the configured light budget and restores canvas state', () => {
   const api = load2D();
