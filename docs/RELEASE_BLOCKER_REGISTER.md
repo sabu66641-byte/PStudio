@@ -313,3 +313,17 @@ Verified feature scope:
 - Coincident circle centers resolve with a stable normal; a failed named-body replacement restores the previous valid body.
 
 Do not infer full physics completion from this merge. Items 81–83 remain open at the general-purpose level: angular dynamics, broad continuous collision detection, joint/constraint solving and broader solver validation are still outside the implemented contract.
+
+
+## 2026-12-07 — Adaptive rendering and device-content parity implementation
+
+Branch `feat/verified-adaptive-rendering-parity-20261207` ports the safe, current-main implementation of the adaptive-parity work identified by the stale PR #125; the old PR branch is not merged because its base is substantially out of date.
+
+The implementation enforces:
+- Touch input no longer selects lower quality tiers, applies touch-specific pixel-ratio caps, reduces shadow maps, slows planar mirror refresh, or reduces GENESIS authored object density.
+- The GENESIS source now uses stable counts for terrain tiles, trees, pine rows, city rows, blossoms, sky lanterns and vortex particles for the same scene/preset.
+- The shared frame-budget controller changes reflection/GI/cloud/fog/contact-shadow budgets only from fresh GPU timer queries. CPU submission and frame pacing are not substituted for GPU time.
+- If GPU timers are unavailable, frame pacing can propose a render-resolution decrease only through a reversible 30-sample A/B trial. It keeps the decrease only after at least 2.5% mean frame-interval improvement; otherwise it restores the prior scale and blocks further fallback downscales until reset.
+- AO, SSR, cloud/fog pass quality, shadow tiers and temporal sampling can adapt only from fresh GPU timer queries. Physical memory-safety guards remain separate and observable.
+
+Regression tests cover the verifier state machine, ineffective-trial rollback, shared-budget no-op without GPU timing, device-invariant GENESIS source parameters, and unchanged quality API defaults. This is a source/CI acceptance improvement, not a physical-device performance result; named Android/desktop captures, real WebGPU hardware parity and long-duration soak are still not evidenced by repository CI.
