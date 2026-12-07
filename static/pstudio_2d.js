@@ -580,11 +580,24 @@
   const camera=new Camera2D();
   const physicsWorld=new PhysicsWorld2D();
   const physicsHandles=new Map();
-  function physicsCreateBody2D(name,x,y,width,height,mass=1){
+  function physicsCreateNamedBody2D(name,x,y,mass,shape){
     const key=String(name||'').trim();if(!key||key.length>96)throw new TypeError('Physics body name must contain 1 to 96 characters.');
     const previous=physicsHandles.get(key);if(previous)physicsWorld.destroyBody(previous);
-    const body=physicsWorld.createBody({type:finite(mass,1)<=0?'static':'dynamic',mass:Math.max(0.0001,finite(mass,1)),x:finite(x),y:finite(y),shape:{type:'box',width:Math.max(0.01,finite(width,16)),height:Math.max(0.01,finite(height,16))}});
+    const numericMass=finite(mass,1);
+    const body=physicsWorld.createBody({type:numericMass<=0?'static':'dynamic',mass:Math.max(0.0001,numericMass),x:finite(x),y:finite(y),shape});
     physicsHandles.set(key,body);return body.id;
+  }
+  function physicsCreateBody2D(name,x,y,width,height,mass=1){
+    return physicsCreateNamedBody2D(name,x,y,mass,{type:'box',width:Math.max(0.01,finite(width,16)),height:Math.max(0.01,finite(height,16))});
+  }
+  function physicsCreateCircleBody2D(name,x,y,radius,mass=1){
+    return physicsCreateNamedBody2D(name,x,y,mass,{type:'circle',radius});
+  }
+  function physicsCreateCapsuleBody2D(name,x,y,radius,height,mass=1){
+    return physicsCreateNamedBody2D(name,x,y,mass,{type:'capsule',radius,height});
+  }
+  function physicsCreatePolygonBody2D(name,x,y,vertices,mass=1){
+    return physicsCreateNamedBody2D(name,x,y,mass,{type:'polygon',vertices});
   }
   function physicsDestroyBody2D(name){const key=String(name||'');const body=physicsHandles.get(key);if(!body)return false;physicsHandles.delete(key);return physicsWorld.destroyBody(body);}
   function physicsSetVelocity2D(name,x,y){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.setVelocity(body,x,y);return true;}
@@ -595,7 +608,7 @@
   function resetPhysicsWorld2D(){physicsHandles.clear();physicsWorld.clear();return true;}
   window.PStudio2D=Object.freeze({
     Camera2D,TileMap2D,SpriteAnimation2D,SpatialHash2D,PhysicsWorld2D,NavigationGrid2D,
-    computePixelPerfectViewport,drawLights,physicsWorld,resetPhysicsWorld2D,physicsCreateBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsSetFilter2D,physicsApplyForce2D,physicsGetState2D,physicsGetStats2D,
+    computePixelPerfectViewport,drawLights,physicsWorld,resetPhysicsWorld2D,physicsCreateBody2D,physicsCreateCircleBody2D,physicsCreateCapsuleBody2D,physicsCreatePolygonBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsSetFilter2D,physicsApplyForce2D,physicsGetState2D,physicsGetStats2D,
     getCamera:()=>camera,
     createCamera:options=>new Camera2D(options),
     createTileMap,getTileMap,removeTileMap,setTileAsset,getTileAsset,
