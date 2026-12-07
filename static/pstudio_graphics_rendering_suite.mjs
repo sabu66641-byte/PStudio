@@ -75,13 +75,13 @@ function readsForPass(definition, features) {
     case "gi-probes":
       return sourceList(
         base,
-        features.depth ? "sceneDepth" : null,
+        features.depth || features.water || features.fog ? "sceneDepth" : null,
         features.atmosphere ? "skyBackground" : null
       );
     case "volumetric-lighting":
       return sourceList(
         base,
-        features.depth ? "sceneDepth" : null,
+        features.depth || features.water || features.fog ? "sceneDepth" : null,
         features.shadows ? "shadowDepth" : null,
         features.atmosphere ? "skyBackground" : null
       );

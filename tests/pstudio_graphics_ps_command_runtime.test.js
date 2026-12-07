@@ -125,7 +125,7 @@ test('PGEI sky pass keeps celestial sun and scattering controls separate from PB
   assert.ok(Math.abs(params[54] - (1 / 1.6)) < 1e-6, 'fog reconstructs horizontal perspective rays from the active projection');
   assert.ok(Math.abs(params[55] - (1 / 1.8)) < 1e-6, 'fog reconstructs vertical perspective rays from the active projection');
   assert.ok(Math.abs(params[27] - 0.015) < 1e-6, 'fog density uses the normalized and clamped atmosphere state');
-  assert.ok(Math.abs(params[39] - 0.8) < 1e-5, 'PGEI ACES exposure compensates its measured integrated scene/IBL radiance while preserving the r187 tone curve');
+  assert.ok(Math.abs(params[39] - 1.12) < 1e-5, 'PGEI preserves the authored 1.12 exposure so A/B comparisons use the same exposure as Three.js r187');
   const backgroundParams = writes[1];
   assert.equal(backgroundParams.length, 40);
   assert.ok(Math.abs(backgroundParams[0] - 1.6) < 1e-6);
@@ -152,16 +152,20 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
     await import('../static/pstudio_graphics_atmosphere.mjs');
   const state = normalizePStudioAtmosphereState({
     name: 'day',
-    ground: '#313B3D',
-    horizon: '#CDE5EF',
+    skyTop: '#1C5A92', skyMid: '#438FC3',
+    ground: '#313B3D', horizon: '#CDE5EF',
     skySunX: 0.35, skySunY: 0.89, skySunZ: 0.28, sunIntensity: 1.24,
     skyTurbidity: 2.05, skyExposure: 0.56, skyRayleigh: 2.6,
     skyMieCoefficient: 0.0042, skyMieDirectionalG: 0.82, sunAngularRadius: 0.28,
     atmosphereSunColor: '#FFF7E5', moonColor: '#C7DCFF'
   });
-  assert.ok(state.groundColor[0] > 0.04 && state.groundColor[0] < 0.06
-    && state.groundColor[1] > 0.09 && state.groundColor[1] < 0.12,
-    'the day preset retains the production panorama lower-hemisphere color in linear RGB');
+  assert.ok(state.groundColor[0] > 0.03 && state.groundColor[0] < 0.034
+    && state.groundColor[1] > 0.043 && state.groundColor[1] < 0.045
+    && state.groundColor[2] > 0.046 && state.groundColor[2] < 0.048,
+    'explicit shared scene-environment ground color must override the generic named-preset fallback; actual=' + JSON.stringify(state.groundColor));
+  assert.ok(state.horizonColor[0] > 0.6 && state.horizonColor[1] > 0.78
+    && state.horizonColor[2] > 0.86,
+    'explicit shared scene-environment horizon color must be preserved in linear RGB');
   assert.ok(state.horizonColor[0] > state.groundColor[0],
     'the horizon band must remain distinct from the ground hemisphere');
   assert.ok(state.sunDirection[1] > 0, 'the atmosphere uses the upward celestial sun direction');
@@ -172,10 +176,15 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   assert.equal(state.skyMieCoefficient, 0.0042);
   assert.equal(state.skyMieDirectionalG, 0.82);
   assert.equal(state.sunAngularRadius, 0.28);
-  assert.ok(state.skyTopColor[2] > state.skyTopColor[0], 'the named day preset imports the production panorama top color');
-  assert.ok(state.skyMidColor[2] > state.skyMidColor[0], 'the named day preset imports the production panorama middle color');
+  assert.ok(state.skyTopColor[2] > state.skyTopColor[0], 'the explicit shared scene-environment top color is preserved');
+  assert.ok(state.skyMidColor[2] > state.skyMidColor[0], 'the explicit shared scene-environment middle color is preserved');
   assert.ok(state.groundColor[2] > state.groundColor[0], 'the named day preset retains the blue panorama ground instead of the atmosphere fallback');
   assert.equal(state.skyPaletteId, 0);
+  assert.equal(normalizePStudioAtmosphereState({
+    name: 'studio', skyPaletteId: -1,
+    skyTop: '#414B5B', skyMid: '#788493',
+    horizon: '#ADB8C4', ground: '#58616D'
+  }).skyPaletteId, -1, 'an explicit -1 palette ID must sample the supplied profile colors instead of the built-in 13-stop approximation');
   assert.equal(normalizePStudioAtmosphereState({ name: 'dusk' }).skyPaletteId, 1);
   assert.equal(normalizePStudioAtmosphereState({ name: 'night' }).skyPaletteId, 2);
   assert.equal(normalizePStudioAtmosphereState({ name: 'studio' }).skyPaletteId, 3);
@@ -274,14 +283,18 @@ test('PGEI disables primitive and imported-asset shadow flags when the graph sha
 test('PGEI builds a finite scene-fitted directional shadow matrix and assigns shadow flags', () => {
   const scene = buildPStudioGraphicsSceneFromCommands(new Map([
     ['__scene__', [{ type: 'grid', size: 20, divisions: 10 }]],
-    ['crate', [{ type: 'box', x: 2, y: 1, z: -3, width: 2, height: 3, depth: 4 }]]
+    ['crate', [{ type: 'box', x: 2, y: 1, z: -3, width: 2, height: 3, depth: 4 }]],
+    ['ground', [{ type: 'plane', width: 8, depth: 8 }]]
   ])).scene;
   const crate = scene.entities.find(entity => entity.id.includes('crate'));
   const grid = scene.entities.find(entity => entity.id.includes('__scene__'));
+  const ground = scene.entities.find(entity => entity.id.includes('ground'));
   assert.equal(crate.castShadow, true);
   assert.equal(crate.receiveShadow, true);
   assert.equal(grid.castShadow, false);
   assert.equal(grid.receiveShadow, false);
+  assert.equal(ground.castShadow, false, 'A coplanar ground plane must not cast self-shadow acne.');
+  assert.equal(ground.receiveShadow, true, 'The ground plane must still receive shadows from scene objects.');
   const shadow = computePStudioPGEIShadowViewProjection(scene);
   assert.equal(shadow.length, 16);
   assert.ok(shadow.every(Number.isFinite));

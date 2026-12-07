@@ -330,8 +330,18 @@ test('independent WebGPU material samples glTF Transmission and Volume textures'
   assert.ok(PSTUDIO_WEBGPU_SCENE_WGSL.includes('textureSample(extensionMapTexture, extensionMapSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[29].z > 0.5), 28u), 4)'));
   assert.ok(PSTUDIO_WEBGPU_SCENE_WGSL.includes('textureSample(extensionMapTexture, extensionMapSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[31].z > 0.5), 30u), 5)'));
   assert.ok(PSTUDIO_WEBGPU_SCENE_WGSL.includes('textureSample(extensionMapTexture, extensionMapSampler, materialUv(select(input.uv, input.uv2, material.textureTransforms[33].z > 0.5), 32u), 6)'));
-  assert.ok(shadowFunction.includes('textureSampleCompare(shadowTexture, shadowSampler, safeUv, safeDepth)'));
-  assert.ok(shadowFunction.includes('return select(1.0, sampled, enabled && inBounds)'));
+  assert.ok(shadowFunction.includes('textureDimensions(shadowTexture)'));
+  assert.ok(shadowFunction.includes('textureSampleCompare(shadowTexture, shadowSampler, sampleUv, safeDepth)'));
+  assert.ok(shadowFunction.includes('visibility / 9.0'));
+  assert.ok(shadowFunction.includes('return select(1.0, visibility / 9.0, enabled && inBounds)'));
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /max\(distance \* distance, 0\.01\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let diffuseFresnel = fresnelSchlick\(ndotv,/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /\(vec3<f32>\(1\.0\) - diffuseFresnel\) \* \(1\.0 - metallic\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let clearcoatAttenuation = vec3<f32>\(1\.0\) - clearcoat \* clearcoatFresnel/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /direct = direct \* clearcoatAttenuation \+/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /ambient = ambient \* clearcoatAttenuation \+/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let specularOcclusion = clamp\(pow\(/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /diffuseAmbient \* ambientOcclusion \+ specularIbl/);
   assert.equal(shadowFunction.includes('if ('), false, 'shadow comparison sampling must remain outside non-uniform control flow');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /refract\(-v, n/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /volumeAttenuation/);
@@ -412,9 +422,12 @@ test('independent WebGPU PBR frame uniforms include additional directional, poin
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/0\.59719, 0\.35458, 0\.04823/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.lights\[index\]/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.ambientGroundColor/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/hemisphereAmbient \* frame\.ambientColor\.w \* \(1\.0 - metallic\) \/ 3\.14159265/,
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/hemisphereAmbient \* frame\.ambientColor\.w \+ diffuseIbl \* frame\.sunDirection\.w \+ spatialIrradiance/,
     'Hemisphere irradiance must pass through the same Lambertian 1/pi normalization as diffuse IBL and SH irradiance');
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/frame\.sunDirection\.w/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/let rangeRatioSquared = rangeRatio \* rangeRatio/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/let rangeFade = max\(1\.0 - rangeRatioSquared \* rangeRatioSquared, 0\.0\)/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/attenuation \*= rangeFade \* rangeFade/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL,/smoothstep\(light\.cone\.y, light\.cone\.x/);
   assert.throws(()=>createPStudioGraphicsSceneAsset({
     id:'scene.too-many-lights',geometries:[{id:'g',positions:[0,0,0,1,0,0,0,1,0]}],
@@ -560,7 +573,7 @@ test('independent WebGPU PBR evaluates a validated spatial SH probe volume', asy
   assert.equal(state.frameBindGroup.entries.find(entry => entry.binding === 5).resource.buffer, state.shProbeBuffer);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /evaluateSHProbeIrradiance/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /shField\.gridDims/);
-  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /albedo \* spatialIrradiance/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let diffuseAmbient = albedo .*spatialIrradiance/);
   assert.equal(stats.drawCalls, 1);
   assert.equal(renderPStudioGraphicsSceneFrame({
     scene,

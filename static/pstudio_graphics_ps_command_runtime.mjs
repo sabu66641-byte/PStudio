@@ -723,7 +723,12 @@ function collectCommandData(commandMap, options = {}) {
       } else {
         entities.push({ id: 'ps.entity.' + ownerId + '.' + list.indexOf(command), geometryId,
           materialIds: [materialId], matrixWorld,
-          visible: true, castShadow: options.shadows !== false && command.type !== 'grid', receiveShadow: options.shadows !== false && command.type !== 'grid', layers: 0 });
+          visible: true,
+          // Match Three.js primitives: ground planes receive shadows but do not
+          // cast their own coplanar depth back onto themselves.
+          castShadow: options.shadows !== false && command.type !== 'grid' && command.type !== 'plane',
+          receiveShadow: options.shadows !== false && command.type !== 'grid',
+          layers: 0 });
       }
     }
   }
