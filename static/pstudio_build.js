@@ -13,16 +13,33 @@
     'pstudio_jobs.js',
     'pstudio_resources.js',
     'pstudio_physics.js',
+    'pstudio_2d.js',
     'pstudio_gameplay.js',
     'pstudio_game_ui.js',
+    'pstudio_rendering_budget.js',
+    'pstudio_rendering_environment.js',
     'pstudio_environment_fx.js',
     'pstudio_scene_environment.js',
+    'pstudio_genesis_environment.js',
     'pstudio_3d_engine.js',
     'pstudio_engine.js',
     'pstudio_modules.js',
     'pstudio_ecs.js',
-    'pstudio_gltf_worker.js',
-    'pstudio_rendering_budget.js'
+    'pstudio_ecs_time.js',
+    'pstudio_ecs_script.js',
+    'pstudio_ecs_ui.js',
+    'pstudio_ecs_modules.js',
+    'pstudio_ecs_input.js',
+    'pstudio_ecs_collision.js',
+    'pstudio_ecs_audio.js',
+    'pstudio_ecs_physics.js',
+    'pstudio_ecs_gameplay.js',
+    'pstudio_ecs_rendering.js',
+    'pstudio_ecs_streaming.js',
+    'pstudio_ecs_visualfx.js',
+    'pstudio_ecs_materials.js',
+    'pstudio_ecs_scene.js',
+    'pstudio_gltf_worker.js'
   ];
   const encoder = new TextEncoder();
   const crcTable = (() => {
@@ -250,11 +267,11 @@
     const assetFiles = {};
     const exportedAssets = JSON.parse(JSON.stringify(projectAssets));
     const entries = [];
-    const modelAssets = exportedAssets.filter(asset => asset.kind === 'model');
     let assetIndex = 0;
-    for (const asset of modelAssets) {
+    for (const asset of exportedAssets) {
+      if(!asset||typeof asset.name!=='string'||!asset.name.trim())throw new Error('The project contains an asset with missing metadata.');
       const blob = await window.PStudioAssetStore.get(asset.name, { cache: false });
-      if (!blob) throw new Error('Missing model asset in persistent storage: ' + asset.name);
+      if (!blob) throw new Error('Missing project asset in persistent storage: ' + asset.name);
       const relativePath = safeAssetFilename(asset.name, ++assetIndex);
       entries.push({ name: relativePath, blob });
       assetFiles[asset.name] = relativePath;
