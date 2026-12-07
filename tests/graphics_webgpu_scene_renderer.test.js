@@ -117,6 +117,11 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
       cameraPosition: [0, 0, 3]
     }
   };
+  assert.equal(handle.render(frame), true);
+  assert.equal(stats.submits, 1);
+  assert.deepEqual(stats.clearValues[0], { r: 0.2, g: 0.3, b: 0.4, a: 1 },
+    'scene clear colors must be converted to the GPUColor dictionary expected by WebGPU');
+
   const nonRepresentableScene = createPStudioGraphicsSceneAsset({
     id: 'scene.direct-webgpu.non-representable-transform',
     geometries: [{
@@ -131,10 +136,6 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
     }]
   });
   assert.throws(() => handle.render({ ...frame, scene: nonRepresentableScene }), /representable as finite Float32/);
-  assert.equal(handle.render(frame), true);
-  assert.equal(stats.submits, 1);
-  assert.deepEqual(stats.clearValues[0], { r: 0.2, g: 0.3, b: 0.4, a: 1 },
-    'scene clear colors must be converted to the GPUColor dictionary expected by WebGPU');
   assert.equal(stats.indexedDraws, 1);
   assert.ok(stats.renderPipelineDescriptors.some(pipeline =>
     pipeline.label === 'PStudio Independent Scene PBR Opaque' && pipeline.depthStencil?.depthCompare === 'less-equal'),
