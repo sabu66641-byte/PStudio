@@ -260,17 +260,22 @@
   }
 
   function getStats() {
-    let sources = 0, graphs = 0;
+    let sources = 0, graphs = 0, spatialOwners = 0;
     for (const audioSet of ownerGraphs.values()) {
+      let hasSpatialSource = false;
       for (const audio of audioSet) {
         graphs += 1;
-        if (graphByAudio.get(audio)?.spatial === true) sources += 1;
+        if (graphByAudio.get(audio)?.spatial === true) {
+          sources += 1;
+          hasSpatialSource = true;
+        }
       }
+      if (hasSpatialSource) spatialOwners += 1;
     }
     return Object.freeze({
       available: !!(window.AudioContext || window.webkitAudioContext),
       contextState: context?.state || 'uninitialized',
-      spatialOwners: positions.size,
+      spatialOwners,
       spatialSources: sources,
       audioGraphSources: graphs,
       emitters: positions.size
