@@ -177,7 +177,7 @@
   function setOwnerSoundVolume(ownerId,name,volume){const audio=ownerAudio.get(String(ownerId))?.get(String(name));if(!audio)return false;const base=Math.max(0,Math.min(1,finite(volume,1)));return window.PStudioAudioMixer?.setSoundVolume?.(ownerId,audio,base)??(audio.volume=base,true);}
   function pauseOwnerAudio(ownerId){for(const audio of ownerAudio.get(String(ownerId))?.values()||[]){audio._pstudioResumeAfterChunk=!audio.paused;if(!audio.paused)audio.pause();}}
   function resumeOwnerAudio(ownerId){for(const audio of ownerAudio.get(String(ownerId))?.values()||[]){if(audio._pstudioResumeAfterChunk){audio._pstudioResumeAfterChunk=false;const promise=audio.play();if(promise?.catch)promise.catch(error=>console.warn('[PStudio] Audio resume was blocked:',error));}}}
-  function stopAllOwnerAudio(){for(const ownerId of [...ownerAudio.keys()])stopOwnerSound(ownerId,null);chunkAudioSuspended.clear();window.PStudioSpatialAudio?.clear?.();window.PStudioAudioMixer?.clear?.();}
+  function stopAllOwnerAudio(){for(const ownerId of [...ownerAudio.keys()])stopOwnerSound(ownerId,null);chunkAudioSuspended.clear();window.PStudioSpatialAudio?.clear?.();window.PStudioAudioMixer?.clearPlayback?.();}
 
   class PsRuntimeError extends Error {}
   const truthy = (v) => Array.isArray(v) ? v.length > 0 : !!v;
