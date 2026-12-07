@@ -142,6 +142,7 @@ test('unsupported browsers keep the native HTMLAudio playback path', async () =>
 });
 
 test('failed AudioContext resume leaves the source unconnected for native fallback', async () => {
+  AudioContextMock.instances.length = 0;
   class BlockedContext extends AudioContextMock {
     resume() { return Promise.reject(new Error('autoplay blocked')); }
   }
