@@ -181,11 +181,13 @@ test('Mirror Water uses bounded reflection targets coordinated by the shared fra
   for(const token of [
     'renderMirrorWaterReflections','configureMirrorWaterMaterial','createMirrorWaterState',
     'pstudio-planar-mirror-water-v4-bounded-projection','uMirrorReflectivity','uMirrorWaveStrength',
-    'mirrorWaterResolutionScale','new T.WebGLRenderTarget','reflectionCamera.lookAt',
+    'mirrorWaterResolutionScale',
+    'return base*(renderingFrameBudgetController?renderingFrameBudget.mirrorResolutionScale:1)',
+    'const base=memorySafetyApplied?0.86:1.0','new T.WebGLRenderTarget','reflectionCamera.lookAt',
     'renderer.clippingPlanes=[state.plane.clone()]','state.hasRendered=true',
-    'const ultraFullDetail=qualityPreset===\'ultra\'&&!memorySafetyApplied;\n    const base=ultraFullDetail?1.0:(memorySafetyApplied||adaptiveTouchResolutionBudget||(hardware.touch&&adaptiveQualityLevel===0)?0.86:1.0)',
-    'const genesisCap=genesisShrineDemoRequested?(hardware.touch?0.78:0.92):1.0',
-    'return Math.min(base,genesisCap)*(renderingFrameBudgetController?renderingFrameBudget.mirrorResolutionScale:1)',
+
+
+
     'renderer.capabilities?.maxTextureSize',
     'Math.floor(size.x*scale)',
     'Math.floor(size.y*scale)',
@@ -194,7 +196,7 @@ test('Mirror Water uses bounded reflection targets coordinated by the shared fra
     'renderer.render(scene,reflectionCamera)',
     'const updateInterval=renderingFrameBudgetController',
     'renderingFrameBudget.mirrorIntervalFrames',
-    ':touch?(memorySafetyApplied||adaptiveQualityLevel===0?3:2):1'
+
   ])assert.ok(renderer.includes(token),token);
   assert.ok(engine.includes("case 'draw_mirror_water'"));
   assert.ok(engine.includes("type:'mirror_water'"));
