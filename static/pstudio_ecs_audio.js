@@ -13,6 +13,7 @@
   const SOURCE = 'pstudio_ecs_audio';
   const TYPES = Object.freeze({ AudioEmitter: 'AudioEmitter', AudioCommand: 'AudioCommand' });
   const commandEntities = new Set();
+  const activeSpatialOwners = new Set();
   const pendingRequests = [];
   let sequence = 0;
 
@@ -176,7 +177,10 @@
     const value = normalizeEmitter(options);
     if (ecs.hasComponent(entity, TYPES.AudioEmitter)) ecs.setComponent(entity, TYPES.AudioEmitter, value);
     else ecs.addComponent(entity, TYPES.AudioEmitter, value);
-    if (!value.spatial) window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
+    if (!value.spatial) {
+      activeSpatialOwners.delete(String(ownerId));
+      window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
+    }
     return true;
   }
 
@@ -194,6 +198,7 @@
   function detachEmitter(ownerId) {
     const entity = ownerEntity(ownerId);
     if (entity === null || !ecs.hasComponent(entity, TYPES.AudioEmitter)) return false;
+    activeSpatialOwners.delete(String(ownerId));
     window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
     return ecs.removeComponent(entity, TYPES.AudioEmitter);
   }
@@ -202,11 +207,21 @@
     const service = window.PStudioAudioService;
     if (!service || typeof service.setSpatialPosition !== 'function') return false;
     const emitters = [];
+    const nextSpatialOwners = new Set();
     for (const owner of sceneObjects || []) {
       if (!owner?.id) continue;
       const emitter = emitterData(owner.id, false);
-      if (emitter?.enabled && emitter.spatial === true) emitters.push({ owner, emitter });
+      if (emitter?.enabled && emitter.spatial === true) {
+        const ownerId = String(owner.id);
+        nextSpatialOwners.add(ownerId);
+        emitters.push({ owner, emitter });
+      }
     }
+    for (const previousOwner of activeSpatialOwners) {
+      if (!nextSpatialOwners.has(previousOwner)) service.clearSpatialPosition(previousOwner);
+    }
+    activeSpatialOwners.clear();
+    for (const ownerId of nextSpatialOwners) activeSpatialOwners.add(ownerId);
     if (!emitters.length) return false;
 
     let camera = null;
@@ -307,7 +322,7 @@
   dispatchCommands();
 
   window.PStudioECSAudio = Object.freeze({
-    version: '1.0.0',
+    version: '1.1.0',
     componentTypes: Object.values(TYPES),
     play, stop, setVolume,
     attachEmitter, getEmitter, detachEmitter, updateSpatial,
