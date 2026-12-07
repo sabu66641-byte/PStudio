@@ -585,6 +585,13 @@ function callBuiltin(c, name, a) {
         c.draw.push({type:'camera_fx'});
         return result;
       } break;
+      case 'set_color_grading': if(a.length===6){
+        if(runtime)runtime.requires3D=true;
+        const values=a.map(finite);
+        const result=window.PStudio3D?.setColorGrading?.(...values)??null;
+        c.draw.push({type:'camera_fx'});
+        return result;
+      } break;
       case 'set_camera_2d': if(a.length===3){window.PStudio2D?.getCamera?.()?.setView?.(a[0],a[1],a[2]);return null;} break;
       case 'set_camera': if (a.length===6) { c.draw.push({type:'camera',x:finite(a[0]),y:finite(a[1]),z:finite(a[2]),targetX:finite(a[3]),targetY:finite(a[4]),targetZ:finite(a[5]),smoothing:0,dt:c.dt,cameraOwnerId:o.id}); return null; } break;
       case 'set_camera_follow': if (a.length===7) { c.draw.push({type:'camera',x:finite(a[0]),y:finite(a[1]),z:finite(a[2]),targetX:finite(a[3]),targetY:finite(a[4]),targetZ:finite(a[5]),smoothing:Math.max(0,Math.min(30,finite(a[6]))),dt:c.dt,cameraOwnerId:o.id}); return null; } break;
