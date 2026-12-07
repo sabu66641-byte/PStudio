@@ -469,17 +469,65 @@ function normalizeColorAttachmentClearValue(value, fallback = [0.015, 0.025, 0.0
     a: component(3, fallback[3])
   };
 }
-function normalMatrix(matrix) {
-  const a = matrix[0], b = matrix[4], c = matrix[8];
-  const d = matrix[1], e = matrix[5], f = matrix[9];
-  const g = matrix[2], h = matrix[6], i = matrix[10];
+function writeFiniteFloat32(data, index, value, label) {
+  data[index] = value;
+  if (!Number.isFinite(data[index])) {
+    throw new TypeError(label + ' must contain values representable as finite Float32 numbers.');
+  }
+}
+function writeInstanceTransform(data, offset, matrix, label) {
+  if ((!Array.isArray(matrix) && !ArrayBuffer.isView(matrix)) || matrix.length !== 16) {
+    throw new TypeError(label + ' must be a 16-component matrix.');
+  }
+  for (let index = 0; index < 16; index += 1) {
+    const value = Number(matrix[index]);
+    if (!Number.isFinite(value)) throw new TypeError(label + ' must contain finite values.');
+    writeFiniteFloat32(data, offset + index, value, label);
+  }
+
+  // Write the inverse-transpose 3x3 normal matrix directly into the reusable
+  // instance staging buffer. This avoids two temporary typed arrays per entity.
+  const a = data[offset], b = data[offset + 4], c = data[offset + 8];
+  const d = data[offset + 1], e = data[offset + 5], f = data[offset + 9];
+  const g = data[offset + 2], h = data[offset + 6], i = data[offset + 10];
   const c11 = e * i - f * h, c12 = f * g - d * i, c13 = d * h - e * g;
   const c21 = c * h - b * i, c22 = a * i - c * g, c23 = b * g - a * h;
   const c31 = b * f - c * e, c32 = c * d - a * f, c33 = a * e - b * d;
   const determinant = a * c11 + b * c12 + c * c13;
-  if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-10) throw new RangeError('Entity transform is singular; a normal matrix cannot be computed.');
+  if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-10) {
+    throw new RangeError('Entity transform is singular; a normal matrix cannot be computed.');
+  }
   const inverse = 1 / determinant;
-  return new Float32Array([c11, c21, c31, c12, c22, c32, c13, c23, c33].map(value => value * inverse));
+  writeFiniteFloat32(data, offset + 16, c11 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 17, c21 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 18, c31 * inverse, label + ' normal matrix');
+  data[offset + 19] = 0;
+  writeFiniteFloat32(data, offset + 20, c12 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 21, c22 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 22, c32 * inverse, label + ' normal matrix');
+  data[offset + 23] = 0;
+  writeFiniteFloat32(data, offset + 24, c13 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 25, c23 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 26, c33 * inverse, label + ' normal matrix');
+  data[offset + 27] = 0;
+}
+const INSTANCE_VALIDATION_SCRATCH = new Float32Array(32);
+function validateSceneInstanceTransforms(scene) {
+  // Validate every visible transform before touching the GPU or renderer caches.
+  // In particular, finite JavaScript Numbers may overflow when represented as Float32.
+  for (const entity of scene.entities || []) {
+    if (!entity.visible) continue;
+    writeInstanceTransform(INSTANCE_VALIDATION_SCRATCH, 0, entity.matrixWorld, 'entity ' + String(entity.id || '') + ' matrixWorld');
+  }
+}
+function writeInstanceBatchData(data, entities) {
+  const floatsPerInstance = 32;
+  for (let index = 0; index < entities.length; index += 1) {
+    const entity = entities[index];
+    const offset = index * floatsPerInstance;
+    writeInstanceTransform(data, offset, entity.matrixWorld, 'entity matrixWorld');
+    data[offset + 28] = entity.skinId ? 1 : 0;
+  }
 }
 function createBuffer(device, data, usage, label) {
   const size = Math.max(4, Math.ceil(data.byteLength / 4) * 4);
@@ -1044,30 +1092,38 @@ function ensureInstanceBatch(state, device, key, entities) {
   const bytesPerInstance = floatsPerInstance * Float32Array.BYTES_PER_ELEMENT;
   let record = state.instances.get(key);
   if (!record || record.capacity < instanceCount) {
-    try { record?.buffer?.destroy?.(); } catch (_) {}
+    const previous = record;
     let capacity = 1;
     while (capacity < instanceCount) capacity *= 2;
+    const data = new Float32Array(capacity * floatsPerInstance);
+
+    // Validate and pack the complete CPU batch before allocating or replacing
+    // any GPU resource. Invalid transforms therefore cannot leak a new buffer
+    // or destroy the last known-good batch.
+    writeInstanceBatchData(data, entities);
     const buffer = device.createBuffer({
       label: 'PStudio Instance Batch ' + key,
       size: capacity * bytesPerInstance,
       usage: bufferUsage('VERTEX') | bufferUsage('COPY_DST')
     });
-    record = { buffer, capacity };
+    record = { buffer, capacity, data, uploadView: null };
     state.instances.set(key, record);
+    state.instanceCpuBufferAllocations = (state.instanceCpuBufferAllocations || 0) + 1;
+    state.instanceCpuCapacityBytes = Math.max(0, (state.instanceCpuCapacityBytes || 0) - (previous?.data?.byteLength || 0)) + data.byteLength;
+    try { previous?.buffer?.destroy?.(); } catch (_) {}
+  } else {
+    // Reuse one CPU staging allocation per batch. In steady state this path
+    // writes into existing memory and does not create a typed-array view.
+    writeInstanceBatchData(record.data, entities);
   }
-  const data = new Float32Array(instanceCount * floatsPerInstance);
-  for (let index = 0; index < instanceCount; index += 1) {
-    const entity = entities[index];
-    const offset = index * floatsPerInstance;
-    const matrix = matrix4(entity.matrixWorld, 'entity matrixWorld');
-    const normal = normalMatrix(matrix);
-    data.set(matrix, offset);
-    data.set([normal[0], normal[1], normal[2], 0], offset + 16);
-    data.set([normal[3], normal[4], normal[5], 0], offset + 20);
-    data.set([normal[6], normal[7], normal[8], 0], offset + 24);
-    data[offset + 28] = entity.skinId ? 1 : 0;
+
+  const data = record.data;
+  const requiredFloats = instanceCount * floatsPerInstance;
+  if (!record.uploadView || record.uploadView.length !== requiredFloats) {
+    record.uploadView = data.subarray(0, requiredFloats);
   }
-  device.queue.writeBuffer(record.buffer, 0, data);
+  device.queue.writeBuffer(record.buffer, 0, record.uploadView);
+  state.instanceCpuUploadBytes = (state.instanceCpuUploadBytes || 0) + instanceCount * bytesPerInstance;
   return Object.freeze({ buffer: record.buffer, instanceCount });
 }
 
@@ -1273,6 +1329,7 @@ function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBat
   for (const [key, record] of state.instances) {
     if (activeBatchKeys.has(key)) continue;
     try { record.buffer.destroy(); } catch (_) {}
+    state.instanceCpuCapacityBytes = Math.max(0, (state.instanceCpuCapacityBytes || 0) - (record.data?.byteLength || 0));
     state.instances.delete(key);
   }
   for (const [id, record] of state.textures) {
@@ -1448,6 +1505,9 @@ function disposeSceneRuntime(state) {
   state.geometries.clear();
   state.materials.clear();
   state.instances.clear();
+  // Per-batch CPU staging arrays are released with their GPU buffers.
+  // Keep cumulative allocation/upload counters, but report zero live capacity.
+  state.instanceCpuCapacityBytes = 0;
   state.textures.clear();
   state.skinPalettes?.clear?.();
   state.defaultSkinBuffer = null;
@@ -1540,6 +1600,7 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
   state.skinPalettes ||= new Map();
   state.pipelineTransparent ||= null;
   const { geometries, materials, textures } = validatePStudioWebGPUSceneAsset(scene, frame.renderTarget);
+  validateSceneInstanceTransforms(scene);
   const device = api?.device;
   const target = frame.renderTarget || {};
   // Keep the exact canvas surface texture used by this render pass. Reading a
@@ -1699,7 +1760,10 @@ export function createPStudioWebGPUSceneAdapter(options = {}) {
         getCurrentSurfaceTexture: () => handle.getCurrentSurfaceTexture?.() || null,
         getMetrics: () => Object.freeze({
           ...(state.gpuTiming || { gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query' }),
-          gpuRenderFrameSequence: Number(state.renderFrameSequence) || 0
+          gpuRenderFrameSequence: Number(state.renderFrameSequence) || 0,
+          instanceCpuBufferAllocations: Number(state.instanceCpuBufferAllocations) || 0,
+          instanceCpuCapacityBytes: Number(state.instanceCpuCapacityBytes) || 0,
+          instanceCpuUploadBytes: Number(state.instanceCpuUploadBytes) || 0
         }),
         dispose() {
           if (disposed) return false;

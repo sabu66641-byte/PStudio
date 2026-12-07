@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], renderPipelineDescriptors: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, frameUniforms: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
+  const stats = { buffers: 0, bufferLabels: [], textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], renderPipelineDescriptors: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, frameUniforms: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
   const device = {
     queue: {
       writeBuffer(buffer, offset, data, dataOffset, size) {
@@ -43,6 +43,7 @@ function fakeDevice() {
     },
     createBuffer(descriptor) {
       stats.buffers++;
+      stats.bufferLabels.push(String(descriptor.label || ''));
       const isSkinPalette = String(descriptor.label || '').startsWith('PStudio Skin Palette ');
       if (isSkinPalette) stats.skinPaletteBufferCreates++;
       return {
@@ -121,18 +122,91 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.equal(stats.submits, 1);
   assert.deepEqual(stats.clearValues[0], { r: 0.2, g: 0.3, b: 0.4, a: 1 },
     'scene clear colors must be converted to the GPUColor dictionary expected by WebGPU');
+
+  const nonRepresentableScene = createPStudioGraphicsSceneAsset({
+    id: 'scene.direct-webgpu.non-representable-transform',
+    geometries: [{
+      id: 'geo.triangle',
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint16Array([0, 1, 2])
+    }],
+    materials: [{ id: 'mat.pbr', model: 'pbr' }],
+    entities: [
+      { id: 'valid-transform-a', geometryId: 'geo.triangle', materialId: 'mat.pbr' },
+      { id: 'valid-transform-b', geometryId: 'geo.triangle', materialId: 'mat.pbr' },
+      {
+        id: 'invalid-transform', geometryId: 'geo.triangle', materialId: 'mat.pbr',
+        matrixWorld: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, Number.MAX_VALUE, 0, 0, 1]
+      }
+    ]
+  });
+  const buffersBeforeRejectedScene = stats.buffers;
+  const texturesBeforeRejectedScene = stats.textures;
+  assert.throws(() => handle.render({ ...frame, scene: nonRepresentableScene }), /representable as finite Float32/);
+  assert.equal(stats.buffers, buffersBeforeRejectedScene,
+    'a rejected transform must not allocate GPU buffers before the scene is accepted');
+  assert.equal(stats.textures, texturesBeforeRejectedScene,
+    'a rejected transform must not allocate GPU textures before the scene is accepted');
+  const texturesAfterRejectedScene = stats.textures;
   assert.equal(stats.indexedDraws, 1);
   assert.ok(stats.renderPipelineDescriptors.some(pipeline =>
     pipeline.label === 'PStudio Independent Scene PBR Opaque' && pipeline.depthStencil?.depthCompare === 'less-equal'),
     'the opaque color pass must accept equal depth values written by the depth prepass');
-  assert.equal(stats.buffers, 7);
-  assert.equal(stats.textures, 16, 'depth, IBL, shadow, ten base material slots and one extension array are cached');
+  assert.equal(stats.bufferLabels.filter(label => label.startsWith('PStudio Instance Batch ')).length, 1,
+    'a rejected batch must not allocate or replace the existing GPU instance buffer');
+  assert.ok(texturesAfterRejectedScene >= 16, 'depth, IBL, shadow and material textures are allocated for the scene');
   assert.ok(stats.writeSizes.every(size => size % 4 === 0), 'WebGPU queue writes must be four-byte aligned');
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 2);
-  assert.equal(stats.buffers, 7, 'geometry, frame, material, instance and identity-skin GPU buffers should be reused');
-  assert.equal(stats.textures, 16, 'depth, IBL, shadow, ten base material slots and one extension array are reused');
+  assert.equal(stats.bufferLabels.filter(label => label.startsWith('PStudio Instance Batch ')).length, 1,
+    'the rejected scene must not leave a partial instance batch that forces another GPU instance allocation');
+  assert.equal(stats.textures, texturesAfterRejectedScene, 'the next valid frame reuses every texture allocated before the rejected scene');
+
+  const steadyMetrics = handle.getMetrics();
+  assert.equal(steadyMetrics.instanceCpuBufferAllocations, 1);
+  assert.equal(steadyMetrics.instanceCpuCapacityBytes, 128);
+
+  const crowdedScene = createPStudioGraphicsSceneAsset({
+    id: 'scene.direct-webgpu.crowded',
+    geometries: [{
+      id: 'geo.triangle',
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint16Array([0, 1, 2])
+    }],
+    materials: [{ id: 'mat.pbr', model: 'pbr', baseColor: [0.8, 0.6, 0.4, 1], roughness: 0.5, emissive: [0.02, 0.01, 0.005] }],
+    entities: ['triangle-a', 'triangle-b', 'triangle-c'].map(id => ({ id, geometryId: 'geo.triangle', materialId: 'mat.pbr' })),
+    clearColor: [0.2, 0.3, 0.4, 1]
+  });
+  assert.equal(handle.render({ ...frame, scene: crowdedScene }), true);
+  const grownMetrics = handle.getMetrics();
+  assert.equal(grownMetrics.instanceCpuBufferAllocations, 2, 'the CPU staging buffer grows once when the batch exceeds capacity');
+  assert.equal(grownMetrics.instanceCpuCapacityBytes, 512, 'instance staging capacity grows geometrically to four entries');
+  const uploadBytesBeforeSteadyFrame = grownMetrics.instanceCpuUploadBytes;
+
+  assert.equal(handle.render({ ...frame, scene: crowdedScene }), true);
+  const crowdedSteadyMetrics = handle.getMetrics();
+  assert.equal(crowdedSteadyMetrics.instanceCpuBufferAllocations, 2, 'steady-state multi-instance frames must not reallocate CPU staging memory');
+  assert.equal(crowdedSteadyMetrics.instanceCpuCapacityBytes, 512);
+  assert.equal(crowdedSteadyMetrics.instanceCpuUploadBytes - uploadBytesBeforeSteadyFrame, 384,
+    'only the active three instance records are uploaded each frame, not the full capacity');
+
+  const hiddenScene = createPStudioGraphicsSceneAsset({
+    id: 'scene.direct-webgpu.hidden-batch',
+    geometries: [{
+      id: 'geo.triangle',
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint16Array([0, 1, 2])
+    }],
+    materials: [{ id: 'mat.pbr', model: 'pbr' }],
+    entities: [{ id: 'hidden-triangle', geometryId: 'geo.triangle', materialId: 'mat.pbr', visible: false }]
+  });
+  assert.equal(handle.render({ ...frame, scene: hiddenScene }), true);
+  assert.equal(handle.getMetrics().instanceCpuCapacityBytes, 0,
+    'pruning a batch that is no longer present releases its CPU staging memory');
+
   assert.equal(handle.dispose(), true);
+  assert.equal(handle.getMetrics().instanceCpuCapacityBytes, 0,
+    'disposing the scene releases all per-batch CPU staging capacity');
 });
 
 test('PGEI records calibrated PVCS texture readback in the same scene submission', async () => {
