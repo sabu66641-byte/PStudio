@@ -24,6 +24,7 @@ class CinematicGameApiTests(unittest.TestCase):
             "    camera_shake(0.9, 0.24)\n"
             "    set_time_scale(0.2)\n"
             "    set_god_rays(true, 0.7)\n"
+            "    set_color_grading(0.2, 1.05, 1.1, 0.1, 0.2, 0.03)\n"
             "func update(dt)\n"
             "    draw_trail(\"weapon-id\", \"#8fe6ff\", 0.08, 0.3)\n"
         )
@@ -50,6 +51,7 @@ class CinematicGameApiTests(unittest.TestCase):
                 "camera_shake": 2,
                 "set_time_scale": 1,
                 "set_god_rays": 2,
+                "set_color_grading": 6,
                 "draw_trail": 4,
             },
         )
@@ -60,6 +62,7 @@ class CinematicGameApiTests(unittest.TestCase):
             "set_time_scale": "set_time_scale(1, 2)",
             "draw_trail": 'draw_trail("weapon", "#ffffff", 0.1)',
             "set_god_rays": "set_god_rays(true)",
+            "set_color_grading": "set_color_grading(0, 1, 1, 0, 0)",
         }
         for name, call in examples.items():
             with self.subTest(name=name):
@@ -70,7 +73,7 @@ class CinematicGameApiTests(unittest.TestCase):
     def test_cinematic_apis_remain_game_runtime_only(self):
         response = self.client.post(
             "/compile",
-            json={"code": "camera_shake(1, 0.2)\n"},
+            json={"code": "set_color_grading(0, 1, 1, 0, 0, 0)\n"},
         )
         self.assertEqual(response.status_code, 400)
         self.assertIn("未定義の関数", response.get_json()["error"])
