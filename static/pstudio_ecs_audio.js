@@ -69,7 +69,7 @@
           minDistance: { type: 'number', min: 0.1, max: 10000, default: 1, label: 'Reference distance' },
           maxDistance: { type: 'number', min: 1, max: 100000, default: 100, label: 'Maximum distance' },
           rolloff: { type: 'number', min: 0, max: 10, default: 1, label: 'Distance rolloff' },
-          bus: { type: 'string', default: 'sfx', label: 'Audio bus' }
+          bus: { type: 'enum', options: [...AUDIO_BUSES], default: 'sfx', label: 'Audio bus' }
         },
         create: () => ({ enabled: true, muted: false, volume: 1, spatial: false, minDistance: 1, maxDistance: 100, rolloff: 1, bus: 'sfx' })
       });
