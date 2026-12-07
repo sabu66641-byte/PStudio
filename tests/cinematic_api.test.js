@@ -17,7 +17,7 @@ const architecture = fs.readFileSync(path.join(root, 'docs', 'ARCHITECTURE.md'),
 test('cinematic APIs are game-only AST built-ins with strict arity', () => {
   for (const [name, arity] of [
     ['camera_shake', 2], ['set_time_scale', 1],
-    ['draw_trail', 4], ['set_god_rays', 2]
+    ['draw_trail', 4], ['set_god_rays', 2], ['set_color_grading', 6]
   ]) assert.match(app, new RegExp('"' + name + '": ' + arity));
   assert.match(app, /game_functions = GAME_FUNCTIONS if allow_game else \{\}/);
   assert.match(app, /known_calls = \(set\(BUILTIN_FUNCTIONS\) - \{"input"\}\) \| set\(functions\) \| set\(game_functions\)/);
@@ -87,13 +87,13 @@ test('God Rays uses the active light, precedes OutputPass, and safely falls back
   assert.match(renderer, /setGodRays:\(enabled,intensity=1\)/);
 });
 
-test('the Scene API help and technical docs describe all four cinematic calls', () => {
-  for (const name of ['camera_shake', 'set_time_scale', 'draw_trail', 'set_god_rays']) {
+test('the Scene API help and technical docs describe all five cinematic calls', () => {
+  for (const name of ['camera_shake', 'set_time_scale', 'draw_trail', 'set_god_rays', 'set_color_grading']) {
     assert.ok(html.includes(name), name + ' in Inspector API help');
     assert.ok(readme.includes(name), name + ' in README');
     assert.ok(architecture.includes(name), name + ' in architecture guide');
   }
   assert.match(html, /pstudio_engine\.js\?v=20261201-pgei-visual-integration-v1/);
-  assert.match(html, /pstudio_3d_engine\.js\?v=20261207-device-content-parity-v1/);
+  assert.match(html, /pstudio_3d_engine\.js\?v=20261207-color-grading-v1/);
   assert.match(html, /pstudio_environment_fx\.js\?v=20261126-natural-clouds-v2/);
 });
