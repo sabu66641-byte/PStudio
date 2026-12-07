@@ -100,6 +100,12 @@
   function applyGraphPosition(graph) {
     const state = positions.get(graph.ownerId);
     if (!state) return false;
+    if (graph.spatial !== true) {
+      try { graph.source.disconnect(); } catch (_) {}
+      graph.source.connect(masterGain);
+      graph.panner.connect(masterGain);
+      graph.spatial = true;
+    }
     setNodePosition(graph.panner, state.position);
     const settings = normalizedSettings(state.settings);
     graph.panner.refDistance = settings.minDistance;
@@ -147,7 +153,7 @@
         source = activeContext.createMediaElementSource(audio);
         source.connect(panner);
         panner.connect(masterGain);
-        const graph = { ownerId: key, source, panner };
+        const graph = { ownerId: key, source, panner, spatial: true };
         graphByAudio.set(audio, graph);
         if (!ownerGraphs.has(key)) ownerGraphs.set(key, new Set());
         ownerGraphs.get(key).add(audio);
@@ -187,7 +193,17 @@
   function clearEmitterPosition(ownerId) {
     const key = String(ownerId);
     positions.delete(key);
-    for (const audio of [...(ownerGraphs.get(key) || [])]) detachGraph(audio);
+    for (const audio of ownerGraphs.get(key) || []) {
+      const graph = graphByAudio.get(audio);
+      if (!graph || graph.spatial !== true) continue;
+      // Keep media playback alive when an emitter is switched back to 2D.
+      // MediaElementAudioSourceNode cannot be returned to native element output
+      // after creation, so bypass the panner rather than disconnecting the source.
+      try { graph.source.disconnect(); } catch (_) {}
+      graph.source.connect(masterGain);
+      try { graph.panner.disconnect(); } catch (_) {}
+      graph.spatial = false;
+    }
     return true;
   }
 
@@ -200,13 +216,19 @@
   }
 
   function getStats() {
-    let sources = 0;
-    for (const audioSet of ownerGraphs.values()) sources += audioSet.size;
+    let sources = 0, graphs = 0;
+    for (const audioSet of ownerGraphs.values()) {
+      for (const audio of audioSet) {
+        graphs += 1;
+        if (graphByAudio.get(audio)?.spatial === true) sources += 1;
+      }
+    }
     return Object.freeze({
       available: !!(window.AudioContext || window.webkitAudioContext),
       contextState: context?.state || 'uninitialized',
-      spatialOwners: ownerGraphs.size,
+      spatialOwners: positions.size,
       spatialSources: sources,
+      audioGraphSources: graphs,
       emitters: positions.size
     });
   }
