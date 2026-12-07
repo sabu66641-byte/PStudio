@@ -550,9 +550,9 @@ test('night panorama keeps full-resolution Milky Way detail and wraps its longit
   assert.match(renderer,/texture\.mapping=T\.EquirectangularReflectionMapping/);
 });
 
-test('moon has a larger angular diameter and higher sphere tessellation',()=>{
-  assert.match(renderer,/new T\.SphereGeometry\(1,64,48\)/);
-  assert.match(renderer,/Math\.tan\(3\.0\*Math\.PI\/180\)/);
+test('moon keeps natural apparent angular diameter and high sphere tessellation',()=>{
+  assert.match(renderer,/new T\\.SphereGeometry\\(1,64,48\\)/);
+  assert.match(renderer,/Math\\.tan\\(0\\.27\\*Math\\.PI\\/180\\)/);
 });
 
 
