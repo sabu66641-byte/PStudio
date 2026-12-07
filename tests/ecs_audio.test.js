@@ -183,6 +183,16 @@ test('AudioEmitter assigns a validated mixer bus and clears its owner override o
   assert.deepEqual(clearedBuses, ['player']);
 });
 
+test('removed Scene Objects release persistent category bus overrides', () => {
+  const { audio, busChanges, clearedBuses } = createAudioRuntime();
+  assert.equal(audio.attachEmitter('player', { bus: 'ambience' }), true);
+  assert.equal(audio.updateSpatial([], new Map()), false);
+  assert.deepEqual(busChanges, [{ ownerId: 'player', bus: 'ambience' }]);
+  assert.deepEqual(clearedBuses, ['player']);
+  assert.equal(audio.updateSpatial([], new Map()), false);
+  assert.deepEqual(clearedBuses, ['player'], 'removed owners are released only once');
+});
+
 test('AudioEmitter attachment follows Scene Object identity and detaches safely', () => {
   const { ecs, audio } = createAudioRuntime();
   assert.equal(audio.attachEmitter('missing'), false);
