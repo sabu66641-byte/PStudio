@@ -72,6 +72,19 @@ class PsInterpreterBudgetTests(unittest.TestCase):
         )
         self.assertEqual(interpreter.run(), "3\n3")
 
+    def test_compound_bit_shift_operators_are_tokenized_and_execute(self):
+        self.assertEqual(
+            [token["value"] for token in app.tokenize("value <<= 2\\nvalue >>= 1\\n") if token["type"] == "OP"],
+            ["<<=", ">>="],
+        )
+        interpreter = self.parse_interpreter(
+            "value = 3\\n"
+            "value <<= 2\\n"
+            "value >>= 1\\n"
+            "ps value\\n"
+        )
+        self.assertEqual(interpreter.run(), "6")
+
     def test_compound_integer_division_matches_float_semantics(self):
         interpreter = self.parse_interpreter(
             "value = 3\n"
