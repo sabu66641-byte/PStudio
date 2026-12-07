@@ -140,7 +140,13 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
       }
     ]
   });
+  const buffersBeforeRejectedScene = stats.buffers;
+  const texturesBeforeRejectedScene = stats.textures;
   assert.throws(() => handle.render({ ...frame, scene: nonRepresentableScene }), /representable as finite Float32/);
+  assert.equal(stats.buffers, buffersBeforeRejectedScene,
+    'a rejected transform must not allocate GPU buffers before the scene is accepted');
+  assert.equal(stats.textures, texturesBeforeRejectedScene,
+    'a rejected transform must not allocate GPU textures before the scene is accepted');
   const texturesAfterRejectedScene = stats.textures;
   assert.equal(stats.indexedDraws, 1);
   assert.ok(stats.renderPipelineDescriptors.some(pipeline =>
