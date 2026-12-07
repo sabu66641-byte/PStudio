@@ -217,6 +217,11 @@
     for (const owner of sceneObjects || []) {
       if (!owner?.id) continue;
       const emitter = emitterData(owner.id, false);
+      if (emitter) {
+        const bus = AUDIO_BUSES.includes(String(emitter.bus || '').toLowerCase())
+          ? String(emitter.bus).toLowerCase() : 'sfx';
+        service.setOwnerBus?.(String(owner.id), bus);
+      }
       if (emitter?.enabled && emitter.spatial === true) {
         const ownerId = String(owner.id);
         nextSpatialOwners.add(ownerId);
