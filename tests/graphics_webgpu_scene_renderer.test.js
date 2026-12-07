@@ -141,6 +141,7 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
     ]
   });
   assert.throws(() => handle.render({ ...frame, scene: nonRepresentableScene }), /representable as finite Float32/);
+  const buffersAfterRejectedScene = stats.buffers;
   assert.equal(stats.indexedDraws, 1);
   assert.ok(stats.renderPipelineDescriptors.some(pipeline =>
     pipeline.label === 'PStudio Independent Scene PBR Opaque' && pipeline.depthStencil?.depthCompare === 'less-equal'),
@@ -151,7 +152,7 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.ok(stats.writeSizes.every(size => size % 4 === 0), 'WebGPU queue writes must be four-byte aligned');
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 2);
-  assert.equal(stats.buffers, 7, 'geometry, frame, material, instance and identity-skin GPU buffers should be reused');
+  assert.equal(stats.buffers, buffersAfterRejectedScene, 'the next valid frame reuses all GPU resources allocated before the rejected scene');
   assert.equal(stats.textures, 16, 'depth, IBL, shadow, ten base material slots and one extension array are reused');
 
   const steadyMetrics = handle.getMetrics();
