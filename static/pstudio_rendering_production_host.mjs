@@ -35,6 +35,7 @@ export function createPStudioProductionRendererHost(options = {}) {
     setEnvironment: runtime.setEnvironment,
     setWaterEnvironment: runtime.setWaterEnvironment,
     setBloom: runtime.setBloom,
+    setColorGrading: runtime.setColorGrading,
     setAntiAliasing: runtime.setAntiAliasing,
     setAmbientOcclusion: runtime.setAmbientOcclusion,
     setSSR: runtime.setSSR,
