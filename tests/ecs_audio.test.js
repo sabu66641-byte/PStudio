@@ -31,7 +31,10 @@ function createAudioRuntime(objects = [{ id: 'player', name: 'Player' }]) {
       setVolume(owner, name, volume) {
         volumes.push({ owner, name, volume });
         return active.has(String(owner) + ':' + String(name));
-      }
+      },
+      setListenerPosition(...args) { spatial.listeners.push(args); return true; },
+      setSpatialPosition(...args) { spatial.emitters.push(args); return true; },
+      clearSpatialPosition(ownerId) { spatial.cleared.push(String(ownerId)); return true; }
     },
     PStudioEvents: { emit(type, payload) { events.push({ type, payload }); } }
   };
