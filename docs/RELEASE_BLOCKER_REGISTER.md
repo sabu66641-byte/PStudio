@@ -1,6 +1,6 @@
 # PStudio Release Blocker Register
 
-Audit baseline: 2026-12-05  
+Audit baseline: 2026-12-07  
 Tracking PR: #143  
 Scope: source-backed release risks, documented incomplete capabilities, and operational/legal gates
 
@@ -102,14 +102,14 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 ### Graphics backend and PGEI
 31. Production rendering still depends on Three.js r187; the independent renderer transition is not complete.
 32. WebGPU and WebGL2 must remain staged; WebGPU must not become the default production path without full acceptance.
-33. PR #140's PGEI Phase 12 integration is Draft and must not be treated as production-complete.
-34. PR #140 had a JavaScript regression mismatch for negative zero (-0 vs 0).
-35. PR #140's visual comparison path had an undefined comparisonContract reference.
-36. Because the visual comparison failed, that PR did not establish image parity.
-37. PGEI comparison must use the same scene, camera, time, canvas, renderer, resolution, color space, and exposure.
-38. Visual acceptance needs MAE, changed-pixel ratio, SSIM, luminance, color difference, and temporal stability.
-39. Rendering comparisons also need CPU/GPU timing and memory measurements with the measurement method recorded.
-40. The exact renderer/Canvas used by the app must be asserted rather than inferred from global state.
+33. PR #140 is merged (2026-12-05), but it delivers an opt-in PGEI Scene/Asset path, not application-wide renderer migration; Phase 12 remains incomplete.
+34. The negative-zero mismatch was recorded against the PR #140 baseline. It is not currently reproduced by the latest verified test runs, but this audit has not identified a dedicated -0/0 regression assertion; retain as a historical verification item, not a confirmed live failure.
+35. RESOLVED: the current Playwright visual-comparison harness defines one frozen comparisonContract and passes it explicitly to both browser capture paths.
+36. The historical comparison-harness failure is resolved. PR #146's real-browser comparison/rollback job passes, but its 320×180 Studio scene is a smoke/calibration workload and does not establish production-scene visual parity.
+37. The current opt-in Studio comparison now fixes the same named scene/environment, camera, simulation time, canvas dimensions, resolution, output color space and authored exposure (1.12) for both renderers; representative production scenes remain unverified.
+38. The Studio comparison records MAE, changed-pixel ratio, SSIM, luminance, CIE76 color difference and temporal delta. Current thresholds are broad smoke-test bounds, not strict production acceptance thresholds.
+39. CPU submission time, GPU timer-query samples, browser heap and backend telemetry are kept as distinct measurement domains; GPU time or physical GPU memory remain explicitly unavailable when the platform does not expose them.
+40. The current browser comparison asserts the actual WebGL2 reference backend, PGEI renderer identity, canvas ownership, visibility and drawing-buffer dimensions.
 41. WebGPU device-loss and backend initialization failure need deterministic fallback tests.
 42. External GLSL ShaderMaterial adapters remain a migration risk.
 43. TAA/SMAA and post-processing parity need isolated tests before migration.
@@ -132,7 +132,7 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 58. GPU timer-query support varies by browser/GPU; fallback telemetry must not be presented as exact GPU utilization.
 
 ### CI, branch integrity, and release verification
-59. PR #140's known failing checks must be fixed before that PR can establish its acceptance claim.
+59. The historical PR #140 comparison/check failures are cleared for the current merged baseline: PR #146's exact head passed all five required jobs, including the repository suite, standalone PGEI tests, browser comparison/rollback and Windows/macOS adapter compile jobs.
 60. PR #143's CI must be checked at its newest head SHA after every final push.
 61. Main's green CI at an older commit does not certify current open Draft PRs.
 62. Old/stale Draft PRs need a dependency graph and merge-order decision.
@@ -287,3 +287,14 @@ The following entries have been re-evaluated against the current main baseline a
 - Complete the wider error-disclosure audit.
 - Keep user-controlled network access unavailable until the SSRF policy is implemented and independently tested.
 - Design large-project backup as a separate streaming/chunked feature before changing the 64 MiB ceiling.
+
+
+## Completion-scope source integrity — 2026-12-07
+
+PR #147 refers to a "21-area audit", but the tracked repository documents located in this review include only the A–C foundation audit (A: PS language/compiler; B: editor/developer experience; C: 2D engine). The canonical A–U task list was not found in the current docs, PR descriptions, issue search results or audit-named branches. Do not invent D–U and present them as the original list. The 141-entry Release Blocker Register remains a separate release-risk inventory; it is not a substitute for the missing A–U breakdown.
+
+PR #146 was merged on 2026-12-07 as `644b3d361397dc5c7708ba655009c90bbbdf76cf`. Its five required CI jobs passed on the exact PR head. It fixes the synthetic Studio comparison's exposure mismatch (both paths now use authored exposure 1.12), improves PGEI point/spot attenuation, diffuse/specular occlusion separation, clearcoat energy handling and normal-aware 3×3 PCF shadows. It does not promote PGEI to the default renderer or close the application-wide Three.js migration.
+
+The Phase 11 PVCS / Phase 12 PGEI status remains partial: the roadmap records 70% / 55% at repository/API scope. The default editor renderer remains the Three.js/WebGL2 compatibility path. No visual-parity, device-wide performance-superiority or full feature-parity claim is authorized by the Studio smoke test.
+
+The live Render P0-04 discrepancy remains open: the effective service-level Start Command is `python app.py`, not the repository Procfile's Gunicorn command. The service setting and live workload acceptance require an explicitly selected Render workspace, a reviewed configuration change, a successful deploy and populated load-test evidence.
