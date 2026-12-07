@@ -130,10 +130,14 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
       indices: new Uint16Array([0, 1, 2])
     }],
     materials: [{ id: 'mat.pbr', model: 'pbr' }],
-    entities: [{
-      id: 'invalid-transform', geometryId: 'geo.triangle', materialId: 'mat.pbr',
-      matrixWorld: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, Number.MAX_VALUE, 0, 0, 1]
-    }]
+    entities: [
+      { id: 'valid-transform-a', geometryId: 'geo.triangle', materialId: 'mat.pbr' },
+      { id: 'valid-transform-b', geometryId: 'geo.triangle', materialId: 'mat.pbr' },
+      {
+        id: 'invalid-transform', geometryId: 'geo.triangle', materialId: 'mat.pbr',
+        matrixWorld: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, Number.MAX_VALUE, 0, 0, 1]
+      }
+    ]
   });
   assert.throws(() => handle.render({ ...frame, scene: nonRepresentableScene }), /representable as finite Float32/);
   assert.equal(stats.indexedDraws, 1);
