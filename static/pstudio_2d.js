@@ -199,9 +199,13 @@
       this.cellSize=Math.max(1,finite(cellSize,128));
       this.maxCellsPerBounds=clamp(Math.trunc(finite(maxCellsPerBounds,256)),1,4096);
     }
-    pairs(items,getBounds=item=>item){
+    pairs(items,getBounds=item=>item,isStatic=item=>item?.type==='static'){
       const buckets=new Map(),large=[],pairs=new Map();
-      const add=(a,b)=>{if(a===b)return;const i=Math.min(a,b),j=Math.max(a,b);pairs.set(i+':'+j,[i,j]);};
+      const add=(a,b)=>{
+        if(a===b)return;
+        if(isStatic(items[a])&&isStatic(items[b]))return;
+        const i=Math.min(a,b),j=Math.max(a,b);pairs.set(i+':'+j,[i,j]);
+      };
       items.forEach((item,index)=>{
         const b=getBounds(item),minX=Math.floor(b.x/this.cellSize),maxX=Math.floor((b.x+b.w)/this.cellSize),minY=Math.floor(b.y/this.cellSize),maxY=Math.floor((b.y+b.h)/this.cellSize);
         const count=(maxX-minX+1)*(maxY-minY+1);
@@ -210,8 +214,22 @@
           const key=key2(x,y);let bucket=buckets.get(key);if(!bucket){bucket=[];buckets.set(key,bucket);}bucket.push(index);
         }
       });
-      for(const bucket of buckets.values())for(let i=0;i<bucket.length;i++)for(let j=i+1;j<bucket.length;j++)add(bucket[i],bucket[j]);
-      for(const i of large)for(let j=0;j<items.length;j++)if(i!==j)add(i,j);
+      for(const bucket of buckets.values()){
+        const moving=bucket.filter(index=>!isStatic(items[index]));
+        for(const i of moving)for(const j of bucket){
+          if(i===j||(!isStatic(items[j])&&j<i))continue;
+          add(i,j);
+        }
+      }
+      for(const i of large){
+        const staticItem=isStatic(items[i]);
+        for(let j=0;j<items.length;j++){
+          if(i===j)continue;
+          if(staticItem&&isStatic(items[j]))continue;
+          if(!staticItem&&!isStatic(items[j])&&j<i)continue;
+          add(i,j);
+        }
+      }
       return [...pairs.values()].sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
     }
   }
@@ -429,7 +447,7 @@
         const damping=Math.max(0,1-b.linearDamping*dt);b.vx*=damping;b.vy*=damping;
         b.x+=b.vx*dt;b.y+=b.vy*dt;b.forceX=0;b.forceY=0;
       }else{b.forceX=0;b.forceY=0;if(b.type==='kinematic'){b.x+=b.vx*dt;b.y+=b.vy*dt;}}
-      const pairs=this.broadphase.pairs(bodies,b=>this._bounds(b)),next=new Map(),manifolds=[];
+      const pairs=this.broadphase.pairs(bodies,b=>this._bounds(b),b=>b.type==='static'),next=new Map(),manifolds=[];
       this.lastPairCount+=pairs.length;
       for(const [i,j] of pairs){const a=bodies[i],b=bodies[j];if(a.type==='static'&&b.type==='static')continue;
         if((a.maskBits&b.categoryBits)===0||(b.maskBits&a.categoryBits)===0)continue;
