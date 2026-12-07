@@ -117,6 +117,20 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
       cameraPosition: [0, 0, 3]
     }
   };
+  const nonRepresentableScene = createPStudioGraphicsSceneAsset({
+    id: 'scene.direct-webgpu.non-representable-transform',
+    geometries: [{
+      id: 'geo.triangle',
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint16Array([0, 1, 2])
+    }],
+    materials: [{ id: 'mat.pbr', model: 'pbr' }],
+    entities: [{
+      id: 'invalid-transform', geometryId: 'geo.triangle', materialId: 'mat.pbr',
+      matrixWorld: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, Number.MAX_VALUE, 0, 0, 1]
+    }]
+  });
+  assert.throws(() => handle.render({ ...frame, scene: nonRepresentableScene }), /representable as finite Float32/);
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 1);
   assert.deepEqual(stats.clearValues[0], { r: 0.2, g: 0.3, b: 0.4, a: 1 },
