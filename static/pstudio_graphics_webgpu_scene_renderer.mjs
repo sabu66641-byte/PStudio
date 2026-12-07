@@ -469,6 +469,12 @@ function normalizeColorAttachmentClearValue(value, fallback = [0.015, 0.025, 0.0
     a: component(3, fallback[3])
   };
 }
+function writeFiniteFloat32(data, index, value, label) {
+  data[index] = value;
+  if (!Number.isFinite(data[index])) {
+    throw new TypeError(label + ' must contain values representable as finite Float32 numbers.');
+  }
+}
 function writeInstanceTransform(data, offset, matrix, label) {
   if ((!Array.isArray(matrix) && !ArrayBuffer.isView(matrix)) || matrix.length !== 16) {
     throw new TypeError(label + ' must be a 16-component matrix.');
@@ -476,10 +482,7 @@ function writeInstanceTransform(data, offset, matrix, label) {
   for (let index = 0; index < 16; index += 1) {
     const value = Number(matrix[index]);
     if (!Number.isFinite(value)) throw new TypeError(label + ' must contain finite values.');
-    data[offset + index] = value;
-    if (!Number.isFinite(data[offset + index])) {
-      throw new TypeError(label + ' must contain values representable as finite Float32 numbers.');
-    }
+    writeFiniteFloat32(data, offset + index, value, label);
   }
 
   // Write the inverse-transpose 3x3 normal matrix directly into the reusable
@@ -495,18 +498,27 @@ function writeInstanceTransform(data, offset, matrix, label) {
     throw new RangeError('Entity transform is singular; a normal matrix cannot be computed.');
   }
   const inverse = 1 / determinant;
-  data[offset + 16] = c11 * inverse;
-  data[offset + 17] = c21 * inverse;
-  data[offset + 18] = c31 * inverse;
+  writeFiniteFloat32(data, offset + 16, c11 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 17, c21 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 18, c31 * inverse, label + ' normal matrix');
   data[offset + 19] = 0;
-  data[offset + 20] = c12 * inverse;
-  data[offset + 21] = c22 * inverse;
-  data[offset + 22] = c32 * inverse;
+  writeFiniteFloat32(data, offset + 20, c12 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 21, c22 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 22, c32 * inverse, label + ' normal matrix');
   data[offset + 23] = 0;
-  data[offset + 24] = c13 * inverse;
-  data[offset + 25] = c23 * inverse;
-  data[offset + 26] = c33 * inverse;
+  writeFiniteFloat32(data, offset + 24, c13 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 25, c23 * inverse, label + ' normal matrix');
+  writeFiniteFloat32(data, offset + 26, c33 * inverse, label + ' normal matrix');
   data[offset + 27] = 0;
+}
+function writeInstanceBatchData(data, entities) {
+  const floatsPerInstance = 32;
+  for (let index = 0; index < entities.length; index += 1) {
+    const entity = entities[index];
+    const offset = index * floatsPerInstance;
+    writeInstanceTransform(data, offset, entity.matrixWorld, 'entity matrixWorld');
+    data[offset + 28] = entity.skinId ? 1 : 0;
+  }
 }
 function createBuffer(device, data, usage, label) {
   const size = Math.max(4, Math.ceil(data.byteLength / 4) * 4);
@@ -1071,31 +1083,32 @@ function ensureInstanceBatch(state, device, key, entities) {
   const bytesPerInstance = floatsPerInstance * Float32Array.BYTES_PER_ELEMENT;
   let record = state.instances.get(key);
   if (!record || record.capacity < instanceCount) {
-    const previousCpuBytes = record?.data?.byteLength || 0;
-    try { record?.buffer?.destroy?.(); } catch (_) {}
+    const previous = record;
     let capacity = 1;
     while (capacity < instanceCount) capacity *= 2;
+    const data = new Float32Array(capacity * floatsPerInstance);
+
+    // Validate and pack the complete CPU batch before allocating or replacing
+    // any GPU resource. Invalid transforms therefore cannot leak a new buffer
+    // or destroy the last known-good batch.
+    writeInstanceBatchData(data, entities);
     const buffer = device.createBuffer({
       label: 'PStudio Instance Batch ' + key,
       size: capacity * bytesPerInstance,
       usage: bufferUsage('VERTEX') | bufferUsage('COPY_DST')
     });
-    const data = new Float32Array(capacity * floatsPerInstance);
     record = { buffer, capacity, data, uploadView: null };
     state.instances.set(key, record);
     state.instanceCpuBufferAllocations = (state.instanceCpuBufferAllocations || 0) + 1;
-    state.instanceCpuCapacityBytes = Math.max(0, (state.instanceCpuCapacityBytes || 0) - previousCpuBytes) + data.byteLength;
+    state.instanceCpuCapacityBytes = Math.max(0, (state.instanceCpuCapacityBytes || 0) - (previous?.data?.byteLength || 0)) + data.byteLength;
+    try { previous?.buffer?.destroy?.(); } catch (_) {}
+  } else {
+    // Reuse one CPU staging allocation per batch. In steady state this path
+    // writes into existing memory and does not create a typed-array view.
+    writeInstanceBatchData(record.data, entities);
   }
 
-  // Reuse one CPU staging allocation per batch. The GPU allocation and this
-  // typed array grow together geometrically, then remain stable across frames.
   const data = record.data;
-  for (let index = 0; index < instanceCount; index += 1) {
-    const entity = entities[index];
-    const offset = index * floatsPerInstance;
-    writeInstanceTransform(data, offset, entity.matrixWorld, 'entity matrixWorld');
-    data[offset + 28] = entity.skinId ? 1 : 0;
-  }
   const requiredFloats = instanceCount * floatsPerInstance;
   if (!record.uploadView || record.uploadView.length !== requiredFloats) {
     record.uploadView = data.subarray(0, requiredFloats);
