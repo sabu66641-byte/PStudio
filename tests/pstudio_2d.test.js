@@ -278,7 +278,7 @@ test('Named 2D physics API creates, steps, reads and destroys bodies', () => {
 test('PS runtime and semantic validator expose the same 2D physics API', () => {
   const engine=fs.readFileSync(path.join(__dirname,'..','static','pstudio_engine.js'),'utf8');
   const app=fs.readFileSync(path.join(__dirname,'..','app.py'),'utf8');
-  for(const name of ['physics_create_body_2d','physics_destroy_body_2d','physics_set_velocity_2d','physics_apply_force_2d','physics_step_2d','physics_get_state_2d']){
+  for(const name of ['physics_create_body_2d','physics_create_circle_body_2d','physics_create_capsule_body_2d','physics_create_polygon_body_2d','physics_destroy_body_2d','physics_set_velocity_2d','physics_apply_force_2d','physics_step_2d','physics_get_state_2d']){
     assert.ok(engine.includes("case '"+name+"'"));
     assert.ok(app.includes('"'+name+'"'));
   }
