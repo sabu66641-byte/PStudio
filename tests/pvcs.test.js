@@ -143,7 +143,7 @@ test('PVCS renderer-stage integration remains opt-in and sky assets remain pinne
   assert.match(html, /togglePStudioPVCSAnalysis/);
   assert.match(html, /pstudio_scene_environment\.js\?v=20261124-daylight-hq-r1/);
   assert.match(html, /pstudio_genesis_environment\.js\?v=20261127-genesis-snap-v2/);
-  assert.match(html, /pstudio_3d_engine\.js\?v=20261207-device-content-parity-v1/);
+  assert.match(html, /pstudio_3d_engine\.js\?v=20261208-color-grading-tsl-v1/);
 });
 
 

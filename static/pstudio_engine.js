@@ -588,6 +588,13 @@ function callBuiltin(c, name, a) {
         c.draw.push({type:'camera_fx'});
         return result;
       } break;
+      case 'set_color_grading': if(a.length===6){
+        if(runtime)runtime.requires3D=true;
+        const values=a.map(finite);
+        const result=window.PStudio3D?.setColorGrading?.(...values)??null;
+        c.draw.push({type:'camera_fx'});
+        return result;
+      } break;
       case 'set_camera_2d': if(a.length===3){window.PStudio2D?.getCamera?.()?.setView?.(a[0],a[1],a[2]);return null;} break;
       case 'set_camera': if (a.length===6) { c.draw.push({type:'camera',x:finite(a[0]),y:finite(a[1]),z:finite(a[2]),targetX:finite(a[3]),targetY:finite(a[4]),targetZ:finite(a[5]),smoothing:0,dt:c.dt,cameraOwnerId:o.id}); return null; } break;
       case 'set_camera_follow': if (a.length===7) { c.draw.push({type:'camera',x:finite(a[0]),y:finite(a[1]),z:finite(a[2]),targetX:finite(a[3]),targetY:finite(a[4]),targetZ:finite(a[5]),smoothing:Math.max(0,Math.min(30,finite(a[6]))),dt:c.dt,cameraOwnerId:o.id}); return null; } break;
@@ -1277,7 +1284,7 @@ function callBuiltin(c, name, a) {
     if(!attached.length){setOutput?.('Inspector で Game Object に ps script を割り当ててください。','error');return;}
     try {
       const hasECS3D=(sceneObjects||[]).some(object=>!!sceneRenderableAsset(object)||!!object.model||['Camera','Light','Renderable','Animation','WorldPartition','StreamingInterest','Environment','Fog','Water','PostFX','ParticleEmitter','Trail','ToonMaterial','MaterialOverrides','ShaderMaterial','MeshCollider'].some(type=>{const entity=window.PStudioECS?.getEntityForSceneObject?.(String(object.id));return entity!==null&&entity!==undefined&&window.PStudioECS?.hasComponent?.(entity,type)&&window.PStudioECS.getComponent(entity,type).enabled!==false;}));
-      const needs3D=hasECS3D||Object.values(scripts).some(source=>/\b(draw_cube|draw_box|draw_sphere|draw_plane|draw_cylinder|draw_cone|draw_capsule|draw_grid|set_camera|set_camera_follow|set_material|set_toon_material|set_background|set_fog|set_light|load_model|physics_body|character_controller|move_character|character_animation|camera_shake|draw_trail|set_god_rays)\s*\(/.test(source));
+      const needs3D=hasECS3D||Object.values(scripts).some(source=>/\b(draw_cube|draw_box|draw_sphere|draw_plane|draw_cylinder|draw_cone|draw_capsule|draw_grid|set_camera|set_camera_follow|set_material|set_toon_material|set_background|set_fog|set_light|load_model|physics_body|character_controller|move_character|character_animation|camera_shake|draw_trail|set_god_rays|set_color_grading)\s*\(/.test(source));
       if(needs3D){
         const pgeiReady=PGEI_OPT_IN?await Promise.race([ensurePStudioPGEI(),new Promise(resolve=>setTimeout(()=>resolve(false),10000))]):false;
         if(!pgeiReady){

@@ -14,6 +14,10 @@ export const supportsPStudioTSLSSR = typeof ssr === 'function';
 export const supportsPStudioTSLTRAA = typeof TRAANode === 'function' && TSL.velocity !== undefined;
 export const supportsPStudioTSLSMAA = typeof SMAANode === 'function';
 export const supportsPStudioTSLGodRays = typeof TSL.Fn === 'function' && typeof TSL.Loop === 'function' && typeof TSL.smoothstep === 'function' && typeof TSL.screenUV !== 'undefined';
+export const supportsPStudioTSLColorGrading =
+  ['Fn', 'uniform', 'float', 'vec2', 'vec3', 'vec4', 'exp2', 'mix', 'sin', 'fract',
+    'floor', 'smoothstep', 'dot', 'max'].every(name => typeof TSL[name] === 'function')
+  && TSL.screenUV !== undefined;
 
 export const supportsPStudioTSLVolumetricFog = [
   'getViewPosition', 'projectionDepth', 'cameraProjectionMatrixInverse',
@@ -447,6 +451,70 @@ function normalizeGodRays(options) {
 }
 
 
+function normalizeColorGrading(options) {
+  if (options === false || options == null || options?.enabled === false) return null;
+  const source = options === true ? {} : options;
+  const bounded = (value, min, max, fallback) => {
+    const number = Number(value);
+    return Math.max(min, Math.min(max, Number.isFinite(number) ? number : fallback));
+  };
+  const settings = {
+    exposure: bounded(source.exposure, -3, 3, 0),
+    contrast: bounded(source.contrast, 0, 2, 1),
+    saturation: bounded(source.saturation, 0, 2, 1),
+    temperature: bounded(source.temperature, -1, 1, 0),
+    vignette: bounded(source.vignette, 0, 1, 0),
+    filmGrain: bounded(source.filmGrain, 0, 1, 0)
+  };
+  if (settings.exposure === 0 && settings.contrast === 1 && settings.saturation === 1 &&
+      settings.temperature === 0 && settings.vignette === 0 && settings.filmGrain === 0) return null;
+  return settings;
+}
+
+function createColorGradingNode(sceneColor, settings, camera) {
+  if (!supportsPStudioTSLColorGrading) {
+    throw new Error('Three.js r187 does not expose the TSL operations required by PStudio color grading.');
+  }
+  const exposure = TSL.uniform(settings.exposure);
+  const contrast = TSL.uniform(settings.contrast);
+  const saturation = TSL.uniform(settings.saturation);
+  const temperature = TSL.uniform(settings.temperature);
+  const vignetteStrength = TSL.uniform(settings.vignette);
+  const filmGrain = TSL.uniform(settings.filmGrain);
+  const aspect = TSL.uniform(Math.max(0.1, Number(camera?.aspect) || 16 / 9));
+  const node = TSL.Fn(() => {
+    const source = sceneColor.sample(TSL.screenUV);
+    const exposed = source.rgb.mul(TSL.exp2(exposure));
+    const contrasted = exposed.sub(TSL.vec3(0.18)).mul(contrast).add(TSL.vec3(0.18));
+    const luminance = contrasted.dot(TSL.vec3(0.2126, 0.7152, 0.0722));
+    const saturated = TSL.mix(TSL.vec3(luminance), contrasted, saturation);
+    const warmth = TSL.vec3(
+      TSL.float(1).add(temperature.mul(0.12)),
+      TSL.float(1).add(temperature.mul(0.025)),
+      TSL.float(1).sub(temperature.mul(0.12))
+    );
+    const vignetteUv = TSL.screenUV.sub(TSL.vec2(0.5)).mul(TSL.vec2(aspect, 1));
+    const vignette = TSL.smoothstep(0.18, 0.82, vignetteUv.dot(vignetteUv).mul(2));
+    const grainUv = TSL.screenUV.mul(2048).floor();
+    const grain = TSL.fract(TSL.sin(grainUv.dot(TSL.vec2(127.1, 311.7))).mul(43758.5453)).sub(0.5);
+    const graded = saturated.mul(warmth)
+      .mul(TSL.float(1).sub(vignette.mul(vignetteStrength).mul(0.72)))
+      .add(TSL.vec3(grain.mul(filmGrain).mul(0.035)));
+    return TSL.vec4(TSL.max(graded, TSL.vec3(0)), source.a);
+  })();
+  return Object.freeze({
+    node,
+    setAspect(value) { aspect.value = Math.max(0.1, Number(value) || 16 / 9); },
+    getState() {
+      return Object.freeze({
+        exposure: exposure.value, contrast: contrast.value, saturation: saturation.value,
+        temperature: temperature.value, vignette: vignetteStrength.value, filmGrain: filmGrain.value,
+        aspect: aspect.value
+      });
+    }
+  });
+}
+
 function normalizeContactShadows(options) {
   if (options === false || options?.enabled === false || options == null) return null;
   const source = options === true ? {} : options;
@@ -643,6 +711,8 @@ export function createPStudioRenderPipeline(renderer, scene, camera, options = {
   let ssrSettings = normalizeSSR(options.ssr);
   let godRaysSettings = normalizeGodRays(options.godRays);
   let godRaysHandle = null;
+  let colorGradingSettings = normalizeColorGrading(options.colorGrading);
+  let colorGradingHandle = null;
   let contactShadowsSettings = normalizeContactShadows(options.contactShadows);
   let contactShadowsHandle = null;
   let volumetricFogSettings = normalizeVolumetricFog(options.volumetricFog);
@@ -794,6 +864,13 @@ export function createPStudioRenderPipeline(renderer, scene, camera, options = {
       volumetricFogHandle = null;
     }
 
+    if (colorGradingSettings) {
+      colorGradingHandle = createColorGradingNode(output, colorGradingSettings, camera);
+      output = colorGradingHandle.node;
+    } else {
+      colorGradingHandle = null;
+    }
+
     // TAA uses the scene velocity attachment and owns a temporal history buffer.
     // SMAA is spatial and runs on the same linear-color output before tone mapping.
     if (antiAliasingSettings.enabled) {
@@ -842,7 +919,19 @@ export function createPStudioRenderPipeline(renderer, scene, camera, options = {
     kind: 'webgpu-tsl-render-pipeline',
     render() {
       if (disposed) return false;
+      colorGradingHandle?.setAspect(camera.aspect);
       renderPipeline.render();
+      return true;
+    },
+    setColorGrading(nextOptions) {
+      if (disposed) return false;
+      const next = normalizeColorGrading(nextOptions);
+      if (sameRenderSettings(next, colorGradingSettings)) return true;
+      if (next && !supportsPStudioTSLColorGrading) {
+        throw new Error('PStudio scene-linear color grading is unavailable in this TSL runtime.');
+      }
+      colorGradingSettings = next;
+      rebuildOutput();
       return true;
     },
     setBloom(nextOptions) {
@@ -951,6 +1040,7 @@ export function createPStudioRenderPipeline(renderer, scene, camera, options = {
       return Object.freeze({
         disposed,
         bloom: bloomSettings ? { ...bloomSettings } : null,
+        colorGrading: colorGradingHandle ? colorGradingHandle.getState() : null,
         antiAliasing: { ...antiAliasingSettings },
         ambientOcclusion: aoSettings ? { ...aoSettings } : null,
         ssr: ssrSettings ? { ...ssrSettings } : null,

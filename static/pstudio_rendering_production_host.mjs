@@ -1,4 +1,4 @@
-import { createPStudioProductionRendererRuntime } from './pstudio_rendering_runtime.mjs?v=20261126-genesis-water-live-v1';
+import { createPStudioProductionRendererRuntime } from './pstudio_rendering_runtime.mjs?v=20261208-color-grading-tsl-v1';
 import { createPStudioRendererCanvasHost } from './pstudio_rendering_canvas_host.mjs';
 
 /**
@@ -35,6 +35,7 @@ export function createPStudioProductionRendererHost(options = {}) {
     setEnvironment: runtime.setEnvironment,
     setWaterEnvironment: runtime.setWaterEnvironment,
     setBloom: runtime.setBloom,
+    setColorGrading: runtime.setColorGrading,
     setAntiAliasing: runtime.setAntiAliasing,
     setAmbientOcclusion: runtime.setAmbientOcclusion,
     setSSR: runtime.setSSR,

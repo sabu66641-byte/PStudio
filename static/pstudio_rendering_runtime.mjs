@@ -1,4 +1,4 @@
-import { createPStudioWebGPUSceneSession } from './pstudio_rendering_migration.mjs?v=20261126-genesis-water-live-v1';
+import { createPStudioWebGPUSceneSession } from './pstudio_rendering_migration.mjs?v=20261208-color-grading-tsl-v1';
 
 /**
  * Coordinates the asynchronous renderer hand-off used by the production engine.
@@ -154,6 +154,7 @@ export function createPStudioProductionRendererRuntime(options = {}) {
           setEnvironment: (profile) => webgpu.setEnvironment?.(profile) === true,
           setWaterEnvironment: (profile) => webgpu.setWaterEnvironment?.(profile) === true,
           setBloom: (settings) => webgpu.setBloom?.(settings) === true,
+          setColorGrading: (settings) => webgpu.setColorGrading?.(settings) === true,
           setAntiAliasing: (settings) => webgpu.setAntiAliasing?.(settings) === true,
           setAmbientOcclusion: (settings) => webgpu.setAmbientOcclusion?.(settings) === true,
           setSSR: (settings) => webgpu.setSSR?.(settings) === true,
@@ -212,6 +213,10 @@ export function createPStudioProductionRendererRuntime(options = {}) {
     setBloom(settings) {
       if (disposed || !active || state !== 'ready' || active.backend !== 'webgpu') return false;
       return active.setBloom?.(settings) === true;
+    },
+    setColorGrading(settings) {
+      if (disposed || !active || state !== 'ready' || active.backend !== 'webgpu') return false;
+      return active.setColorGrading?.(settings) === true;
     },
     setAntiAliasing(settings) {
       if (disposed || !active || state !== 'ready' || active.backend !== 'webgpu') return false;

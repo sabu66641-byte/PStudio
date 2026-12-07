@@ -1,5 +1,5 @@
-import { createPStudioProductionRendererHost } from './pstudio_rendering_production_host.mjs?v=20261126-genesis-water-live-v1';
-import { inspectPStudioWebGPUSceneMaterials } from './pstudio_rendering_migration.mjs?v=20261126-genesis-water-live-v1';
+import { createPStudioProductionRendererHost } from './pstudio_rendering_production_host.mjs?v=20261208-color-grading-tsl-v1';
+import { inspectPStudioWebGPUSceneMaterials } from './pstudio_rendering_migration.mjs?v=20261208-color-grading-tsl-v1';
 
 /**
  * Safely promotes the existing production scene from its already-live WebGL2
@@ -212,6 +212,10 @@ export function createPStudioProductionRenderingBridge(options = {}) {
     setBloom(settings) {
       if (disposed || !host || host.getState().backend !== 'webgpu') return false;
       return host.setBloom?.(settings) === true;
+    },
+    setColorGrading(settings) {
+      if (disposed || !host || host.getState().backend !== 'webgpu') return false;
+      return host.setColorGrading?.(settings) === true;
     },
     setAntiAliasing(settings) {
       if (disposed || !host || host.getState().backend !== 'webgpu') return false;

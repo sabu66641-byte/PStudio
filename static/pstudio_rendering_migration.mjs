@@ -1,6 +1,6 @@
 import { createPStudioWebGPUBackend, isPStudioWebGPUAvailable } from './pstudio_rendering_backend.mjs';
 import { convertPStudioScenePBRMaterials, isPStudioLegacyNodeConvertibleMaterial, isPStudioLegacyTSLToonMaterial } from './pstudio_rendering_materials.mjs?v=20261126-npr-toon-v1';
-import { createPStudioRenderPipeline, normalizePStudioAntiAliasingOptions, supportsPStudioTSLTRAA as pipelineSupportsTRAA, supportsPStudioTSLSMAA as pipelineSupportsSMAA, supportsPStudioTSLSSAO as pipelineSupportsSSAO, supportsPStudioTSLGTAO as pipelineSupportsGTAO, supportsPStudioTSLSSR as pipelineSupportsSSR, supportsPStudioTSLGodRays as pipelineSupportsGodRays, supportsPStudioTSLContactShadows as pipelineSupportsContactShadows, supportsPStudioTSLVolumetricFog as pipelineSupportsVolumetricFog, supportsPStudioTSLVolumetricClouds as pipelineSupportsVolumetricClouds } from './pstudio_rendering_pipeline.mjs?v=20261126-tsl-aa-v2-rtt-ownership';
+import { createPStudioRenderPipeline, normalizePStudioAntiAliasingOptions, supportsPStudioTSLTRAA as pipelineSupportsTRAA, supportsPStudioTSLSMAA as pipelineSupportsSMAA, supportsPStudioTSLSSAO as pipelineSupportsSSAO, supportsPStudioTSLGTAO as pipelineSupportsGTAO, supportsPStudioTSLSSR as pipelineSupportsSSR, supportsPStudioTSLGodRays as pipelineSupportsGodRays, supportsPStudioTSLColorGrading as pipelineSupportsColorGrading, supportsPStudioTSLContactShadows as pipelineSupportsContactShadows, supportsPStudioTSLVolumetricFog as pipelineSupportsVolumetricFog, supportsPStudioTSLVolumetricClouds as pipelineSupportsVolumetricClouds } from './pstudio_rendering_pipeline.mjs?v=20261208-color-grading-tsl-v1';
 import { createPStudioTSLEnvironment } from './pstudio_rendering_environment_tsl.mjs?v=20261125-unified-sky-cloud-ibl-v1';
 import { createPStudioTSLCascadeShadows } from './pstudio_rendering_csm_tsl.mjs?v=20261126-tsl-csm-v1';
 import { isPStudioTSLSurfaceFeatureMaterial, applyPStudioTSLSurfaceFeatures } from './pstudio_rendering_surface_tsl.mjs?v=20261126-surface-tsl-v8';
@@ -434,6 +434,10 @@ export async function createPStudioWebGPUSceneSession(options = {}) {
         if (disposed) return false;
         return pipelineHandle.setBloom(settings);
       },
+      setColorGrading(settings) {
+        if (disposed) return false;
+        return pipelineHandle.setColorGrading(settings);
+      },
       setAntiAliasing(settings) {
         if (disposed) return false;
         return pipelineHandle.setAntiAliasing(settings);
@@ -476,6 +480,7 @@ export async function createPStudioWebGPUSceneSession(options = {}) {
       },
       getState() {
         return Object.freeze({
+          capabilities: Object.freeze({ colorGrading: pipelineSupportsColorGrading }),
           disposed,
           backend: disposed ? 'disposed' : deviceLoss && deviceLoss.reason !== 'destroyed' ? 'lost' : 'webgpu',
           deviceLoss,

@@ -285,6 +285,7 @@ test('scene conversion reuses one NodeMaterial for shared source materials and c
 test('RenderPipeline requires WebGPU and composes a TSL scene pass with Bloom', async () => {
   const [THREE, TSL, , , pipelineModule] = await modules;
   assert.equal(typeof TSL.pass, 'function');
+  assert.equal(pipelineModule.supportsPStudioTSLColorGrading, true);
   assert.equal(typeof THREE.RenderPipeline, 'function');
   assert.throws(
     () => pipelineModule.createPStudioRenderPipeline(
@@ -340,6 +341,12 @@ test('RenderPipeline requires WebGPU and composes a TSL scene pass with Bloom', 
   assert.equal(pipeline.getState().bloom.strength, 0.2);
   assert.equal(pipeline.getState().bloom.radius, 0.3);
   assert.equal(pipeline.getState().bloom.threshold, 0.8);
+  assert.equal(pipeline.setColorGrading({exposure:8,contrast:-1,saturation:3,temperature:-4,vignette:2,filmGrain:5}), true);
+  assert.deepEqual(pipeline.getState().colorGrading, {
+    exposure:3,contrast:0,saturation:2,temperature:-1,vignette:1,filmGrain:1,aspect:1
+  });
+  assert.equal(pipeline.setColorGrading(false), true);
+  assert.equal(pipeline.getState().colorGrading, null);
   assert.equal(pipeline.getFrameResources().attachments.includes('metalrough'), true);
   assert.equal(pipeline.getState().frameResources.metalRoughEncoding, 'rg-unorm8');
   assert.equal(pipeline.setBloom(false), true);

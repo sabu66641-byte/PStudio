@@ -1,4 +1,4 @@
-import {createPStudioWebGPUSceneSession} from './pstudio_rendering_migration.mjs?v=20261126-genesis-water-live-v1';
+import {createPStudioWebGPUSceneSession} from './pstudio_rendering_migration.mjs?v=20261208-color-grading-tsl-v1';
 import {isPStudioWebGPUAvailable} from './pstudio_rendering_backend.mjs';
 import {createPStudioGraphicsHAL} from './pstudio_graphics_hal.mjs';
 

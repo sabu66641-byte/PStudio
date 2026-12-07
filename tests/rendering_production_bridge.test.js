@@ -276,7 +276,7 @@ test('production 3D render loop is wired to a fail-closed WebGPU bridge with res
   }
 
   for (const token of [
-    '/static/pstudio_rendering_production_bridge.mjs?v=20261126-genesis-water-live-v1',
+    '/static/pstudio_rendering_production_bridge.mjs?v=20261208-color-grading-tsl-v1',
     'window.PStudioProductionRenderingBridgeFactory = productionBridge.createPStudioProductionRenderingBridge'
   ]) {
     assert.ok(html.includes(token), 'application bootstrap: ' + token);
@@ -293,6 +293,7 @@ test('production bridge forwards environment, water and post-processing controls
     ['setEnvironment','environment'],
     ['setWaterEnvironment','waterEnvironment'],
     ['setBloom','bloom'],
+    ['setColorGrading','colorGrading'],
     ['setAmbientOcclusion','ambientOcclusion'],
     ['setSSR','ssr'],
     ['setGodRays','godRays'],

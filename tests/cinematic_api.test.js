@@ -17,7 +17,7 @@ const architecture = fs.readFileSync(path.join(root, 'docs', 'ARCHITECTURE.md'),
 test('cinematic APIs are game-only AST built-ins with strict arity', () => {
   for (const [name, arity] of [
     ['camera_shake', 2], ['set_time_scale', 1],
-    ['draw_trail', 4], ['set_god_rays', 2]
+    ['draw_trail', 4], ['set_god_rays', 2], ['set_color_grading', 6]
   ]) assert.match(app, new RegExp('"' + name + '": ' + arity));
   assert.match(app, /game_functions = GAME_FUNCTIONS if allow_game else \{\}/);
   assert.match(app, /known_calls = \(set\(BUILTIN_FUNCTIONS\) - \{"input"\}\) \| set\(functions\) \| set\(game_functions\)/);
@@ -25,6 +25,7 @@ test('cinematic APIs are game-only AST built-ins with strict arity', () => {
   assert.match(runtime, /case 'set_time_scale': if\(a\.length===1\)/);
   assert.match(runtime, /case 'draw_trail': if\(a\.length===4\)/);
   assert.match(runtime, /case 'set_god_rays': if\(a\.length===2\)/);
+  assert.match(runtime, /case 'set_color_grading': if\(a\.length===6\)/);
 });
 
 test('time scale is owned by ECS TimeState while preserving the browser simulation delta contract', () => {
@@ -60,6 +61,70 @@ test('trail ribbons are bounded, updated from world-space samples, and disposed'
   assert.match(renderer, /trailEffects\.clear\(\)/);
 });
 
+test('scene-linear color grading clamps controls and preserves the source frame after shader failure', () => {
+  class ShaderPass {
+    constructor(shader) {
+      this.uniforms = shader.uniforms;
+      this.shader = shader;
+      this.material = { dispose() { this.disposed = true; } };
+      this.render = () => { throw new Error('simulated shader compile failure'); };
+    }
+  }
+  class ShaderMaterial {
+    constructor(options) { Object.assign(this, options); this.dispose = () => { this.disposed = true; }; }
+  }
+  class PlaneGeometry {
+    constructor(width, height) { this.width = width; this.height = height; }
+    dispose() { this.disposed = true; }
+  }
+  class Scene { constructor() { this.children = []; } add(object) { this.children.push(object); } }
+  class OrthographicCamera { constructor(...args) { this.args = args; } }
+  class Mesh { constructor(geometry, material) { this.geometry = geometry; this.material = material; } }
+  const window = { THREE: { ShaderMaterial, PlaneGeometry, Scene, OrthographicCamera, Mesh } };
+  vm.runInNewContext(fxSource, { window, console: { warn() {}, error() {} }, Math, Set, Map });
+  const pass = window.PStudioEnvironmentFX.createColorGradingPass({ ShaderPass }, window.THREE);
+  assert.ok(pass);
+  assert.equal(pass.enabled, false);
+  assert.equal(pass.isIdentity(), true);
+  pass.setSettings({ exposure: 9, contrast: -1, saturation: 3, temperature: -2, vignette: 4, filmGrain: 5 });
+  const gradedStats = pass.getStats();
+  assert.equal(gradedStats.exposure, 3);
+  assert.equal(gradedStats.contrast, 0);
+  assert.equal(gradedStats.saturation, 2);
+  assert.equal(gradedStats.temperature, -1);
+  assert.equal(gradedStats.vignette, 1);
+  assert.equal(gradedStats.filmGrain, 1);
+  assert.equal(gradedStats.aspect, 16 / 9);
+  assert.equal(gradedStats.time, 0);
+  assert.equal(gradedStats.failed, false);
+  assert.equal(gradedStats.lastError, null);
+  assert.equal(pass.isIdentity(), false);
+  pass.setTime(4.5);
+  pass.setSize(1920, 1080);
+  assert.equal(pass.getStats().time, 4.5);
+  assert.equal(pass.getStats().aspect, 16 / 9);
+
+  const readBuffer = { texture: { id: 'source-frame' } };
+  const writeBuffer = { id: 'output-buffer' };
+  const renderer = {
+    autoClear: false,
+    target: null,
+    rendered: null,
+    setRenderTarget(target) { this.target = target; },
+    render(scene, camera) { this.rendered = { scene, camera }; }
+  };
+  pass.enabled = true;
+  pass.render(renderer, writeBuffer, readBuffer, 0, false);
+  assert.equal(pass.failed, true);
+  assert.equal(pass.enabled, false);
+  assert.match(pass.lastError, /simulated shader compile failure/);
+  assert.equal(renderer.target, writeBuffer);
+  assert.equal(renderer.rendered.scene.children.length, 1);
+  assert.equal(renderer.rendered.scene.children[0].material.uniforms.tDiffuse.value, readBuffer.texture);
+  assert.equal(renderer.autoClear, false);
+  pass.dispose();
+});
+
 test('God Rays shader pass is created with fixed sampling and linear intermediate output', () => {
   class Vector2 { constructor(x, y) { this.x = x; this.y = y; } }
   class ShaderPass {
@@ -87,13 +152,13 @@ test('God Rays uses the active light, precedes OutputPass, and safely falls back
   assert.match(renderer, /setGodRays:\(enabled,intensity=1\)/);
 });
 
-test('the Scene API help and technical docs describe all four cinematic calls', () => {
-  for (const name of ['camera_shake', 'set_time_scale', 'draw_trail', 'set_god_rays']) {
+test('the Scene API help and technical docs describe all five cinematic calls', () => {
+  for (const name of ['camera_shake', 'set_time_scale', 'draw_trail', 'set_god_rays', 'set_color_grading']) {
     assert.ok(html.includes(name), name + ' in Inspector API help');
     assert.ok(readme.includes(name), name + ' in README');
     assert.ok(architecture.includes(name), name + ' in architecture guide');
   }
   assert.match(html, /pstudio_engine\.js\?v=20261201-pgei-visual-integration-v1/);
-  assert.match(html, /pstudio_3d_engine\.js\?v=20261207-device-content-parity-v1/);
-  assert.match(html, /pstudio_environment_fx\.js\?v=20261126-natural-clouds-v2/);
+  assert.match(html, /pstudio_3d_engine\.js\?v=20261208-color-grading-tsl-v1/);
+  assert.match(html, /pstudio_environment_fx\.js\?v=20261208-color-grading-tsl-v1/);
 });

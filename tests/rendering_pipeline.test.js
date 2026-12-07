@@ -51,7 +51,7 @@ test('advanced Three.js rendering add-ons are optional and version-aligned', () 
   assert.ok(html.includes('three-mesh-bvh@0.9.18'));
   assert.ok(html.includes("import('three/webgpu')"));
   assert.ok(html.includes("import('three/tsl')"));
-  assert.ok(html.includes('pstudio_rendering_migration.mjs?v=20261126-genesis-water-live-v1'));
+  assert.ok(html.includes('pstudio_rendering_migration.mjs?v=20261208-color-grading-tsl-v1'));
   assert.ok(webgpuMigration.includes('pstudio_rendering_materials.mjs?v=20261126-npr-toon-v1'));
   assert.ok(renderer.includes('getRenderingBackendStatus:renderingBackendStatus'));
   assert.ok(renderer.includes('renderingBackend:renderingBackendStatus()'));
@@ -1503,7 +1503,7 @@ test('standalone WebGPU Lab UI is removed while production WebGPU/TSL migration 
     "import('three/tsl')",
     'PStudioWebGPURenderer',
     'PStudioTSL',
-    'pstudio_rendering_migration.mjs?v=20261126-genesis-water-live-v1'
+    'pstudio_rendering_migration.mjs?v=20261208-color-grading-tsl-v1'
   ])assert.ok(html.includes(token),token);
   for(const token of [
     "await renderer.init()",
@@ -1640,7 +1640,7 @@ test('GENESIS river capital builds a dense Japanese city around a true river, mo
   assert.ok(renderer.includes('const skyLanternCount=320'));
   assert.ok(renderer.includes('mesh.castShadow=batch.material!==materials.roofTile&&!tinyBox&&!thinCylinder'));
   assert.ok(renderer.includes('mesh.castShadow=geometry===trunkGeometry'));
-  assert.ok(html.includes('20261207-device-content-parity-v1'));
+  assert.ok(html.includes('20261208-color-grading-tsl-v1'));
 });
 
 test('TSL PBR conversion preserves legacy GLSL-hook materials instead of silently dropping custom shading',()=>{
@@ -1653,10 +1653,10 @@ test('TSL PBR conversion preserves legacy GLSL-hook materials instead of silentl
 });
 
 test('quality-selector and rendering script updates use fresh cache-busting versions',()=>{
-  assert.ok(html.includes('/static/pstudio_3d_engine.js?v=20261207-device-content-parity-v1'));
+  assert.ok(html.includes('/static/pstudio_3d_engine.js?v=20261208-color-grading-tsl-v1'));
   assert.ok(html.includes('/static/pstudio_genesis_environment.js?v=20261127-genesis-snap-v2'));
   assert.ok(html.includes('/static/pstudio_engine.js?v=20261201-pgei-visual-integration-v1'));
-  assert.ok(html.includes('/static/pstudio_environment_fx.js?v=20261126-natural-clouds-v2'));
+  assert.ok(html.includes('/static/pstudio_environment_fx.js?v=20261208-color-grading-tsl-v1'));
   assert.ok(html.includes('/static/pstudio_scene_environment.js?v=20261124-daylight-hq-r1'));
 });
 
