@@ -577,7 +577,7 @@ Directional shadow coverage follows the camera target and snaps its center to sh
 
 ### Object-local indirect lighting
 
-The spatial probe volume now supplies each supported mesh with SH coefficients interpolated at that object's world-space position. The nearest four probes are weighted by inverse distance. Standard and physical materials evaluate the interpolated SH irradiance in the indirect-diffuse shader path. `PStudio3D.bakeLightProbeVolume(options)` supports bounded iterative capture passes:
+The spatial probe volume supplies each supported mesh with SH coefficients interpolated at that object's world-space position. Valid structured probe grids use 3D trilinear interpolation, shared by live material lighting and UV lightmap baking; sparse or legacy probe collections retain a bounded nearest-four inverse-distance fallback. Standard and physical materials evaluate the interpolated SH irradiance in the indirect-diffuse shader path. `PStudio3D.bakeLightProbeVolume(options)` supports bounded iterative capture passes:
 
 ```js
 await PStudio3D.bakeLightProbeVolume({

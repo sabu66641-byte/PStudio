@@ -4703,18 +4703,63 @@ transformed.y+=uPStudioWaveAmplitude*pstudioWaveA+uPStudioWaveAmplitude*0.34*pst
     target.y+=c[0].y*.886227*w+c[1].y*1.023327*y*w+c[2].y*1.023327*z*w+c[3].y*1.023327*x*w+c[4].y*.858086*x*y*w+c[5].y*.858086*y*z*w+c[6].y*.247708*(3*z*z-1)*w+c[7].y*.858086*x*z*w+c[8].y*.429043*(x*x-y*y)*w;
     target.z+=c[0].z*.886227*w+c[1].z*1.023327*y*w+c[2].z*1.023327*z*w+c[3].z*1.023327*x*w+c[4].z*.858086*x*y*w+c[5].z*.858086*y*z*w+c[6].z*.247708*(3*z*z-1)*w+c[7].z*.858086*x*z*w+c[8].z*.429043*(x*x-y*y)*w;
   }
+  function forEachProbeVolumeSample(position,volume,visit){
+    if(!volume?.length||typeof visit!=='function')return false;
+    const grid=volume.pstudioGrid,dims=grid?.dims;
+    if(grid?.layout==='x-fastest'&&Array.isArray(dims)&&dims.length===3&&grid.min&&grid.max){
+      const nx=Number(dims[0]),ny=Number(dims[1]),nz=Number(dims[2]);
+      const dimensionsValid=[nx,ny,nz].every(value=>Number.isInteger(value)&&value>=2&&value<=4)&&nx*ny*nz===volume.length;
+      const boundsValid=['x','y','z'].every(axis=>Number.isFinite(Number(grid.min[axis]))&&Number.isFinite(Number(grid.max[axis]))&&Number(grid.max[axis])>Number(grid.min[axis]));
+      if(dimensionsValid&&boundsValid){
+        const coordinate=(value,min,max,count)=>Math.max(0,Math.min(count-1,(value-min)/(max-min)*(count-1)));
+        const px=coordinate(Number(position.x),Number(grid.min.x),Number(grid.max.x),nx);
+        const py=coordinate(Number(position.y),Number(grid.min.y),Number(grid.max.y),ny);
+        const pz=coordinate(Number(position.z),Number(grid.min.z),Number(grid.max.z),nz);
+        const x0=Math.floor(px),y0=Math.floor(py),z0=Math.floor(pz);
+        const x1=Math.min(nx-1,x0+1),y1=Math.min(ny-1,y0+1),z1=Math.min(nz-1,z0+1);
+        const tx=px-x0,ty=py-y0,tz=pz-z0;
+        let totalWeight=0;
+        for(let dz=0;dz<2;dz++)for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
+          const ix=dx?x1:x0,iy=dy?y1:y0,iz=dz?z1:z0;
+          const index=(iz*ny+iy)*nx+ix,item=volume[index];
+          const weight=(dx?tx:1-tx)*(dy?ty:1-ty)*(dz?tz:1-tz);
+          if(weight>0&&item?.light?.sh?.coefficients?.length>=9)totalWeight+=weight;
+        }
+        if(totalWeight>0){
+          for(let dz=0;dz<2;dz++)for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
+            const ix=dx?x1:x0,iy=dy?y1:y0,iz=dz?z1:z0;
+            const index=(iz*ny+iy)*nx+ix,item=volume[index];
+            const weight=(dx?tx:1-tx)*(dy?ty:1-ty)*(dz?tz:1-tz);
+            if(weight>0&&item?.light?.sh?.coefficients?.length>=9)visit(index,item,weight/totalWeight);
+          }
+          return true;
+        }
+      }
+    }
+    // Sparse or legacy probe collections retain the bounded nearest-four inverse-distance path.
+    let i0=-1,i1=-1,i2=-1,i3=-1,d0=Infinity,d1=Infinity,d2=Infinity,d3=Infinity;
+    for(let index=0;index<volume.length;index++){
+      const item=volume[index];
+      if(!item?.position?.distanceToSquared||item?.light?.sh?.coefficients?.length<9)continue;
+      const distance=item.position.distanceToSquared(position);
+      if(!Number.isFinite(distance))continue;
+      if(distance<d0){i3=i2;d3=d2;i2=i1;d2=d1;i1=i0;d1=d0;i0=index;d0=distance;}
+      else if(distance<d1){i3=i2;d3=d2;i2=i1;d2=d1;i1=index;d1=distance;}
+      else if(distance<d2){i3=i2;d3=d2;i2=index;d2=distance;}
+      else if(distance<d3){i3=index;d3=distance;}
+    }
+    const w0=i0>=0?1/Math.max(.25,d0):0,w1=i1>=0?1/Math.max(.25,d1):0,w2=i2>=0?1/Math.max(.25,d2):0,w3=i3>=0?1/Math.max(.25,d3):0;
+    const sum=w0+w1+w2+w3;
+    if(sum<=0)return false;
+    if(i0>=0)visit(i0,volume[i0],w0/sum);
+    if(i1>=0)visit(i1,volume[i1],w1/sum);
+    if(i2>=0)visit(i2,volume[i2],w2/sum);
+    if(i3>=0)visit(i3,volume[i3],w3/sum);
+    return true;
+  }
   function evaluateProbeSH(position,normal,target=new window.THREE.Vector3()){
     const volume=bakedLightProbeVolume;target.set(0,0,0);if(!volume?.length)return target;
-    let p0=null,p1=null,p2=null,p3=null,d0=Infinity,d1=Infinity,d2=Infinity,d3=Infinity;
-    for(const item of volume){const d=item.position.distanceToSquared(position);
-      if(d<d0){p3=p2;d3=d2;p2=p1;d2=d1;p1=p0;d1=d0;p0=item;d0=d;}
-      else if(d<d1){p3=p2;d3=d2;p2=p1;d2=d1;p1=item;d1=d;}
-      else if(d<d2){p3=p2;d3=d2;p2=item;d2=d;}
-      else if(d<d3){p3=item;d3=d;}
-    }
-    const w0=p0?1/Math.max(.25,d0):0,w1=p1?1/Math.max(.25,d1):0,w2=p2?1/Math.max(.25,d2):0,w3=p3?1/Math.max(.25,d3):0,sum=w0+w1+w2+w3;
-    if(sum<=0)return target;
-    if(p0)addProbeSH(p0,w0/sum,normal,target);if(p1)addProbeSH(p1,w1/sum,normal,target);if(p2)addProbeSH(p2,w2/sum,normal,target);if(p3)addProbeSH(p3,w3/sum,normal,target);
+    forEachProbeVolumeSample(position,volume,(index,item,weight)=>addProbeSH(item,weight,normal,target));
     return target.set(Math.max(0,target.x),Math.max(0,target.y),Math.max(0,target.z));
   }
   const halfFloatScratch=new Float32Array(1),halfUintScratch=new Uint32Array(halfFloatScratch.buffer);
@@ -4878,56 +4923,25 @@ reflectedLight.indirectDiffuse += pstudioEvaluateSH(normalize(transpose(mat3(vie
       return;
     }
     probeRadianceCacheRecomputes++;cache.coefficients.fill(0);
-    const center=cache.position,grid=volume.pstudioGrid;
-    const accumulate=(index,weight,coefficientIndex,totals)=>{
-      const item=volume[index],coeff=item?.light?.sh?.coefficients?.[coefficientIndex];
-      if(coeff&&weight>0){
-        const base=weight*(Number(item.baseIntensity)||0);
-        totals[0]+=coeff.x*base;totals[1]+=coeff.y*base;totals[2]+=coeff.z*base;
-      }
+    const center=cache.position;
+    forEachProbeVolumeSample(center,volume,(index,item,weight)=>{
+      const base=weight*(Number(item.baseIntensity)||0);
+      const coefficients=item.light.sh.coefficients;
       const dynamic=dynamicProbeCache[index];
-      if(dynamic?.valid&&dynamic.coefficients&&weight>0){
-        const offset=coefficientIndex*3;
-        totals[0]+=dynamic.coefficients[offset]*weight;
-        totals[1]+=dynamic.coefficients[offset+1]*weight;
-        totals[2]+=dynamic.coefficients[offset+2]*weight;
-      }
-    };
-    if(grid?.layout==='x-fastest'&&Array.isArray(grid.dims)&&grid.dims.length===3&&grid.min&&grid.max){
-      const dims=grid.dims.map(Number),valid=dims.every(value=>Number.isInteger(value)&&value>=2&&value<=4);
-      const boundsValid=['x','y','z'].every(axis=>Number.isFinite(Number(grid.min[axis]))&&Number.isFinite(Number(grid.max[axis]))&&Number(grid.max[axis])>Number(grid.min[axis]));
-      if(valid&&boundsValid&&volume.length>=dims[0]*dims[1]*dims[2]){
-        const axis=(value,min,max,count)=>{const n=Math.max(0,Math.min(1,(value-min)/(max-min)))*(count-1);const lo=Math.floor(n);return{lo,hi:Math.min(count-1,lo+1),t:n-lo};};
-        const x=axis(center.x,Number(grid.min.x),Number(grid.max.x),dims[0]);
-        const y=axis(center.y,Number(grid.min.y),Number(grid.max.y),dims[1]);
-        const z=axis(center.z,Number(grid.min.z),Number(grid.max.z),dims[2]);
-        const volumeIndex=(ix,iy,iz)=>(iz*dims[1]+iy)*dims[0]+ix;
-        for(let i=0;i<9;i++){
-          const totals=[0,0,0];
-          for(let dz=0;dz<2;dz++)for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
-            const ix=dx?x.hi:x.lo,iy=dy?y.hi:y.lo,iz=dz?z.hi:z.lo;
-            accumulate(volumeIndex(ix,iy,iz),(dx?x.t:1-x.t)*(dy?y.t:1-y.t)*(dz?z.t:1-z.t),i,totals);
-          }
-          const offset=i*3;
-          cache.coefficients[offset]=totals[0];cache.coefficients[offset+1]=totals[1];cache.coefficients[offset+2]=totals[2];
-        }
-      }else{
-        const near=volume.map((item,index)=>({item,index,d:item.position.distanceToSquared(center)})).sort((a,b)=>a.d-b.d).slice(0,Math.min(4,volume.length));
-        let sum=0;for(const entry of near){entry.weight=1/Math.max(0.25,entry.d);sum+=entry.weight;}
-        for(let i=0;i<9;i++){
-          const totals=[0,0,0];for(const entry of near)accumulate(entry.index,entry.weight/Math.max(1e-8,sum),i,totals);
-          const offset=i*3;cache.coefficients[offset]=totals[0];cache.coefficients[offset+1]=totals[1];cache.coefficients[offset+2]=totals[2];
-        }
-      }
-    }else{
-      // Sparse or legacy probe collections retain bounded inverse-distance interpolation.
-      const near=volume.map((item,index)=>({item,index,d:item.position.distanceToSquared(center)})).sort((a,b)=>a.d-b.d).slice(0,Math.min(4,volume.length));
-      let sum=0;for(const entry of near){entry.weight=1/Math.max(0.25,entry.d);sum+=entry.weight;}
       for(let i=0;i<9;i++){
-        const totals=[0,0,0];for(const entry of near)accumulate(entry.index,entry.weight/Math.max(1e-8,sum),i,totals);
-        const offset=i*3;cache.coefficients[offset]=totals[0];cache.coefficients[offset+1]=totals[1];cache.coefficients[offset+2]=totals[2];
+        const offset=i*3,coefficient=coefficients[i];
+        if(coefficient&&base>0){
+          cache.coefficients[offset]+=coefficient.x*base;
+          cache.coefficients[offset+1]+=coefficient.y*base;
+          cache.coefficients[offset+2]+=coefficient.z*base;
+        }
+        if(dynamic?.valid&&dynamic.coefficients){
+          cache.coefficients[offset]+=dynamic.coefficients[offset]*weight;
+          cache.coefficients[offset+1]+=dynamic.coefficients[offset+1]*weight;
+          cache.coefficients[offset+2]+=dynamic.coefficients[offset+2]*weight;
+        }
       }
-    }
+    });
     cache.lastPosition.copy(center);cache.generation=probeVolumeGeneration;cache.valid=true;
     publishCoefficients(cache.coefficients);
   }
