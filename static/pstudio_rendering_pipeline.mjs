@@ -15,7 +15,7 @@ export const supportsPStudioTSLTRAA = typeof TRAANode === 'function' && TSL.velo
 export const supportsPStudioTSLSMAA = typeof SMAANode === 'function';
 export const supportsPStudioTSLGodRays = typeof TSL.Fn === 'function' && typeof TSL.Loop === 'function' && typeof TSL.smoothstep === 'function' && typeof TSL.screenUV !== 'undefined';
 export const supportsPStudioTSLColorGrading = [
-  'Fn', 'uniform', 'vec2', 'vec3', 'vec4', 'exp2', 'mix', 'sin', 'fract',
+  'Fn', 'uniform', 'float', 'vec2', 'vec3', 'vec4', 'exp2', 'mix', 'sin', 'fract',
   'floor', 'smoothstep', 'dot', 'max', 'screenUV'
 ].every(name => TSL[name] !== undefined);
 
