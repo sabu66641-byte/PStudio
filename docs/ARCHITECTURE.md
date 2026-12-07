@@ -364,3 +364,12 @@ The new modules are opt-in and must not be confused with the current production 
 - static/pstudio_graphics_adapters.mjs wraps an existing WebGL2 renderer or a Three.js r187 WebGPU TSL scene session. It does not switch the active production canvas or take ownership unless explicitly configured.
 - PStudio Graphics Core owns its own logical resource registry, shader variant registry, compute-kernel contract and light snapshot model. It must not mirror/register the same live Three.js resources a second time.
 - Phase 4 owns dependency-ordered render passes, resource barriers, transient aliasing and scheduling. Do not prematurely add these responsibilities to Graphics Core.
+
+## Audio runtime and gain mixer
+
+- `static/pstudio_audio_spatial.js` owns the optional Web Audio HRTF panner graph. Native HTMLAudio playback remains the fallback when a Web Audio context is unavailable or blocked.
+- `static/pstudio_audio_mixer.js` owns master gain, five software category buses (`music`, `sfx`, `ui`, `ambience`, `voice`), per-sound source gain and owner bus overrides. Effective playback gain is the product of source gain, master gain and category gain.
+- `static/pstudio_ecs_audio.js` stores persistent `AudioEmitter` settings and transient `AudioCommand` requests. An emitter's selected bus overrides an asset's default bus; detaching the emitter restores each playing asset's original bus assignment.
+- `PStudioAudioService` exposes `setMasterVolume`, `setBusVolume`, `setOwnerBus`, `clearOwnerBus` and `getMixerState` for editor/runtime integration.
+
+This layer provides gain staging and routing only. It does not claim convolution reverb, equalization, arbitrary DSP graphs, automation, snapshots, occlusion, audio zones or platform-wide latency/quality qualification.
