@@ -150,6 +150,17 @@ test('missing audio assets fail synchronously and clearing drops pending command
   assert.equal(played.length, 0);
 });
 
+test('Inspector-side AudioEmitter bus edits propagate to active owner audio', () => {
+  const { ecs, audio, busChanges } = createAudioRuntime();
+  assert.equal(audio.attachEmitter('player', { bus: 'music' }), true);
+  const entity = ecs.getEntityForSceneObject('player');
+  const current = ecs.getComponent(entity, 'AudioEmitter');
+  ecs.setComponent(entity, 'AudioEmitter', { ...current, bus: 'ambience' });
+
+  assert.equal(audio.updateSpatial([{ id: 'player', x: 0, y: 0, z: 0 }], new Map()), false);
+  assert.deepEqual(busChanges.slice(-1), [{ ownerId: 'player', bus: 'ambience' }]);
+});
+
 test('AudioEmitter assigns a validated mixer bus and clears its owner override on detach', () => {
   const { audio, busChanges, clearedBuses } = createAudioRuntime();
   assert.equal(audio.attachEmitter('player', { bus: 'voice' }), true);
