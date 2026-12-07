@@ -469,17 +469,41 @@ function normalizeColorAttachmentClearValue(value, fallback = [0.015, 0.025, 0.0
     a: component(3, fallback[3])
   };
 }
-function normalMatrix(matrix) {
-  const a = matrix[0], b = matrix[4], c = matrix[8];
-  const d = matrix[1], e = matrix[5], f = matrix[9];
-  const g = matrix[2], h = matrix[6], i = matrix[10];
+function writeInstanceTransform(data, offset, matrix, label) {
+  if ((!Array.isArray(matrix) && !ArrayBuffer.isView(matrix)) || matrix.length !== 16) {
+    throw new TypeError(label + ' must be a 16-component matrix.');
+  }
+  for (let index = 0; index < 16; index += 1) {
+    const value = Number(matrix[index]);
+    if (!Number.isFinite(value)) throw new TypeError(label + ' must contain finite values.');
+    data[offset + index] = value;
+  }
+
+  // Write the inverse-transpose 3x3 normal matrix directly into the reusable
+  // instance staging buffer. This avoids two temporary typed arrays per entity.
+  const a = data[offset], b = data[offset + 4], c = data[offset + 8];
+  const d = data[offset + 1], e = data[offset + 5], f = data[offset + 9];
+  const g = data[offset + 2], h = data[offset + 6], i = data[offset + 10];
   const c11 = e * i - f * h, c12 = f * g - d * i, c13 = d * h - e * g;
   const c21 = c * h - b * i, c22 = a * i - c * g, c23 = b * g - a * h;
   const c31 = b * f - c * e, c32 = c * d - a * f, c33 = a * e - b * d;
   const determinant = a * c11 + b * c12 + c * c13;
-  if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-10) throw new RangeError('Entity transform is singular; a normal matrix cannot be computed.');
+  if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-10) {
+    throw new RangeError('Entity transform is singular; a normal matrix cannot be computed.');
+  }
   const inverse = 1 / determinant;
-  return new Float32Array([c11, c21, c31, c12, c22, c32, c13, c23, c33].map(value => value * inverse));
+  data[offset + 16] = c11 * inverse;
+  data[offset + 17] = c21 * inverse;
+  data[offset + 18] = c31 * inverse;
+  data[offset + 19] = 0;
+  data[offset + 20] = c12 * inverse;
+  data[offset + 21] = c22 * inverse;
+  data[offset + 22] = c32 * inverse;
+  data[offset + 23] = 0;
+  data[offset + 24] = c13 * inverse;
+  data[offset + 25] = c23 * inverse;
+  data[offset + 26] = c33 * inverse;
+  data[offset + 27] = 0;
 }
 function createBuffer(device, data, usage, label) {
   const size = Math.max(4, Math.ceil(data.byteLength / 4) * 4);
@@ -1044,6 +1068,7 @@ function ensureInstanceBatch(state, device, key, entities) {
   const bytesPerInstance = floatsPerInstance * Float32Array.BYTES_PER_ELEMENT;
   let record = state.instances.get(key);
   if (!record || record.capacity < instanceCount) {
+    const previousCpuBytes = record?.data?.byteLength || 0;
     try { record?.buffer?.destroy?.(); } catch (_) {}
     let capacity = 1;
     while (capacity < instanceCount) capacity *= 2;
@@ -1052,22 +1077,28 @@ function ensureInstanceBatch(state, device, key, entities) {
       size: capacity * bytesPerInstance,
       usage: bufferUsage('VERTEX') | bufferUsage('COPY_DST')
     });
-    record = { buffer, capacity };
+    const data = new Float32Array(capacity * floatsPerInstance);
+    record = { buffer, capacity, data, uploadView: null };
     state.instances.set(key, record);
+    state.instanceCpuBufferAllocations = (state.instanceCpuBufferAllocations || 0) + 1;
+    state.instanceCpuCapacityBytes = Math.max(0, (state.instanceCpuCapacityBytes || 0) - previousCpuBytes) + data.byteLength;
   }
-  const data = new Float32Array(instanceCount * floatsPerInstance);
+
+  // Reuse one CPU staging allocation per batch. The GPU allocation and this
+  // typed array grow together geometrically, then remain stable across frames.
+  const data = record.data;
   for (let index = 0; index < instanceCount; index += 1) {
     const entity = entities[index];
     const offset = index * floatsPerInstance;
-    const matrix = matrix4(entity.matrixWorld, 'entity matrixWorld');
-    const normal = normalMatrix(matrix);
-    data.set(matrix, offset);
-    data.set([normal[0], normal[1], normal[2], 0], offset + 16);
-    data.set([normal[3], normal[4], normal[5], 0], offset + 20);
-    data.set([normal[6], normal[7], normal[8], 0], offset + 24);
+    writeInstanceTransform(data, offset, entity.matrixWorld, 'entity matrixWorld');
     data[offset + 28] = entity.skinId ? 1 : 0;
   }
-  device.queue.writeBuffer(record.buffer, 0, data);
+  const requiredFloats = instanceCount * floatsPerInstance;
+  if (!record.uploadView || record.uploadView.length !== requiredFloats) {
+    record.uploadView = data.subarray(0, requiredFloats);
+  }
+  device.queue.writeBuffer(record.buffer, 0, record.uploadView);
+  state.instanceCpuUploadBytes = (state.instanceCpuUploadBytes || 0) + instanceCount * bytesPerInstance;
   return Object.freeze({ buffer: record.buffer, instanceCount });
 }
 
@@ -1273,6 +1304,7 @@ function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBat
   for (const [key, record] of state.instances) {
     if (activeBatchKeys.has(key)) continue;
     try { record.buffer.destroy(); } catch (_) {}
+    state.instanceCpuCapacityBytes = Math.max(0, (state.instanceCpuCapacityBytes || 0) - (record.data?.byteLength || 0));
     state.instances.delete(key);
   }
   for (const [id, record] of state.textures) {
@@ -1699,7 +1731,10 @@ export function createPStudioWebGPUSceneAdapter(options = {}) {
         getCurrentSurfaceTexture: () => handle.getCurrentSurfaceTexture?.() || null,
         getMetrics: () => Object.freeze({
           ...(state.gpuTiming || { gpuRenderMs: null, gpuTimingFresh: false, gpuTimingAvailable: false, gpuTimingSource: 'timestamp-query' }),
-          gpuRenderFrameSequence: Number(state.renderFrameSequence) || 0
+          gpuRenderFrameSequence: Number(state.renderFrameSequence) || 0,
+          instanceCpuBufferAllocations: Number(state.instanceCpuBufferAllocations) || 0,
+          instanceCpuCapacityBytes: Number(state.instanceCpuCapacityBytes) || 0,
+          instanceCpuUploadBytes: Number(state.instanceCpuUploadBytes) || 0
         }),
         dispose() {
           if (disposed) return false;
