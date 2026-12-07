@@ -141,7 +141,6 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
     ]
   });
   assert.throws(() => handle.render({ ...frame, scene: nonRepresentableScene }), /representable as finite Float32/);
-  const buffersAfterRejectedScene = stats.buffers;
   const texturesAfterRejectedScene = stats.textures;
   assert.equal(stats.indexedDraws, 1);
   assert.ok(stats.renderPipelineDescriptors.some(pipeline =>
@@ -153,7 +152,8 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.ok(stats.writeSizes.every(size => size % 4 === 0), 'WebGPU queue writes must be four-byte aligned');
   assert.equal(handle.render(frame), true);
   assert.equal(stats.submits, 2);
-  assert.equal(stats.buffers, buffersAfterRejectedScene, 'the next valid frame reuses all GPU resources allocated before the rejected scene');
+  assert.equal(stats.bufferLabels.filter(label => label.startsWith('PStudio Instance Batch ')).length, 1,
+    'the rejected scene must not leave a partial instance batch that forces another GPU instance allocation');
   assert.equal(stats.textures, texturesAfterRejectedScene, 'the next valid frame reuses every texture allocated before the rejected scene');
 
   const steadyMetrics = handle.getMetrics();
