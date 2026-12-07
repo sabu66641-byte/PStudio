@@ -162,7 +162,7 @@
     if(!asset||typeof (asset.data||asset.url)!=='string')throw new PsRuntimeError('音声アセットが見つかりません: '+String(name));
     const sounds=audioMap(ownerId);let audio=sounds.get(String(name));
     if(audio){audio.pause();try{audio.currentTime=0;}catch(_){} }
-    else{audio=new Audio(asset.data||asset.url);audio.preload='auto';sounds.set(String(name),audio);audio.addEventListener('ended',()=>{if(!audio.loop&&sounds.get(String(name))===audio){sounds.delete(String(name));window.PStudioSpatialAudio?.disconnect?.(audio);}});}
+    else{audio=new Audio(asset.data||asset.url);audio.preload='auto';sounds.set(String(name),audio);audio.addEventListener('ended',()=>{if(!audio.loop&&sounds.get(String(name))===audio){sounds.delete(String(name));window.PStudioSpatialAudio?.disconnect?.(audio);window.PStudioAudioMixer?.forget?.(ownerId,audio);if(!sounds.size){ownerAudio.delete(String(ownerId));window.PStudioAudioMixer?.clearOwner?.(ownerId);}}});}
     const baseVolume=Math.max(0,Math.min(1,finite(volume,1)));
     if(window.PStudioAudioMixer?.track)window.PStudioAudioMixer.track(ownerId,audio,baseVolume,
       window.PStudioECSAudio?.getEmitter?.(ownerId)?.bus||asset.audioBus||asset.bus||'sfx');
