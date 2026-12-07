@@ -54,6 +54,14 @@ function createAudioRuntime(objects = [{ id: 'player', name: 'Player' }]) {
   return { ecs, audio, objects, played, stopped, volumes, active, events, spatial, busChanges, clearedBuses, window };
 }
 
+test('AudioEmitter exposes the supported audio buses as a bounded inspector enum', () => {
+  const { ecs } = createAudioRuntime();
+  const schema = ecs.getComponentDefinition('AudioEmitter').schema;
+  assert.equal(schema.bus.type, 'enum');
+  assert.equal(schema.bus.default, 'sfx');
+  assert.deepEqual(JSON.parse(JSON.stringify(schema.bus.options)), ['music', 'sfx', 'ui', 'ambience', 'voice']);
+});
+
 test('AudioEmitter is persistent authoring data while AudioCommand is transient runtime data', () => {
   const { ecs } = createAudioRuntime();
   const emitter = ecs.getComponentDefinition('AudioEmitter');
