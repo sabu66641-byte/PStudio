@@ -131,8 +131,8 @@ test('resolution trial verifier requires repeatable improvement and blocks ineff
 
 test('shared pass-quality budget ignores frame pacing and requires fresh GPU timing',()=>{
   const budget=renderingBudget.createPStudioFrameBudgetController();
-  const before=budget.snapshot();
-  const unverified=budget.update(0,false,38,16.67,0.9,true,true,true,true);
+  const before={...budget.state};
+  const unverified=budget.update(0,false,38,16.67,0,true,true,true,true);
   assert.equal(unverified.source,before.source);
   assert.equal(unverified.scale,before.scale);
   assert.equal(unverified.mirrorIntervalFrames,before.mirrorIntervalFrames);
