@@ -95,5 +95,5 @@ test('the Scene API help and technical docs describe all five cinematic calls', 
   }
   assert.match(html, /pstudio_engine\.js\?v=20261201-pgei-visual-integration-v1/);
   assert.match(html, /pstudio_3d_engine\.js\?v=20261207-color-grading-v1/);
-  assert.match(html, /pstudio_environment_fx\.js\?v=20261126-natural-clouds-v2/);
+  assert.match(html, /pstudio_environment_fx\.js\?v=20261207-color-grading-v1/);
 });
