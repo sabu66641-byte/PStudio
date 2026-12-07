@@ -8,6 +8,7 @@
   let context = null;
   let masterGain = null;
   let resumePromise = null;
+  let listenerState = { position: [0, 0, 0], forward: [0, 0, -1], up: [0, 1, 0] };
 
   function vector3(value, fallback = [0, 0, 0]) {
     const source = Array.isArray(value) || ArrayBuffer.isView(value)
@@ -66,6 +67,8 @@
         masterGain = context.createGain();
         masterGain.gain.value = 1;
         masterGain.connect(context.destination);
+        setNodePosition(context.listener, listenerState.position);
+        setListenerOrientation(listenerState.forward, listenerState.up);
       } catch (error) {
         context = null;
         masterGain = null;
@@ -191,9 +194,13 @@
   }
 
   function setListenerPosition(position, forward = [0, 0, -1], up = [0, 1, 0]) {
-    const p = vector3(position);
-    if (context?.listener) setNodePosition(context.listener, p);
-    setListenerOrientation(forward, up);
+    listenerState = {
+      position: vector3(position),
+      forward: vector3(forward, [0, 0, -1]),
+      up: vector3(up, [0, 1, 0])
+    };
+    if (context?.listener) setNodePosition(context.listener, listenerState.position);
+    setListenerOrientation(listenerState.forward, listenerState.up);
     return true;
   }
 
