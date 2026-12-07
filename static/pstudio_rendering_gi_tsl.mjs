@@ -5,20 +5,30 @@ const SH_COEFFICIENT_COUNT = 9;
 const SH_CHANNELS = 3;
 const SH_VALUES = SH_COEFFICIENT_COUNT * SH_CHANNELS;
 
+const SH_COEFFICIENT_LIMIT = 10000;
+
+function finiteSHCoefficient(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.max(-SH_COEFFICIENT_LIMIT, Math.min(SH_COEFFICIENT_LIMIT, number));
+}
+
 function readCoefficientArray(value) {
-  if (value instanceof Float32Array && value.length === SH_VALUES) return value;
+  if (value instanceof Float32Array && value.length === SH_VALUES) {
+    return Float32Array.from(value, finiteSHCoefficient);
+  }
   if (Array.isArray(value) && value.length === SH_COEFFICIENT_COUNT) {
     const flat = new Float32Array(SH_VALUES);
     for (let index = 0; index < SH_COEFFICIENT_COUNT; index++) {
       const item = value[index];
-      flat[index * 3] = Number(item?.x ?? item?.[0]) || 0;
-      flat[index * 3 + 1] = Number(item?.y ?? item?.[1]) || 0;
-      flat[index * 3 + 2] = Number(item?.z ?? item?.[2]) || 0;
+      flat[index * 3] = finiteSHCoefficient(item?.x ?? item?.[0]);
+      flat[index * 3 + 1] = finiteSHCoefficient(item?.y ?? item?.[1]);
+      flat[index * 3 + 2] = finiteSHCoefficient(item?.z ?? item?.[2]);
     }
     return flat;
   }
   if (value && typeof value.length === 'number' && value.length === SH_VALUES) {
-    return Float32Array.from(value, item => Number.isFinite(Number(item)) ? Number(item) : 0);
+    return Float32Array.from(value, finiteSHCoefficient);
   }
   throw new TypeError('PStudio SH coefficients must contain exactly 9 RGB coefficients.');
 }
@@ -117,8 +127,8 @@ export function blendPStudioTSLSHCoefficients(target, incoming, deltaMs, halfLif
   if (elapsed <= 0) return 0;
   const alpha = 1 - Math.exp((-Math.LN2 * elapsed) / halfLife);
   for (let index = 0; index < SH_VALUES; index++) {
-    const current = Number(target[index]) || 0;
-    const next = Number(incoming[index]) || 0;
+    const current = finiteSHCoefficient(target[index]);
+    const next = finiteSHCoefficient(incoming[index]);
     target[index] = current + (next - current) * alpha;
   }
   return alpha;
