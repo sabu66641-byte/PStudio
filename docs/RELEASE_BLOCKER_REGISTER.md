@@ -228,8 +228,8 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 - [x] Render Free's single-instance / single-worker topology is explicit in the Procfile; the in-memory limiter is not represented as a distributed quota.
 - [x] Account-backed shared storage, collaboration, and remote jobs remain outside the exposed product scope.
 - [x] Live payment and paid entitlements remain disabled; donation validation is not a payment service.
-- [ ] CI passes on the final P0 branch head.
-- [ ] Render deploy is confirmed to run the reviewed commit and exact Procfile command.
+- [x] CI passed on the current P0 hardening and deployment-documentation heads; the moon-rendering main head also passed all five required jobs.
+- [x] Render service configuration and the live code deploy were verified on 2026-12-07. The configured Start Command exactly matches the Procfile Gunicorn command; code commit `6bb5a96d88817a8a434ff7f31ad33a43f9aec853` reached `live`.
 - [ ] Live Render smoke/load tests confirm 413, 429, 503, recovery after quota reset, and acceptable latency/memory under expected usage.
 - [ ] Before enabling /run, implement and adversarially verify a real OS-level sandbox and process-tree resource containment.
 - [ ] Before adding shared server-side resources, implement tenant identity/authorization and cross-tenant isolation tests.
@@ -254,7 +254,7 @@ PR #143 is the requested consolidation point. This umbrella register does not me
 
 The current public service is deployed as a Render Web Service on the Free compute plan. The repository-side safety assumptions are:
 
-- One Render Free instance and one Gunicorn sync worker; no horizontal scaling is assumed.
+- One Render Free instance and one Gunicorn sync worker; the live service configuration was read directly on 2026-12-07. No horizontal scaling is assumed.
 - The per-client source API limiter is in-memory and is valid only while this single-worker/single-instance contract remains true. It resets when Render restarts or redeploys the service.
 - Render's Cloudflare edge provides network DDoS protection and overwrites `CF-Connecting-IP`; application rate limiting uses that header. Caller-supplied `X-Forwarded-For` is deliberately not trusted.
 - Request bodies are capped at 2 MiB; individual PS source is capped at 512 KiB; source-processing concurrency and per-client request quotas are bounded.
@@ -263,7 +263,7 @@ The current public service is deployed as a Render Web Service on the Free compu
 
 Deployment references: [Render DDoS protection](https://render.com/docs/ddos-protection), [Render Free instance limitations](https://render.com/docs/free), [Render Free compute plan](https://render.com/docs/compute-plans), and [Render's guidance on application-layer abuse and client IP headers](https://render.com/articles/how-render-handles-ddos-attacks).
 
-This repository contract does not prove the live Render Dashboard configuration. The deployed start command, current deployed commit, and live request behavior must be verified after deployment.
+**Live configuration verified 2026-12-07:** the Render service reports the exact Gunicorn Start Command in the repository Procfile and `pip install -r requirements.txt` as its Build Command. The latest code deployment `6bb5a96d88817a8a434ff7f31ad33a43f9aec853` reached `live`. A later documentation-only main commit was merged after that code deployment; it does not change the deployed runtime. This confirms configuration and deploy state only, not request/load acceptance.
 
 
 ## P1 reassessment — 2026-12-05 (PR #144 / PR #145)
@@ -275,12 +275,12 @@ The following entries have been re-evaluated against the current main baseline a
 - **P1-06 — deployment-wide concurrency:** the limiter remains process-local. This matches the documented Render Free one-instance/one-Gunicorn-worker contract only; it is not deployment-wide protection if the topology changes.
 - **P1-08 — error disclosure:** PR #145 changes native ECS export file-I/O failures to a generic HTTP 500 response and keeps the server path out of the response. Other API error paths still need a broader disclosure review.
 - **P1-09 — SSRF / destination policy:** RESOLVED for the standalone helper on 2026-12-07. `network.py` validates HTTP(S) destination DNS answers as globally routable, pins the validated sockaddr into the actual connection (no second DNS lookup), revalidates redirects, disables environment proxies, and removes credentials/cookies on cross-origin redirects. Dedicated tests cover public/private/mixed answers, loopback, link-local, IPv6, pinned connection behavior and redirect handling. The helper remains unexposed through public Flask routes, PS built-ins and browser game scripts; do not expose it until a separate user capability, quotas, audit and egress policy is reviewed.
-- **P1-10 — Render deployment evidence:** still unverified. The repository's Procfile expresses the intended one-worker configuration, but it does not prove the live Render service is running that exact command or reviewed commit.
+- **P1-10 — Render deployment evidence:** CONFIGURATION VERIFIED 2026-12-07. Render's effective service setting matches the repository Procfile's Gunicorn command exactly; Build Command is `pip install -r requirements.txt`; the current code deploy `6bb5a96d88817a8a434ff7f31ad33a43f9aec853` reached `live`. Endpoint load, populated metrics, and reverse-proxy identity behavior remain unverified.
 - **P1-13 — backup versus GLB size:** the 64 MiB project-backup ceiling is an intentional client-side safety limit, not a promise to back up every GLB accepted by the 1 GiB import ceiling. Do not raise it to 1 GiB without a streaming/chunked archive design and browser-memory acceptance. The UI and documentation must make this distinction explicit.
 
 ### P1 acceptance still required
 
-- Confirm the deployed Render commit and start command in the Render service dashboard.
+- [x] Confirmed deployed Render code commit and effective Start Command in the Render service configuration on 2026-12-07.
 - Run bounded request/load tests against the deployed service and record response latency and memory.
 - Run parser adversarial tests in CI and a representative browser workload.
 - Complete the wider error-disclosure audit.
@@ -296,7 +296,7 @@ PR #146 was merged on 2026-12-07 as `644b3d361397dc5c7708ba655009c90bbbdf76cf`. 
 
 The Phase 11 PVCS / Phase 12 PGEI status remains partial: the roadmap records 70% / 55% at repository/API scope. The default editor renderer remains the Three.js/WebGL2 compatibility path. No visual-parity, device-wide performance-superiority or full feature-parity claim is authorized by the Studio smoke test.
 
-The live Render P0-04 discrepancy remains open: the effective service-level Start Command is `python app.py`, not the repository Procfile's Gunicorn command. The service setting and live workload acceptance require an explicitly selected Render workspace, a reviewed configuration change, a successful deploy and populated load-test evidence.
+**Render deployment update (2026-12-07):** the earlier `python app.py` discrepancy is resolved. The effective service-level Start Command is now the Gunicorn command recorded above, and the latest code deploy `6bb5a96d88817a8a434ff7f31ad33a43f9aec853` is live. Live workload/load tests and populated metrics are still open; the in-memory quota remains valid only for one worker and one instance.
 
 
 ## 2026-12-07 — 2D rigid-body shape acceptance
