@@ -202,6 +202,52 @@ test('PhysicsWorld2D supports circle-circle contacts, sensors and post-step call
   assert.ok(events.includes('end'));
 });
 
+
+test('PhysicsWorld2D resolves capsule and convex-polygon bodies against static geometry', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:600},fixedTimeStep:1/120});
+  world.createBody({type:'static',x:0,y:100,shape:{type:'box',width:300,height:20}});
+  const capsule = world.createBody({x:-40,y:0,shape:{type:'capsule',radius:8,height:36}});
+  const triangle = world.createBody({x:40,y:0,shape:{type:'polygon',vertices:[[-10,-10],[10,-10],[0,10]]}});
+  let begins = 0;
+  world.onCollision(event => { if(event.type==='begin') begins++; });
+  for(let i=0;i<120;i++)world.step(1/60);
+  assert.ok(capsule.y < 86, 'capsule must remain above the ground');
+  assert.ok(triangle.y < 86, 'convex polygon must remain above the ground');
+  assert.ok(begins >= 2, 'both collider shapes must produce contact events');
+});
+
+test('PhysicsWorld2D detects circle-to-convex-polygon contact and rejects concave polygons', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0}});
+  const polygon = world.createBody({type:'static',sensor:true,x:0,y:0,shape:{type:'polygon',vertices:[[-10,-10],[10,-10],[10,10],[-10,10]]}});
+  const circle = world.createBody({x:9,y:0,shape:{type:'circle',radius:3}});
+  let begin = null;
+  world.onCollision(event => { if(event.type==='begin')begin=event; });
+  world.step(1/60);
+  assert.ok(begin);
+  assert.equal(begin.bodyA,polygon);
+  assert.equal(begin.bodyB,circle);
+  assert.equal(begin.sensor,true);
+  assert.throws(
+    () => world.createBody({x:40,y:0,shape:{type:'polygon',vertices:[[-10,-10],[10,-10],[0,0],[10,10],[-10,10]]}}),
+    /convex/
+  );
+  assert.throws(
+    () => world.createBody({x:40,y:0,shape:{type:'capsule',radius:10,height:10}}),
+    /twice its radius/
+  );
+});
+
+test('Named 2D physics API creates circle capsule and convex-polygon bodies', () => {
+  const api=load2D();
+  const circleId=api.physicsCreateCircleBody2D('circle',0,0,6,1);
+  const capsuleId=api.physicsCreateCapsuleBody2D('capsule',20,0,5,24,1);
+  const polygonId=api.physicsCreatePolygonBody2D('polygon',40,0,[[-8,-8],[8,-8],[0,8]],1);
+  assert.ok(circleId>0&&capsuleId>circleId&&polygonId>capsuleId);
+  assert.equal(api.physicsWorld.getBody(circleId).shape.type,'circle');
+  assert.equal(api.physicsWorld.getBody(capsuleId).shape.type,'capsule');
+  assert.equal(api.physicsWorld.getBody(polygonId).shape.type,'polygon');
+});
+
 test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive listener stepping', () => {
   const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0},maxBodies:2,maxSubSteps:2});
   world.createBody({x:0,y:0,sensor:true,shape:{type:'circle',radius:10}});
