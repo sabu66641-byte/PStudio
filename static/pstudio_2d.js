@@ -250,6 +250,23 @@
         turn=sign;
       }
       if(Math.abs(area)<1e-8)throw new RangeError('Polygon area must be non-zero.');
+      const orientation=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+      const onSegment=(a,b,p)=>p.x>=Math.min(a.x,b.x)-1e-8&&p.x<=Math.max(a.x,b.x)+1e-8&&p.y>=Math.min(a.y,b.y)-1e-8&&p.y<=Math.max(a.y,b.y)+1e-8;
+      const intersects=(a,b,c,d)=>{
+        const abC=orientation(a,b,c),abD=orientation(a,b,d),cdA=orientation(c,d,a),cdB=orientation(c,d,b);
+        if(Math.abs(abC)<1e-8&&onSegment(a,b,c))return true;
+        if(Math.abs(abD)<1e-8&&onSegment(a,b,d))return true;
+        if(Math.abs(cdA)<1e-8&&onSegment(c,d,a))return true;
+        if(Math.abs(cdB)<1e-8&&onSegment(c,d,b))return true;
+        return ((abC>0&&abD<0)||(abC<0&&abD>0))&&((cdA>0&&cdB<0)||(cdA<0&&cdB>0));
+      };
+      for(let i=0;i<points.length;i++){
+        const a=points[i],b=points[(i+1)%points.length];
+        for(let j=i+1;j<points.length;j++){
+          if(j===i||(i+1)%points.length===j||(j+1)%points.length===i)continue;
+          if(intersects(a,b,points[j],points[(j+1)%points.length]))throw new RangeError('Polygon boundary cannot self-intersect.');
+        }
+      }
       if(area<0)points.reverse();
       return points;
     }
