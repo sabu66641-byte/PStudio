@@ -74,14 +74,14 @@ class PsInterpreterBudgetTests(unittest.TestCase):
 
     def test_compound_bit_shift_operators_are_tokenized_and_execute(self):
         self.assertEqual(
-            [token["value"] for token in app.tokenize("value <<= 2\\nvalue >>= 1\\n") if token["type"] == "OP"],
+            [token["value"] for token in app.tokenize("value <<= 2\nvalue >>= 1\n") if token["type"] == "OP"],
             ["<<=", ">>="],
         )
         interpreter = self.parse_interpreter(
-            "value = 3\\n"
-            "value <<= 2\\n"
-            "value >>= 1\\n"
-            "ps value\\n"
+            "value = 3\n"
+            "value <<= 2\n"
+            "value >>= 1\n"
+            "ps value\n"
         )
         self.assertEqual(interpreter.run(), "6")
 
