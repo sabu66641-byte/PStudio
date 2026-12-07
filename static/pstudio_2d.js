@@ -286,15 +286,17 @@
       if(this.bodies.size>=this.maxBodies)throw new RangeError('PhysicsWorld2D body limit exceeded.');
       const type=['static','dynamic','kinematic'].includes(options.type)?options.type:'dynamic';
       const inputShape=options.shape&&typeof options.shape==='object'?options.shape:{};
+      const shapeType=inputShape.type||'box';
+      if(!['box','circle','capsule','polygon'].includes(shapeType))throw new TypeError('Unsupported PhysicsWorld2D collider shape: '+String(shapeType));
       let shape;
-      if(inputShape.type==='circle'){
+      if(shapeType==='circle'){
         shape={type:'circle',radius:clamp(finite(inputShape.radius,8),0.01,1e6)};
-      }else if(inputShape.type==='capsule'){
+      }else if(shapeType==='capsule'){
         const radius=clamp(finite(inputShape.radius,8),0.01,1e6);
         const height=clamp(finite(inputShape.height,radius*2),0.01,1e6);
         if(height+1e-8<radius*2)throw new RangeError('Capsule height must be at least twice its radius.');
         shape={type:'capsule',radius,height,vertices:this._capsuleVertices(radius,height)};
-      }else if(inputShape.type==='polygon'){
+      }else if(shapeType==='polygon'){
         shape={type:'polygon',vertices:this._normalizePolygon(inputShape.vertices)};
       }else{
         const width=clamp(finite(inputShape.width,16),0.01,1e6),height=clamp(finite(inputShape.height,16),0.01,1e6);
