@@ -260,6 +260,8 @@ test('Named 2D physics API creates circle capsule and convex-polygon bodies', ()
   assert.equal(api.physicsWorld.getBody(circleId).shape.type,'circle');
   assert.equal(api.physicsWorld.getBody(capsuleId).shape.type,'capsule');
   assert.equal(api.physicsWorld.getBody(polygonId).shape.type,'polygon');
+  assert.throws(()=>api.physicsCreatePolygonBody2D('circle',60,0,[[0,0],[10,0],[5,0]],1),/collinear/);
+  assert.ok(api.physicsWorld.getBody(circleId), 'a failed replacement must preserve the previous named body');
 });
 
 test('PhysicsWorld2D enforces fixed-step and body budgets and rejects recursive listener stepping', () => {
