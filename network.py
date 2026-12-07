@@ -22,6 +22,168 @@ ERROR_BODY_LIMIT = 4096
 USER_AGENT = "PStudio-Network/1.0"
 
 
+def _resolve_public_addresses(host, port):
+    """Resolve a destination once and reject the entire answer set if any address is non-public."""
+    if not isinstance(host, str) or not host or "%" in host:
+        raise NetworkError("接続先ホストが不正です。")
+    try:
+        records = socket.getaddrinfo(
+            host, port, family=socket.AF_UNSPEC,
+            type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP
+        )
+    except (OSError, socket.gaierror) as exc:
+        raise NetworkError("接続先ホストを解決できません。") from exc
+    if not records:
+        raise NetworkError("接続先ホストに接続可能なアドレスがありません。")
+
+    safe = []
+    seen = set()
+    for family, socktype, proto, _canonname, sockaddr in records:
+        try:
+            address = ipaddress.ip_address(str(sockaddr[0]).split("%", 1)[0])
+        except ValueError as exc:
+            raise NetworkError("接続先ホストのDNS応答が不正です。") from exc
+        # Reject mixed public/private answers too. Otherwise resolver ordering could
+        # make the same hostname safe on one request and internal on the next.
+        if not address.is_global:
+            raise NetworkError("プライベートまたは予約済みネットワークへの接続は許可されていません。")
+        key = (family, socktype, proto, sockaddr)
+        if key not in seen:
+            seen.add(key)
+            safe.append((family, socktype, proto, sockaddr))
+    if not safe:
+        raise NetworkError("接続先ホストに公開IPアドレスがありません。")
+    return tuple(safe)
+
+
+def _connect_pinned_socket(host, port, timeout, source_address, pinned_addresses):
+    """Connect only to the already-validated sockaddr list; never perform a second DNS lookup."""
+    last_error = None
+    for family, socktype, proto, sockaddr in pinned_addresses:
+        sock = None
+        try:
+            sock = socket.socket(family, socktype, proto)
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            return sock
+        except OSError as exc:
+            last_error = exc
+            if sock is not None:
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+    if last_error:
+        raise last_error
+    raise OSError("No validated destination address was available.")
+
+
+class _PinnedHTTPConnection(__import__("http.client", fromlist=["HTTPConnection"]).HTTPConnection):
+    def __init__(self, host, timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+                 pstudio_pinned_addresses=None, **kwargs):
+        super().__init__(host, timeout=timeout, **kwargs)
+        self._pstudio_pinned_addresses = pstudio_pinned_addresses
+
+    def connect(self):
+        addresses = self._pstudio_pinned_addresses or _resolve_public_addresses(self.host, self.port)
+        self.sock = _connect_pinned_socket(
+            self.host, self.port, self.timeout, self.source_address, addresses
+        )
+        if self._tunnel_host:
+            self._tunnel()
+
+
+class _PinnedHTTPSConnection(__import__("http.client", fromlist=["HTTPSConnection"]).HTTPSConnection):
+    def __init__(self, host, timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
+                 pstudio_pinned_addresses=None, **kwargs):
+        super().__init__(host, timeout=timeout, **kwargs)
+        self._pstudio_pinned_addresses = pstudio_pinned_addresses
+
+    def connect(self):
+        addresses = self._pstudio_pinned_addresses or _resolve_public_addresses(self.host, self.port)
+        sock = _connect_pinned_socket(
+            self.host, self.port, self.timeout, self.source_address, addresses
+        )
+        try:
+            if self._tunnel_host:
+                self.sock = sock
+                self._tunnel()
+                sock = self.sock
+            server_hostname = self._tunnel_host or self.host
+            self.sock = self._context.wrap_socket(sock, server_hostname=server_hostname)
+        except Exception:
+            try:
+                sock.close()
+            except OSError:
+                pass
+            raise
+
+
+class _PinnedHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, request):
+        _validate_url(request.full_url)
+        parts = urlsplit(request.full_url)
+        port = parts.port or 80
+        addresses = getattr(request, "_pstudio_pinned_addresses", None)
+        if addresses is None:
+            addresses = _resolve_public_addresses(parts.hostname, port)
+        return self.do_open(
+            _PinnedHTTPConnection, request,
+            pstudio_pinned_addresses=addresses
+        )
+
+
+class _PinnedHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, request):
+        _validate_url(request.full_url)
+        parts = urlsplit(request.full_url)
+        port = parts.port or 443
+        addresses = getattr(request, "_pstudio_pinned_addresses", None)
+        if addresses is None:
+            addresses = _resolve_public_addresses(parts.hostname, port)
+        return self.do_open(
+            _PinnedHTTPSConnection, request,
+            context=self._context,
+            check_hostname=self._check_hostname,
+            pstudio_pinned_addresses=addresses
+        )
+
+
+class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, fp, code, message, headers, new_url):
+        _validate_url(new_url)
+        parts = urlsplit(new_url)
+        port = parts.port or (443 if parts.scheme.lower() == "https" else 80)
+        # Pin and validate the redirect destination before the follow-up request.
+        addresses = _resolve_public_addresses(parts.hostname, port)
+        redirected = super().redirect_request(
+            request, fp, code, message, headers, new_url
+        )
+        if redirected is not None:
+            old = urlsplit(request.full_url)
+            old_origin = (old.scheme.lower(), (old.hostname or "").lower(), old.port or (443 if old.scheme.lower() == "https" else 80))
+            new_origin = (parts.scheme.lower(), (parts.hostname or "").lower(), port)
+            if old_origin != new_origin:
+                for header in ("Authorization", "Cookie", "Proxy-Authorization"):
+                    redirected.remove_header(header)
+            redirected._pstudio_pinned_addresses = addresses
+        return redirected
+
+
+def _build_safe_opener():
+    # Disable environment-configured proxies: otherwise the proxy, not this process,
+    # would resolve the hostname and the IP destination checks would be bypassed.
+    return urllib.request.build_opener(
+        urllib.request.ProxyHandler({}),
+        _SafeRedirectHandler(),
+        _PinnedHTTPHandler(),
+        _PinnedHTTPSHandler()
+    )
+
+
 class NetworkError(Exception):
     """psの通信エラー。status / body / url を追加情報として保持します。"""
 
@@ -196,7 +358,7 @@ def http_request(
     )
 
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _build_safe_opener().open(request, timeout=timeout) as response:
             raw = response.read(max_response_bytes + 1)
             if len(raw) > max_response_bytes:
                 raise NetworkError(
