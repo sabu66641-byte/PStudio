@@ -878,8 +878,8 @@ const result = {
     outputReadbackColorSpace: "sRGB-encoded RGBA8 on both capture paths",
     toneMappingEquivalent: true,
     exposureEquivalent: true,
-    absoluteVisualParityVerdictAllowed: true,
-    reason: "Both renderers use the same ACES RRT/ODT, the same explicit exposure 1.12, the same sRGB output transform, fixed camera and simulation time, a shared explicit Studio preset, and an exact matched canvas/readback contract. This validates only the opt-in Studio preview, not the protected GENESIS sky."
+    absoluteVisualParityVerdictAllowed: false,
+    reason: "The capture contract is matched for the opt-in Studio preview, but the current broad image-difference limits are smoke-test bounds only. They do not certify visual parity or renderer superiority; strict acceptance thresholds must be established from representative production scenes and temporal captures. The protected GENESIS sky is not covered."
   },
   legacy: { meanLuminance: legacy.frame.meanLuminance, canvas: legacy.canvas, rendererIdentity: legacy.rendererIdentity, cpuSubmitMs: legacy.cpuSubmitMs, gpuTiming: legacy.gpuTiming, memory: legacy.memory, rendererStats: legacy.rendererStats },
   pgei: {
@@ -932,7 +932,7 @@ assert.equal(result.comparisonValidity.sceneAndCameraContract, true);
 assert.equal(result.comparisonValidity.fixedSimulationTime, true);
 assert.equal(result.comparisonValidity.toneMappingEquivalent, true);
 assert.equal(result.comparisonValidity.exposureEquivalent, true);
-assert.equal(result.comparisonValidity.absoluteVisualParityVerdictAllowed, true);
+assert.equal(result.comparisonValidity.absoluteVisualParityVerdictAllowed, false);
 assert.equal(result.legacy.canvas.width, result.pgei.canvas.width, "Drawing-buffer widths must match.");
 assert.equal(result.legacy.canvas.height, result.pgei.canvas.height, "Drawing-buffer heights must match.");
 assert.equal(result.legacy.canvas.width, comparisonContract.cssCanvas.width, "Three.js drawing-buffer width must match the fixed comparison contract.");
@@ -1013,7 +1013,7 @@ assert.ok(result.pvcs.shadowStageCpuSubmitSamples > 0 &&
   "PVCS must record PGEI shadow-pass CPU submission measurements without labelling them GPU time: " + JSON.stringify(result.pvcs));
 assert.ok(Number.isFinite(result.visual.ssim) && result.visual.ssim >= -1 && result.visual.ssim <= 1, "SSIM must be a finite normalized value.");
 assert.ok(Number.isFinite(result.visual.meanDeltaE76) && result.visual.meanDeltaE76 >= 0, "CIE76 color difference must be recorded.");
-assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js visual parity exceeded the tolerated difference: " + JSON.stringify(result.visual));
+assert.ok(result.visual.meanAbsoluteDifference < 90 && result.visual.changedPixelRatio < 0.98, "PGEI/Three.js smoke comparison exceeded its broad capture-integrity envelope (this is not a visual-parity acceptance threshold): " + JSON.stringify(result.visual));
 assert.ok(result.temporal.meanAbsoluteDifference < 20, "Static-scene temporal stability regressed: " + JSON.stringify(result.temporal));
 assert.ok(result.pvcs.captureSize[0] > 0 && result.pvcs.captureSize[1] > 0, "PGEI PVCS must capture a non-empty frame.");
 assert.ok(result.pvcs.sceneConversionSamples > 0, "PVCS must record PGEI scene-conversion measurements.");
