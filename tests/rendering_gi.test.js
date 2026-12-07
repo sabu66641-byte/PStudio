@@ -62,16 +62,17 @@ test('SH temporal blending converges smoothly and mutates the reusable buffer', 
 test('SH blend and decay sanitize non-finite and extreme coefficient inputs', async () => {
   const { blendSHCoefficients, decaySHCoefficients } = await gi;
   const target = new Float32Array(27);
-  const incoming = new Float32Array(27).fill(Infinity);
+  const incoming = new Float32Array(27);
+  incoming.fill(Infinity);
   incoming[1] = NaN;
   incoming[2] = -Infinity;
   incoming[3] = 1e30;
   assert.ok(blendSHCoefficients(target, incoming, 240, 240) > 0);
   assert.ok(Array.from(target).every(Number.isFinite));
-  assert.equal(target[0], 10000);
-  assert.equal(target[1], 0);
-  assert.equal(target[2], 0);
-  assert.equal(target[3], 10000);
+  assert.equal(target[0], 0, 'positive Infinity is sanitized to zero');
+  assert.equal(target[1], 0, 'NaN is sanitized to zero');
+  assert.equal(target[2], 0, 'negative Infinity is sanitized to zero');
+  assert.equal(target[3], 5000, 'finite extreme input is clamped to 10000 before half-life blending');
   target[4] = Infinity;
   const faded = decaySHCoefficients(target, 320, 320, 0);
   assert.equal(faded.finished, false);
@@ -94,21 +95,25 @@ test('TSL SH uniforms sanitize non-finite and extreme coefficient arrays before 
   const THREE = await import('three/webgpu');
   const { createPStudioTSLSHProbeNode, blendPStudioTSLSHCoefficients } = await import('../static/pstudio_rendering_gi_tsl.mjs');
   const probe = createPStudioTSLSHProbeNode();
-  const values = new Float32Array(27).fill(Infinity);
+  const values = new Float32Array(27);
+  values.fill(Infinity);
   values[1] = NaN;
   values[2] = -Infinity;
   values[3] = -1e30;
+  values[4] = 1e30;
   assert.equal(probe.setCoefficients(values), true);
-  assert.equal(probe.uniforms[0].value.x, 10000);
-  assert.equal(probe.uniforms[0].value.y, 0);
-  assert.equal(probe.uniforms[0].value.z, 0);
-  assert.equal(probe.uniforms[1].value.x, -10000);
+  assert.equal(probe.uniforms[0].value.x, 0, 'positive Infinity is sanitized to zero');
+  assert.equal(probe.uniforms[0].value.y, 0, 'NaN is sanitized to zero');
+  assert.equal(probe.uniforms[0].value.z, 0, 'negative Infinity is sanitized to zero');
+  assert.equal(probe.uniforms[1].value.x, -10000, 'finite negative extreme is clamped');
+  assert.equal(probe.uniforms[1].value.y, 10000, 'finite positive extreme is clamped');
   assert.ok(probe.uniforms.every(uniform => [uniform.value.x,uniform.value.y,uniform.value.z].every(Number.isFinite)));
   const target = new Float32Array(27);
   const blended = new Float32Array(27).fill(Infinity);
+  blended[0] = 1e30;
   assert.ok(blendPStudioTSLSHCoefficients(target, blended, 240, 240) > 0);
   assert.ok(Array.from(target).every(Number.isFinite));
-  assert.equal(target[0], 10000);
+  assert.equal(target[0], 5000, 'finite extreme is clamped before blending');
 });
 
 test('r187 SH probe readback is async, backend-native and excludes stale legacy/TSL probe lighting', () => {
