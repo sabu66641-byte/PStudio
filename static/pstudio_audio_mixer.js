@@ -89,6 +89,7 @@
     const key = String(ownerId);
     const bus = normalizeBus(name, '');
     if (!bus) return false;
+    if (ownerBuses.get(key) === bus) return true;
     ownerBuses.set(key, bus);
     for (const record of ownerMap(key)?.values() || []) {
       record.bus = bus;
