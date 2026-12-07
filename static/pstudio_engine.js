@@ -163,17 +163,21 @@
     const sounds=audioMap(ownerId);let audio=sounds.get(String(name));
     if(audio){audio.pause();try{audio.currentTime=0;}catch(_){} }
     else{audio=new Audio(asset.data||asset.url);audio.preload='auto';sounds.set(String(name),audio);audio.addEventListener('ended',()=>{if(!audio.loop&&sounds.get(String(name))===audio){sounds.delete(String(name));window.PStudioSpatialAudio?.disconnect?.(audio);}});}
-    audio.volume=Math.max(0,Math.min(1,finite(volume,1)));audio.loop=truthy(loop);audio._pstudioResumeAfterChunk=false;
+    const baseVolume=Math.max(0,Math.min(1,finite(volume,1)));
+    if(window.PStudioAudioMixer?.track)window.PStudioAudioMixer.track(ownerId,audio,baseVolume,
+      window.PStudioECSAudio?.getEmitter?.(ownerId)?.bus||asset.audioBus||asset.bus||'sfx');
+    else audio.volume=baseVolume;
+    audio.loop=truthy(loop);audio._pstudioResumeAfterChunk=false;
     const promise=audio.play();if(promise?.catch)promise.catch(error=>console.warn('[PStudio] Audio playback was blocked:',error));
     const emitter=window.PStudioECSAudio?.getEmitter?.(ownerId);
     if(emitter?.spatial===true)window.PStudioSpatialAudio?.connect?.(ownerId,audio,emitter)?.catch?.(()=>{});
     return true;
   }
-  function stopOwnerSound(ownerId,name){const sounds=ownerAudio.get(String(ownerId));if(!sounds)return false;const targets=name===null?[...sounds.values()]:[sounds.get(String(name))].filter(Boolean);for(const audio of targets){audio.pause();try{audio.currentTime=0;}catch(_){}window.PStudioSpatialAudio?.disconnect?.(audio);for(const [key,value] of sounds)if(value===audio)sounds.delete(key);}if(!sounds.size)ownerAudio.delete(String(ownerId));return targets.length>0;}
-  function setOwnerSoundVolume(ownerId,name,volume){const audio=ownerAudio.get(String(ownerId))?.get(String(name));if(!audio)return false;audio.volume=Math.max(0,Math.min(1,finite(volume,1)));return true;}
+  function stopOwnerSound(ownerId,name){const sounds=ownerAudio.get(String(ownerId));if(!sounds)return false;const targets=name===null?[...sounds.values()]:[sounds.get(String(name))].filter(Boolean);for(const audio of targets){audio.pause();try{audio.currentTime=0;}catch(_){}window.PStudioSpatialAudio?.disconnect?.(audio);window.PStudioAudioMixer?.forget?.(ownerId,audio);for(const [key,value] of sounds)if(value===audio)sounds.delete(key);}if(!sounds.size){ownerAudio.delete(String(ownerId));window.PStudioAudioMixer?.clearOwner?.(ownerId);}return targets.length>0;}
+  function setOwnerSoundVolume(ownerId,name,volume){const audio=ownerAudio.get(String(ownerId))?.get(String(name));if(!audio)return false;const base=Math.max(0,Math.min(1,finite(volume,1)));return window.PStudioAudioMixer?.setSoundVolume?.(ownerId,audio,base)??(audio.volume=base,true);}
   function pauseOwnerAudio(ownerId){for(const audio of ownerAudio.get(String(ownerId))?.values()||[]){audio._pstudioResumeAfterChunk=!audio.paused;if(!audio.paused)audio.pause();}}
   function resumeOwnerAudio(ownerId){for(const audio of ownerAudio.get(String(ownerId))?.values()||[]){if(audio._pstudioResumeAfterChunk){audio._pstudioResumeAfterChunk=false;const promise=audio.play();if(promise?.catch)promise.catch(error=>console.warn('[PStudio] Audio resume was blocked:',error));}}}
-  function stopAllOwnerAudio(){for(const ownerId of [...ownerAudio.keys()])stopOwnerSound(ownerId,null);chunkAudioSuspended.clear();window.PStudioSpatialAudio?.clear?.();}
+  function stopAllOwnerAudio(){for(const ownerId of [...ownerAudio.keys()])stopOwnerSound(ownerId,null);chunkAudioSuspended.clear();window.PStudioSpatialAudio?.clear?.();window.PStudioAudioMixer?.clear?.();}
 
   class PsRuntimeError extends Error {}
   const truthy = (v) => Array.isArray(v) ? v.length > 0 : !!v;
@@ -1457,6 +1461,11 @@ function callBuiltin(c, name, a) {
       stop:stopOwnerSound,
       setVolume:setOwnerSoundVolume,
       setListenerPosition:(position,forward,up)=>window.PStudioSpatialAudio?.setListenerPosition?.(position,forward,up)??false,
+      setMasterVolume:value=>window.PStudioAudioMixer?.setMasterVolume?.(value)??false,
+      setBusVolume:(bus,value)=>window.PStudioAudioMixer?.setBusVolume?.(bus,value)??false,
+      setOwnerBus:(ownerId,bus)=>window.PStudioAudioMixer?.setOwnerBus?.(ownerId,bus)??false,
+      clearOwnerBus:ownerId=>window.PStudioAudioMixer?.clearOwnerBus?.(ownerId)??false,
+      getMixerState:()=>window.PStudioAudioMixer?.getState?.()||null,
       setSpatialPosition:(ownerId,position,settings)=>{
         const result=window.PStudioSpatialAudio?.setEmitterPosition?.(ownerId,position,settings)??false;
         const spatialStats=window.PStudioSpatialAudio?.getStats?.();
@@ -1475,7 +1484,7 @@ function callBuiltin(c, name, a) {
         const assets=typeof projectAssets!=='undefined'&&Array.isArray(projectAssets)?projectAssets:[];
         return assets.some(item=>item?.kind==='audio'&&String(item.name)===String(name)&&typeof (item.data||item.url)==='string');
       },
-      getStats:()=>({owners:ownerAudio.size,instances:[...ownerAudio.values()].reduce((count,sounds)=>count+sounds.size,0),spatial:window.PStudioSpatialAudio?.getStats?.()||null})
+      getStats:()=>({owners:ownerAudio.size,instances:[...ownerAudio.values()].reduce((count,sounds)=>count+sounds.size,0),spatial:window.PStudioSpatialAudio?.getStats?.()||null,mixer:window.PStudioAudioMixer?.getState?.()||null})
     });
   window.PStudioEngine={start:startGame,stop:stopGame,isRunning:()=>!!runtime?.running,setViewMode,refreshSceneView,version:'3.1.0'};
   window.setPStudioViewMode=setViewMode;
