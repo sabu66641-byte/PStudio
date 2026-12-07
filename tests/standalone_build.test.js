@@ -99,7 +99,7 @@ test('standalone player uses prevalidated browser ASTs and does not require edit
   assert.ok(editorHTML.includes('window.PStudioBuild?.exportStandalone?.()'));
   assert.ok(editorHTML.includes('id="asset-storage-info"'));
   assert.ok(editorHTML.includes('value!==null&&value!==undefined'));
-  assert.ok(editorHTML.includes('/static/pstudio_assets.js</script>'));
+  assert.match(editorHTML,/\\/static\\/pstudio_assets\\.js(?:\\?[^\"]*)?\"><\\/script>/);
   assert.ok(editorHTML.includes('pstudio_build.js?v=20261207-opfs-standalone-build-v1'));
   assert.doesNotMatch(playerHTML, /ide-shell|editor-panel|inspector-content/);
 });
