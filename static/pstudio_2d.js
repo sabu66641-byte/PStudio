@@ -329,7 +329,9 @@
       if(a.shape.type==='circle'&&b.shape.type==='circle'){
         const dx=b.x-a.x,dy=b.y-a.y,dist2=dx*dx+dy*dy,r=a.shape.radius+b.shape.radius;
         if(dist2>=r*r)return null;
-        const dist=Math.sqrt(dist2)||1e-9;return{normal:{x:dx/dist,y:dy/dist},penetration:r-dist};
+        const dist=Math.sqrt(dist2);
+        if(dist<1e-9)return{normal:{x:a.id<b.id?1:-1,y:0},penetration:r};
+        return{normal:{x:dx/dist,y:dy/dist},penetration:r-dist};
       }
       const verticesA=this._worldVertices(a),verticesB=this._worldVertices(b),axes=[];
       const addAxis=(x,y)=>{
