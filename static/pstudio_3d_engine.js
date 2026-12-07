@@ -1189,13 +1189,9 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
   }
 
   function mirrorWaterResolutionScale(){
-    const hardware=qualityHardwareCapabilities();
-    const ultraFullDetail=qualityPreset==='ultra'&&!memorySafetyApplied;
-    const base=ultraFullDetail?1.0:(memorySafetyApplied||adaptiveTouchResolutionBudget||(hardware.touch&&adaptiveQualityLevel===0)?0.86:1.0);
-    // GENESIS is a large showcase: cap mirror-target pixels slightly and let the existing
-    // frame-budget controller reduce them further under measured GPU pressure.
-    const genesisCap=genesisShrineDemoRequested?(hardware.touch?0.78:0.92):1.0;
-    return Math.min(base,genesisCap)*(renderingFrameBudgetController?renderingFrameBudget.mirrorResolutionScale:1);
+    const base=memorySafetyApplied?0.86:1.0;
+    // Reflection resolution follows measured frame-budget pressure, not touch/device labels.
+    return base*(renderingFrameBudgetController?renderingFrameBudget.mirrorResolutionScale:1);
   }
   function configureMirrorWaterMaterial(material){
     const T=window.THREE;
@@ -1300,10 +1296,9 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
     });
     if(!mirrors.length)return 0;
     mirrorWaterFrameCounter++;
-    const touch=Number(window.navigator?.maxTouchPoints||0)>0;
     const updateInterval=renderingFrameBudgetController
       ?Math.max(1,Math.floor(Number(renderingFrameBudget.mirrorIntervalFrames)||1))
-      :touch?(memorySafetyApplied||adaptiveQualityLevel===0?3:2):1;
+      :1;
     const forceRefresh=mirrors.some(mesh=>!mesh.userData.pstudioMirrorWater.hasRendered);
     if(mirrorWaterFrameCounter%updateInterval!==0&&!forceRefresh)return mirrors.length;
     const size=renderer.getDrawingBufferSize(new T.Vector2());
@@ -1650,6 +1645,8 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
       effectSuppressionReason:memorySafetyApplied?'memory-safety-guard':null,
       renderEffects:{ao:qualityAOEnabled,ssr:ssrEnabled,volumetricClouds:volumetricCloudsEnabled,volumetricFog:volumetricFogEnabled,contactShadows:contactShadowsEnabled},
       dynamicResolutionScale:Number(dynamicResolutionScale.toFixed(3)),dynamicResolutionSource:dynamicResolutionMetricSource,
+      dynamicResolutionValidation:dynamicResolutionTrialVerifier?.getState?.()||{status:'unavailable',active:false,blocked:false},
+      adaptiveQualityValidation:gpuFresh?'gpu-timer-query':dynamicResolutionFallbackValidated?'frame-pacing-validated':'awaiting-frame-pacing-validation',
       frameBudget:{source:renderingFrameBudget.source,scale:Number(renderingFrameBudget.scale.toFixed(3)),mirrorIntervalFrames:renderingFrameBudget.mirrorIntervalFrames,mirrorResolutionScale:Number(renderingFrameBudget.mirrorResolutionScale.toFixed(3)),giCaptureAllowed:renderingFrameBudget.giCaptureAllowed,giCadenceMultiplier:renderingFrameBudget.giCadenceMultiplier,cloudStepScale:Number(renderingFrameBudget.cloudStepScale.toFixed(3)),fogStepScale:Number(renderingFrameBudget.fogStepScale.toFixed(3)),contactShadowStepScale:Number(renderingFrameBudget.contactShadowStepScale.toFixed(3))},
       renderPixelRatio:activeRenderer?.getPixelRatio?.()||renderer?.getPixelRatio?.()||null,memorySafety:memorySafetyApplied,
       dynamicGI:{enabled:dynamicGIEnabled,status:dynamicGIStatus,validProbes:dynamicProbeCache.filter(item=>item.valid).length,totalProbes:dynamicProbeCache.length,updates:dynamicProbeUpdates,captureResolution:qualityPreset==='ultra'?192:qualityPreset==='maximum'?128:qualityPreset==='high'?96:64,nextCaptureIntervalMs:dynamicProbeCaptureIntervalMs(gpuFresh?lastGpuRenderDurationMs:lastRenderDurationMs,gpuFresh)},
@@ -1833,16 +1830,16 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
     frameBudgetPreviousDirection.copy(frameBudgetCurrentDirection);
     frameBudgetCameraValid=true;
     const gpuSample=getFreshGpuTimingSample(now),gpuFresh=!!gpuSample;
-    const frameFresh=lastFrameIntervalSampleAt>0&&now-lastFrameIntervalSampleAt<250;
-    const touch=Number(window.navigator?.maxTouchPoints||0)>0;
+    // The shared pass-quality broker consumes GPU timing only. Frame pacing is
+    // reserved for the separately verified dynamic-resolution trial above.
     const dynamicScene=dynamicLights.size>0||dynamicGIEnabled||
       volumetricCloudsEnabled||activeEnvironmentPreset==='night'||!!window.PStudioEngine?.isRunning?.()||particleEmitters.size>0||trailEffects.size>0;
     const revision=renderingFrameBudget.revision;
     renderingFrameBudgetController.update(
       gpuFresh?lastGpuRenderDurationMs:0,
       gpuFresh,
-      frameFresh?lastFrameIntervalMs:0,
-      touch?20:16.67,
+      0,
+      16.67,
       lastMemoryPressure,
       cameraMoving,
       dynamicScene,
@@ -7139,10 +7136,9 @@ void main(){
     const geometrySet=new Set(),materialSet=new Set(),textureSet=new Set();
     root.userData.pstudioGenesisOwned={geometries:geometrySet,materials:materialSet,textures:textureSet};
     genesisShrineDemoGroup=root;
-    const hardware=qualityHardwareCapabilities();
-    const constrainedMobile=hardware.touch&&(hardware.memoryGiB<=4||hardware.cpuCores<=4||(hardware.memoryGiB<=6&&hardware.maxTextureSize<=4096));
-    const mobileDetailScale=constrainedMobile?0.42:1;
-    const detailTextureSize=constrainedMobile?256:(qualityPreset==='ultra'?1024:512);
+    // Authored scene density is invariant across devices. Instancing and staged
+    // construction optimize execution without substituting a smaller scene on touch hardware.
+    const detailTextureSize=qualityPreset==='ultra'?1024:512;
     let nextYieldAt=0,progressFloor=0;
     const yieldBuild=async(progress,label,force=false)=>{
       if(buildToken!==genesisShrineDemoBuildToken||!genesisShrineDemoRequested)throw new Error('GENESIS_BUILD_CANCELLED');
@@ -7259,7 +7255,7 @@ void main(){
       }
       const mesh=add(geometry,material,centerX,baseY,centerZ);
       mesh.name='GENESIS Curved Japanese Roof | individually tiled';
-      const effectiveTileDensity=tileDensity*mobileDetailScale;
+      const effectiveTileDensity=tileDensity;
       const columns=Math.max(3,Math.floor(dimensions.halfWidth/1.85*effectiveTileDensity));
       const rows=Math.max(4,Math.floor(dimensions.halfDepth/1.8*effectiveTileDensity));
       for(const side of [-1,1]){
@@ -7473,7 +7469,7 @@ void main(){
 
     await yieldBuild(44,'桜並木を生成中',true);
     // Sculpted sakura trees form continuous flowering corridors beside the river.
-    const blossomGeometry=genesisCreateSakuraFlowerGeometry(T),blossomCapacity=constrainedMobile?12000:22000;
+    const blossomGeometry=genesisCreateSakuraFlowerGeometry(T),blossomCapacity=22000;
     geometrySet.add(blossomGeometry);materialSet.add(materials.blossom);
     const blossomMesh=new T.InstancedMesh(blossomGeometry,materials.blossom,blossomCapacity);
     blossomMesh.name='GENESIS Sakura | dense sculpted blossoms along both river banks';
@@ -7520,7 +7516,7 @@ void main(){
           branchEnds.push(twigEnd);
         }
       }
-      const countForTree=Math.floor(820*scale*mobileDetailScale);
+      const countForTree=Math.floor(820*scale);
       for(let n=0;n<countForTree&&blossomIndex<blossomCapacity;n++,blossomIndex++){
         const branch=branchEnds[n%branchEnds.length],angle=random()*Math.PI*2;
         const radial=Math.sqrt(random())*(4.2+random()*2.2)*scale;
@@ -7541,11 +7537,11 @@ void main(){
     if(blossomMesh.instanceColor)blossomMesh.instanceColor.needsUpdate=true;
     root.add(blossomMesh,centerMesh);
     await yieldBuild(54,'松林を生成中',true);
-    await genesisAddPineForest(T,root,materials,0x712a9b4,Math.round(26*(constrainedMobile ? .62 : 1)),{minX:-488,maxX:-470,minZ:-490,maxZ:390,minHeight:10,maxHeight:24},yieldBuild);
+    await genesisAddPineForest(T,root,materials,0x712a9b4,26,{minX:-488,maxX:-470,minZ:-490,maxZ:390,minHeight:10,maxHeight:24},yieldBuild);
     await yieldBuild(56,'松林を配置中');
-    await genesisAddPineForest(T,root,materials,0x5a821b1,Math.round(26*(constrainedMobile ? .62 : 1)),{minX:470,maxX:488,minZ:-490,maxZ:390,minHeight:10,maxHeight:24},yieldBuild);
+    await genesisAddPineForest(T,root,materials,0x5a821b1,26,{minX:470,maxX:488,minZ:-490,maxZ:390,minHeight:10,maxHeight:24},yieldBuild);
     await yieldBuild(58,'松林を配置中');
-    await genesisAddPineForest(T,root,materials,0x6bd1c29,Math.round(22*(constrainedMobile ? .62 : 1)),{minX:-330,maxX:330,minZ:-570,maxZ:-520,minHeight:12,maxHeight:26},yieldBuild);
+    await genesisAddPineForest(T,root,materials,0x6bd1c29,22,{minX:-330,maxX:330,minZ:-570,maxZ:-520,minHeight:12,maxHeight:26},yieldBuild);
 
     // Detailed machiya, merchant houses, inns and small temple halls fill both districts.
     const signGeometry=new T.BoxGeometry(2.3,3.8,.18),lanternBoxGeometry=new T.BoxGeometry(.9,1.5,.9);
@@ -7624,7 +7620,7 @@ void main(){
     let citySeed=0x16a2bc43;
     const cityRandom=()=>{citySeed=(Math.imul(citySeed,1664525)+1013904223)>>>0;return citySeed/4294967296;};
     const cityColumns=[102,188,276,366,446];
-    const cityRowCount=constrainedMobile?8:11;
+    const cityRowCount=11;
     await yieldBuild(61,'城下町の建築物を生成中',true);
     let buildingsBuilt=0;
     for(const side of [-1,1]){
@@ -7670,7 +7666,7 @@ void main(){
 
     await yieldBuild(82,'街並みの仕上げ中',true);
     // Hundreds of emissive paper sky lanterns fill the open sky above the capital.
-    const skyLanternCount=constrainedMobile?160:320,skyTopDummy=new T.Object3D(),skyBottomDummy=new T.Object3D(),skyCoreDummy=new T.Object3D();
+    const skyLanternCount=320,skyTopDummy=new T.Object3D(),skyBottomDummy=new T.Object3D(),skyCoreDummy=new T.Object3D();
     const skyBodyGeometry=new T.CylinderGeometry(.52,.66,1.62,12,8,true);
     const skyTopGeometry=new T.TorusGeometry(.52,.045,6,16);
     const skyBottomGeometry=new T.TorusGeometry(.66,.045,6,16);
@@ -7720,7 +7716,7 @@ void main(){
 
     await yieldBuild(89,'桜の螺旋と空の灯籠を生成中',true);
     // A broad, oblique helix rises around the pagoda and quietly fades before its crown.
-    const vortexCount=constrainedMobile?12000:28000,vortexStrandCount=7,vortexHeight=138,vortexRadiusGrowth=28;
+    const vortexCount=28000,vortexStrandCount=7,vortexHeight=138,vortexRadiusGrowth=28;
     const vortexBaseGeometry=new T.PlaneGeometry(1,.58,1,1);
     const vortexGeometry=new T.InstancedBufferGeometry().copy(vortexBaseGeometry);
     vortexBaseGeometry.dispose();vortexGeometry.instanceCount=vortexCount;geometrySet.add(vortexGeometry);
@@ -8767,7 +8763,7 @@ void main(){
     getCameraBasis,
     getModelCollisionTriangles,
     setPostProcessing:(bloom,ssao,strength,ssr)=>{resetPostProcessingFailure();bloomEnabled=!!bloom;ssaoEnabled=!!ssao&&!memorySafetyApplied;bloomStrength=Math.max(0,Math.min(2,Number(strength)||0.45));if(ssr!==undefined)ssrEnabled=!!ssr&&!memorySafetyApplied;if(renderer&&scene&&camera)drawFrame();},
-    setQualityPreset:applyQualityPreset,setAdaptiveQuality:enabled=>{adaptiveQualityEnabled=!!enabled&&(qualityPreset==='auto'||qualityPreset==='ultra'||adaptiveMaximumTouchMode);adaptiveSlowFrames=0;adaptiveFastFrames=0;return adaptiveQualityEnabled;},
+    setQualityPreset:applyQualityPreset,setAdaptiveQuality:enabled=>{adaptiveQualityEnabled=!!enabled&&(qualityPreset==='auto'||qualityPreset==='maximum'||qualityPreset==='ultra');adaptiveSlowFrames=0;adaptiveFastFrames=0;return adaptiveQualityEnabled;},
     togglePerformanceMonitor,
     getPerformanceStats:performanceStatsSnapshot,
     capturePVCSFrame,
