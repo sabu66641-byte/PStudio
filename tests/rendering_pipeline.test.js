@@ -1644,7 +1644,7 @@ test('quality-selector and rendering script updates use fresh cache-busting vers
   assert.ok(html.includes('/static/pstudio_3d_engine.js?v=20261207-color-grading-v1'));
   assert.ok(html.includes('/static/pstudio_genesis_environment.js?v=20261127-genesis-snap-v2'));
   assert.ok(html.includes('/static/pstudio_engine.js?v=20261201-pgei-visual-integration-v1'));
-  assert.ok(html.includes('/static/pstudio_environment_fx.js?v=20261126-natural-clouds-v2'));
+  assert.ok(html.includes('/static/pstudio_environment_fx.js?v=20261207-color-grading-v1'));
   assert.ok(html.includes('/static/pstudio_scene_environment.js?v=20261124-daylight-hq-r1'));
 });
 
