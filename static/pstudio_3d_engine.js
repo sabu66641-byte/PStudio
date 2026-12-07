@@ -1186,7 +1186,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
 
   function mirrorWaterResolutionScale(){
     const base=memorySafetyApplied?0.86:1.0;
-    // Reflection resolution follows measured frame-budget pressure, not touch/device labels.
+    // Reflection resolution follows measured frame-budget pressure, not input-device labels.
     return base*(renderingFrameBudgetController?renderingFrameBudget.mirrorResolutionScale:1);
   }
   function configureMirrorWaterMaterial(material){
