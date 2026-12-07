@@ -231,12 +231,77 @@
       this.contacts=new Map();this.listeners=new Set();this.stepping=false;this.dispatching=false;
       this.lastPairCount=0;this.lastContactCount=0;this.lastSubsteps=0;
     }
+    _normalizePolygon(vertices){
+      if(!Array.isArray(vertices)||vertices.length<3||vertices.length>32)throw new TypeError('Convex polygon requires 3 to 32 vertices.');
+      const points=vertices.map((point,index)=>{
+        const x=Number(Array.isArray(point)?point[0]:point?.x),y=Number(Array.isArray(point)?point[1]:point?.y);
+        if(!Number.isFinite(x)||!Number.isFinite(y)||Math.abs(x)>1e6||Math.abs(y)>1e6)throw new TypeError('Polygon vertex '+index+' must contain finite local coordinates within ±1,000,000.');
+        return {x,y};
+      });
+      let area=0,turn=0;
+      for(let i=0;i<points.length;i++){
+        const a=points[i],b=points[(i+1)%points.length],c=points[(i+2)%points.length];
+        if(Math.hypot(b.x-a.x,b.y-a.y)<1e-8)throw new RangeError('Polygon cannot contain duplicate adjacent vertices.');
+        area+=a.x*b.y-b.x*a.y;
+        const cross=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);
+        if(Math.abs(cross)<1e-8)throw new RangeError('Polygon edges cannot be collinear.');
+        const sign=Math.sign(cross);
+        if(turn&&turn!==sign)throw new RangeError('Polygon vertices must form a convex, consistently ordered boundary.');
+        turn=sign;
+      }
+      if(Math.abs(area)<1e-8)throw new RangeError('Polygon area must be non-zero.');
+      const orientation=(a,b,c)=>(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+      const onSegment=(a,b,p)=>p.x>=Math.min(a.x,b.x)-1e-8&&p.x<=Math.max(a.x,b.x)+1e-8&&p.y>=Math.min(a.y,b.y)-1e-8&&p.y<=Math.max(a.y,b.y)+1e-8;
+      const intersects=(a,b,c,d)=>{
+        const abC=orientation(a,b,c),abD=orientation(a,b,d),cdA=orientation(c,d,a),cdB=orientation(c,d,b);
+        if(Math.abs(abC)<1e-8&&onSegment(a,b,c))return true;
+        if(Math.abs(abD)<1e-8&&onSegment(a,b,d))return true;
+        if(Math.abs(cdA)<1e-8&&onSegment(c,d,a))return true;
+        if(Math.abs(cdB)<1e-8&&onSegment(c,d,b))return true;
+        return ((abC>0&&abD<0)||(abC<0&&abD>0))&&((cdA>0&&cdB<0)||(cdA<0&&cdB>0));
+      };
+      for(let i=0;i<points.length;i++){
+        const a=points[i],b=points[(i+1)%points.length];
+        for(let j=i+1;j<points.length;j++){
+          if(j===i||(i+1)%points.length===j||(j+1)%points.length===i)continue;
+          if(intersects(a,b,points[j],points[(j+1)%points.length]))throw new RangeError('Polygon boundary cannot self-intersect.');
+        }
+      }
+      if(area<0)points.reverse();
+      return points;
+    }
+    _capsuleVertices(radius,height){
+      const segment=Math.max(0,height/2-radius),points=[],steps=8;
+      for(let i=0;i<=steps;i++){
+        const angle=Math.PI+(Math.PI*i/steps);
+        points.push({x:Math.cos(angle)*radius,y:-segment+Math.sin(angle)*radius});
+      }
+      for(let i=0;i<=steps;i++){
+        const angle=Math.PI*i/steps;
+        points.push({x:Math.cos(angle)*radius,y:segment+Math.sin(angle)*radius});
+      }
+      return points;
+    }
     createBody(options={}){
       if(this.bodies.size>=this.maxBodies)throw new RangeError('PhysicsWorld2D body limit exceeded.');
       const type=['static','dynamic','kinematic'].includes(options.type)?options.type:'dynamic';
-      const shape=options.shape&&options.shape.type==='circle'
-        ? {type:'circle',radius:clamp(finite(options.shape.radius,8),0.01,1e6)}
-        : {type:'box',width:clamp(finite(options.shape?.width,16),0.01,1e6),height:clamp(finite(options.shape?.height,16),0.01,1e6)};
+      const inputShape=options.shape&&typeof options.shape==='object'?options.shape:{};
+      const shapeType=inputShape.type||'box';
+      if(!['box','circle','capsule','polygon'].includes(shapeType))throw new TypeError('Unsupported PhysicsWorld2D collider shape: '+String(shapeType));
+      let shape;
+      if(shapeType==='circle'){
+        shape={type:'circle',radius:clamp(finite(inputShape.radius,8),0.01,1e6)};
+      }else if(shapeType==='capsule'){
+        const radius=clamp(finite(inputShape.radius,8),0.01,1e6);
+        const height=clamp(finite(inputShape.height,radius*2),0.01,1e6);
+        if(height+1e-8<radius*2)throw new RangeError('Capsule height must be at least twice its radius.');
+        shape={type:'capsule',radius,height,vertices:this._capsuleVertices(radius,height)};
+      }else if(shapeType==='polygon'){
+        shape={type:'polygon',vertices:this._normalizePolygon(inputShape.vertices)};
+      }else{
+        const width=clamp(finite(inputShape.width,16),0.01,1e6),height=clamp(finite(inputShape.height,16),0.01,1e6);
+        shape={type:'box',width,height,vertices:[{x:-width/2,y:-height/2},{x:width/2,y:-height/2},{x:width/2,y:height/2},{x:-width/2,y:height/2}]};
+      }
       const mass=type==='dynamic'?clamp(finite(options.mass,1),0.0001,1e9):0;
       const body={id:this.nextId++,type,shape,x:finite(options.x),y:finite(options.y),
         vx:finite(options.vx),vy:finite(options.vy),forceX:0,forceY:0,
@@ -248,7 +313,8 @@
         linearDamping:clamp(finite(options.linearDamping,0),0,100),
         gravityScale:clamp(finite(options.gravityScale,1),-10,10),
         fixedRotation:!!options.fixedRotation,sensor:!!options.sensor,
-        userData:options.userData??null,enabled:options.enabled!==false};
+        userData:options.userData??null,enabled:options.enabled!==false,
+        _worldVertices:null,_vertexCacheX:NaN,_vertexCacheY:NaN};
       this.bodies.set(body.id,body);return body;
     }
     destroyBody(bodyOrId){
@@ -262,9 +328,19 @@
     applyForce(bodyOrId,x,y){const b=this._body(bodyOrId);if(b.type==='dynamic'){b.forceX+=finite(x);b.forceY+=finite(y);}return b;}
     onCollision(callback){if(typeof callback!=='function')throw new TypeError('Collision listener must be a function.');this.listeners.add(callback);return()=>this.listeners.delete(callback);}
     _body(value){const body=typeof value==='object'?this.bodies.get(value?.id):this.bodies.get(Number(value));if(!body)throw new TypeError('Physics body does not belong to this world.');return body;}
+    _worldVertices(b){
+      if(!b.shape.vertices)return null;
+      if(b._worldVertices&&b._vertexCacheX===b.x&&b._vertexCacheY===b.y)return b._worldVertices;
+      b._worldVertices=b.shape.vertices.map(point=>({x:point.x+b.x,y:point.y+b.y}));
+      b._vertexCacheX=b.x;b._vertexCacheY=b.y;
+      return b._worldVertices;
+    }
     _bounds(b){
       if(b.shape.type==='circle'){const r=b.shape.radius;return{x:b.x-r,y:b.y-r,w:r*2,h:r*2};}
-      return{x:b.x-b.shape.width/2,y:b.y-b.shape.height/2,w:b.shape.width,h:b.shape.height};
+      const points=this._worldVertices(b);
+      let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+      for(const point of points){minX=Math.min(minX,point.x);minY=Math.min(minY,point.y);maxX=Math.max(maxX,point.x);maxY=Math.max(maxY,point.y);}
+      return{x:minX,y:minY,w:maxX-minX,h:maxY-minY};
     }
     _manifold(a,b){
       const A=this._bounds(a),B=this._bounds(b);
@@ -272,25 +348,59 @@
       if(a.shape.type==='circle'&&b.shape.type==='circle'){
         const dx=b.x-a.x,dy=b.y-a.y,dist2=dx*dx+dy*dy,r=a.shape.radius+b.shape.radius;
         if(dist2>=r*r)return null;
-        const dist=Math.sqrt(dist2)||1e-9;return{normal:{x:dx/dist,y:dy/dist},penetration:r-dist};
+        const dist=Math.sqrt(dist2);
+        if(dist<1e-9)return{normal:{x:a.id<b.id?1:-1,y:0},penetration:r};
+        return{normal:{x:dx/dist,y:dy/dist},penetration:r-dist};
       }
-      if(a.shape.type==='box'&&b.shape.type==='box'){
-        const dx=b.x-a.x,dy=b.y-a.y,px=(a.shape.width+b.shape.width)/2-Math.abs(dx),py=(a.shape.height+b.shape.height)/2-Math.abs(dy);
-        if(px<=0||py<=0)return null;
-        return px<py?{normal:{x:Math.sign(dx)||1,y:0},penetration:px}:{normal:{x:0,y:Math.sign(dy)||1},penetration:py};
+      const verticesA=this._worldVertices(a),verticesB=this._worldVertices(b),axes=[];
+      const addAxis=(x,y)=>{
+        const length=Math.hypot(x,y);if(length<1e-9)return;
+        x/=length;y/=length;
+        if(!axes.some(axis=>Math.abs(axis.x*x+axis.y*y)>0.999999))axes.push({x,y});
+      };
+      const addPolygonAxes=vertices=>{
+        for(let i=0;i<vertices.length;i++){
+          const p=vertices[i],q=vertices[(i+1)%vertices.length];
+          addAxis(-(q.y-p.y),q.x-p.x);
+        }
+      };
+      if(verticesA)addPolygonAxes(verticesA);
+      if(verticesB)addPolygonAxes(verticesB);
+      const addCircleClosestAxis=(circle,vertices)=>{
+        let bestDistance=Infinity,bestX=0,bestY=0;
+        for(let i=0;i<vertices.length;i++){
+          const p=vertices[i],q=vertices[(i+1)%vertices.length],dx=q.x-p.x,dy=q.y-p.y;
+          const length2=dx*dx+dy*dy;
+          const t=length2>1e-12?clamp(((circle.x-p.x)*dx+(circle.y-p.y)*dy)/length2,0,1):0;
+          const x=p.x+dx*t,y=p.y+dy*t,deltaX=x-circle.x,deltaY=y-circle.y,distance=deltaX*deltaX+deltaY*deltaY;
+          if(distance<bestDistance){bestDistance=distance;bestX=deltaX;bestY=deltaY;}
+        }
+        if(bestDistance>1e-16)addAxis(bestX,bestY);
+      };
+      if(a.shape.type==='circle'&&verticesB)addCircleClosestAxis(a,verticesB);
+      if(b.shape.type==='circle'&&verticesA)addCircleClosestAxis(b,verticesA);
+      if(!axes.length)return null;
+      const project=(body,vertices,axis)=>{
+        if(body.shape.type==='circle'){
+          const center=body.x*axis.x+body.y*axis.y,radius=body.shape.radius;
+          return{min:center-radius,max:center+radius};
+        }
+        let min=Infinity,max=-Infinity;
+        for(const point of vertices){const value=point.x*axis.x+point.y*axis.y;min=Math.min(min,value);max=Math.max(max,value);}
+        return{min,max};
+      };
+      let minimumPenetration=Infinity,minimumNormal=null;
+      for(const axis of axes){
+        const pa=project(a,verticesA,axis),pb=project(b,verticesB,axis);
+        const movePositive=pa.max-pb.min,moveNegative=pb.max-pa.min;
+        if(movePositive<=0||moveNegative<=0)return null;
+        const penetration=Math.min(movePositive,moveNegative);
+        const normal=movePositive<=moveNegative?axis:{x:-axis.x,y:-axis.y};
+        if(penetration<minimumPenetration-1e-9){
+          minimumPenetration=penetration;minimumNormal=normal;
+        }
       }
-      const circle=a.shape.type==='circle'?a:b,box=a.shape.type==='box'?a:b;
-      const R=this._bounds(box),closestX=clamp(circle.x,R.x,R.x+R.w),closestY=clamp(circle.y,R.y,R.y+R.h);
-      let dx=closestX-circle.x,dy=closestY-circle.y,dist=Math.hypot(dx,dy),penetration;
-      if(dist>circle.shape.radius)return null;
-      if(dist<1e-9){
-        const left=Math.abs(circle.x-R.x),right=Math.abs(R.x+R.w-circle.x),top=Math.abs(circle.y-R.y),bottom=Math.abs(R.y+R.h-circle.y);
-        const m=Math.min(left,right,top,bottom);
-        if(m===left){dx=1;dy=0;}else if(m===right){dx=-1;dy=0;}else if(m===top){dx=0;dy=1;}else{dx=0;dy=-1;}
-        penetration=circle.shape.radius+m;
-      }else{dx/=dist;dy/=dist;penetration=circle.shape.radius-dist;}
-      const circleToBox={x:dx,y:dy};
-      return a===circle?{normal:circleToBox,penetration}:{normal:{x:-circleToBox.x,y:-circleToBox.y},penetration};
+      return minimumNormal?{normal:minimumNormal,penetration:minimumPenetration}:null;
     }
     _resolveVelocity(a,b,n){
       const inv=a.invMass+b.invMass;if(inv<=0)return;
@@ -491,11 +601,31 @@
   const camera=new Camera2D();
   const physicsWorld=new PhysicsWorld2D();
   const physicsHandles=new Map();
-  function physicsCreateBody2D(name,x,y,width,height,mass=1){
+  function physicsCreateNamedBody2D(name,x,y,mass,shape){
     const key=String(name||'').trim();if(!key||key.length>96)throw new TypeError('Physics body name must contain 1 to 96 characters.');
-    const previous=physicsHandles.get(key);if(previous)physicsWorld.destroyBody(previous);
-    const body=physicsWorld.createBody({type:finite(mass,1)<=0?'static':'dynamic',mass:Math.max(0.0001,finite(mass,1)),x:finite(x),y:finite(y),shape:{type:'box',width:Math.max(0.01,finite(width,16)),height:Math.max(0.01,finite(height,16))}});
+    const previous=physicsHandles.get(key);
+    if(previous){physicsWorld.destroyBody(previous);physicsHandles.delete(key);}
+    const numericMass=finite(mass,1);
+    let body;
+    try{
+      body=physicsWorld.createBody({type:numericMass<=0?'static':'dynamic',mass:Math.max(0.0001,numericMass),x:finite(x),y:finite(y),shape});
+    }catch(error){
+      if(previous){physicsWorld.bodies.set(previous.id,previous);physicsHandles.set(key,previous);}
+      throw error;
+    }
     physicsHandles.set(key,body);return body.id;
+  }
+  function physicsCreateBody2D(name,x,y,width,height,mass=1){
+    return physicsCreateNamedBody2D(name,x,y,mass,{type:'box',width:Math.max(0.01,finite(width,16)),height:Math.max(0.01,finite(height,16))});
+  }
+  function physicsCreateCircleBody2D(name,x,y,radius,mass=1){
+    return physicsCreateNamedBody2D(name,x,y,mass,{type:'circle',radius});
+  }
+  function physicsCreateCapsuleBody2D(name,x,y,radius,height,mass=1){
+    return physicsCreateNamedBody2D(name,x,y,mass,{type:'capsule',radius,height});
+  }
+  function physicsCreatePolygonBody2D(name,x,y,vertices,mass=1){
+    return physicsCreateNamedBody2D(name,x,y,mass,{type:'polygon',vertices});
   }
   function physicsDestroyBody2D(name){const key=String(name||'');const body=physicsHandles.get(key);if(!body)return false;physicsHandles.delete(key);return physicsWorld.destroyBody(body);}
   function physicsSetVelocity2D(name,x,y){const body=physicsHandles.get(String(name||''));if(!body)throw new TypeError('Unknown 2D physics body: '+String(name));physicsWorld.setVelocity(body,x,y);return true;}
@@ -506,7 +636,7 @@
   function resetPhysicsWorld2D(){physicsHandles.clear();physicsWorld.clear();return true;}
   window.PStudio2D=Object.freeze({
     Camera2D,TileMap2D,SpriteAnimation2D,SpatialHash2D,PhysicsWorld2D,NavigationGrid2D,
-    computePixelPerfectViewport,drawLights,physicsWorld,resetPhysicsWorld2D,physicsCreateBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsSetFilter2D,physicsApplyForce2D,physicsGetState2D,physicsGetStats2D,
+    computePixelPerfectViewport,drawLights,physicsWorld,resetPhysicsWorld2D,physicsCreateBody2D,physicsCreateCircleBody2D,physicsCreateCapsuleBody2D,physicsCreatePolygonBody2D,physicsDestroyBody2D,physicsSetVelocity2D,physicsSetFilter2D,physicsApplyForce2D,physicsGetState2D,physicsGetStats2D,
     getCamera:()=>camera,
     createCamera:options=>new Camera2D(options),
     createTileMap,getTileMap,removeTileMap,setTileAsset,getTileAsset,

@@ -192,3 +192,5 @@ The foundation branch now includes: PS UTF-16 token spans and structured live di
 
 
 Additional C implementation: visual TileMap cell painting and image mapping are now integrated into the project explorer; bounded deterministic A* navigation is exposed through the PS 2D API. The remaining C boundary is not basic TileMap authoring or pathfinding anymore, but advanced atlas workflows, collision response/solver breadth, lighting occlusion/shadows, navigation authoring tools, and profiling/integration depth.
+
+The 2D physics narrowphase now also supports capsule and strictly convex polygon bodies through PS constructors. Polygon input is validated (3–32 local vertices; degenerate, duplicate-adjacent, collinear and concave boundaries are rejected) and participates in the same deterministic SAT collision path, mutual category/mask filters, sensor events and fixed-step impulse response. Capsule ends use a bounded 8-segment-per-semicircle convex approximation. This closes the missing shape-family API slice; it does not claim continuous collision detection, joints, arbitrary concave decomposition, shadow occlusion, or complete physics profiling.

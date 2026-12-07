@@ -282,6 +282,9 @@ class CompilerScopeRegressionTests(unittest.TestCase):
         source = (
             "func update(dt)\n"
             '    physics_create_body_2d("player", 0, 0, 16, 16, 1.0)\n'
+            '    physics_create_circle_body_2d("orb", 0, 0, 8, 1.0)\n'
+            '    physics_create_capsule_body_2d("hero", 0, 0, 8, 24, 1.0)\n'
+            '    physics_create_polygon_body_2d("crate", 0, 0, [[-8,-8],[8,-8],[0,8]], 1.0)\n'
             '    physics_set_velocity_2d("player", 20, 0)\n'
             '    physics_set_filter_2d("player", 1, 65535)\n'
             '    physics_apply_force_2d("player", 0, -100)\n'
@@ -292,6 +295,18 @@ class CompilerScopeRegressionTests(unittest.TestCase):
         )
         tree = app.parse(app.tokenize(source))
         app.validate_ast(tree, allow_game=True)
+
+    def test_2d_shape_constructor_apis_reject_wrong_arity(self):
+        cases = (
+            'physics_create_circle_body_2d("orb", 0, 0, 8)\n',
+            'physics_create_capsule_body_2d("hero", 0, 0, 8, 24)\n',
+            'physics_create_polygon_body_2d("crate", 0, 0, [], 1.0, 99)\n',
+        )
+        for call in cases:
+            with self.subTest(call=call):
+                source = "func update(dt)\n    " + call
+                with self.assertRaisesRegex(Exception, "引数"):
+                    app.validate_ast(app.parse(app.tokenize(source)), allow_game=True)
 
     def test_2d_physics_api_rejects_wrong_arity(self):
         source = 'func update(dt)\n    physics_step_2d()\n'
