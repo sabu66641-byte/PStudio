@@ -14,6 +14,7 @@
   const TYPES = Object.freeze({ AudioEmitter: 'AudioEmitter', AudioCommand: 'AudioCommand' });
   const commandEntities = new Set();
   const activeSpatialOwners = new Set();
+  const activeAudioBusOwners = new Set();
   const pendingRequests = [];
   const AUDIO_BUSES = Object.freeze(['music', 'sfx', 'ui', 'ambience', 'voice']);
   let sequence = 0;
@@ -206,6 +207,7 @@
     activeSpatialOwners.delete(String(ownerId));
     window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
     window.PStudioAudioService?.clearOwnerBus?.(String(ownerId));
+    activeAudioBusOwners.delete(String(ownerId));
     return ecs.removeComponent(entity, TYPES.AudioEmitter);
   }
 
@@ -214,12 +216,14 @@
     if (!service || typeof service.setSpatialPosition !== 'function') return false;
     const emitters = [];
     const nextSpatialOwners = new Set();
+    const nextAudioBusOwners = new Set();
     for (const owner of sceneObjects || []) {
       if (!owner?.id) continue;
       const emitter = emitterData(owner.id, false);
       if (emitter) {
         const bus = AUDIO_BUSES.includes(String(emitter.bus || '').toLowerCase())
           ? String(emitter.bus).toLowerCase() : 'sfx';
+        nextAudioBusOwners.add(String(owner.id));
         service.setOwnerBus?.(String(owner.id), bus);
       }
       if (emitter?.enabled && emitter.spatial === true) {
@@ -231,6 +235,11 @@
     for (const previousOwner of activeSpatialOwners) {
       if (!nextSpatialOwners.has(previousOwner)) service.clearSpatialPosition(previousOwner);
     }
+    for (const previousOwner of activeAudioBusOwners) {
+      if (!nextAudioBusOwners.has(previousOwner)) service.clearOwnerBus?.(previousOwner);
+    }
+    activeAudioBusOwners.clear();
+    for (const ownerId of nextAudioBusOwners) activeAudioBusOwners.add(ownerId);
     activeSpatialOwners.clear();
     for (const ownerId of nextSpatialOwners) activeSpatialOwners.add(ownerId);
     if (!emitters.length) return false;
