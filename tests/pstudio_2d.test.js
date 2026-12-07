@@ -216,6 +216,16 @@ test('PhysicsWorld2D resolves capsule and convex-polygon bodies against static g
   assert.ok(begins >= 2, 'both collider shapes must produce contact events');
 });
 
+
+test('PhysicsWorld2D separates coincident circle centers with a deterministic normal', () => {
+  const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0}});
+  const first = world.createBody({x:0,y:0,shape:{type:'circle',radius:10}});
+  const second = world.createBody({x:0,y:0,shape:{type:'circle',radius:10}});
+  world.step(1/60);
+  assert.ok(first.x < second.x, 'coincident circles must be separated along a stable axis');
+  assert.ok(Math.abs(first.y-second.y)<1e-9);
+});
+
 test('PhysicsWorld2D detects circle-to-convex-polygon contact and rejects concave polygons', () => {
   const world = new (load2D().PhysicsWorld2D)({gravity:{x:0,y:0}});
   const polygon = world.createBody({type:'static',sensor:true,x:0,y:0,shape:{type:'polygon',vertices:[[-10,-10],[10,-10],[10,10],[-10,10]]}});
