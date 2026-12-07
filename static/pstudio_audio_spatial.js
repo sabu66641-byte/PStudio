@@ -63,13 +63,15 @@
     if (typeof Constructor !== 'function') return Promise.resolve(null);
     if (!context) {
       try {
-        context = new Constructor({ latencyHint: 'interactive' });
+        try { context = new Constructor({ latencyHint: 'interactive' }); }
+        catch (_) { context = new Constructor(); }
         masterGain = context.createGain();
         masterGain.gain.value = 1;
         masterGain.connect(context.destination);
         setNodePosition(context.listener, listenerState.position);
         setListenerOrientation(listenerState.forward, listenerState.up);
       } catch (error) {
+        try { context?.close?.(); } catch (_) {}
         context = null;
         masterGain = null;
         return Promise.resolve(null);
@@ -194,10 +196,14 @@
   }
 
   function setListenerPosition(position, forward = [0, 0, -1], up = [0, 1, 0]) {
+    const rawForward = vector3(forward, [0, 0, -1]);
+    const rawUp = vector3(up, [0, 1, 0]);
+    const forwardLength = Math.hypot(...rawForward);
+    const upLength = Math.hypot(...rawUp);
     listenerState = {
       position: vector3(position),
-      forward: vector3(forward, [0, 0, -1]),
-      up: vector3(up, [0, 1, 0])
+      forward: forwardLength > 1e-8 ? rawForward.map(value => value / forwardLength) : [0, 0, -1],
+      up: upLength > 1e-8 ? rawUp.map(value => value / upLength) : [0, 1, 0]
     };
     if (context?.listener) setNodePosition(context.listener, listenerState.position);
     setListenerOrientation(listenerState.forward, listenerState.up);
