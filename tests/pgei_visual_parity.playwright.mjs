@@ -466,8 +466,9 @@ async function capturePGEIAlternative() {
       }
       // The app's regular PGEI instance intentionally inherits the protected
       // GENESIS environment guard. For a renderer-to-renderer shader benchmark,
-      // replace it with an isolated test instance whose Studio profile is explicit.
-      // This does not modify production guard behavior or the protected sky.
+      // replace it with an isolated test instance using the same named Studio
+      // panorama preset as the Three.js reference. This does not modify production
+      // guard behavior or the protected sky.
       const legacyCanvas = document.getElementById("game-3d-canvas");
       const previousPgei = window.PStudioPGEI;
       previousPgei.dispose();
@@ -496,8 +497,10 @@ async function capturePGEIAlternative() {
           skyPaletteTop: studioProfile.skyTop,
           skyPaletteMid: studioProfile.skyMid,
           skyPaletteHorizon: studioProfile.horizon,
-          skyPaletteGround: studioProfile.ground,
-          skyPaletteId: -1
+          skyPaletteGround: studioProfile.ground
+          // Do not force palette ID -1 here: the legacy Studio preset uses the
+          // named seven-stop Studio panorama, mirrored by PGEI palette ID 3.
+          // Explicit custom palettes remain covered by the dedicated unit test.
         })
       });
       window.PStudioPGEI = pgei;
