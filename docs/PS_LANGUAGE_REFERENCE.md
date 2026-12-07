@@ -82,13 +82,30 @@ not claim shadow-occlusion parity with the 3D renderer.
     physics_destroy_body_2d("player")
 
 The physics world uses a fixed timestep (1/60 s by default), bounded catch-up
-substeps, spatial-hash broadphase, box/circle narrowphase, restitution and
+substeps, spatial-hash broadphase, convex SAT narrowphase, restitution and
 friction impulses, and positional correction. Mass zero creates a static body;
 positive mass creates a dynamic body. Call physics_step_2d exactly once from a
 central game update/system per frame, not once per entity callback. Coordinates
-are world-space pixels. The PS bridge exposes named axis-aligned box
-bodies. Collision categories and masks are 16-bit bitfields and both bodies must accept each other for a contact to be generated. physics_get_stats_2d returns bounded per-step profiling counters for game-side diagnostics. The JavaScript PhysicsWorld2D API additionally supports circle shapes,
-kinematic bodies, sensors, collision listeners and AABB queries.
+are world-space pixels.
+
+The PS bridge exposes these named body constructors:
+
+    physics_create_body_2d(name, x, y, width, height, mass)            # box
+    physics_create_circle_body_2d(name, x, y, radius, mass)
+    physics_create_capsule_body_2d(name, x, y, radius, height, mass)
+    physics_create_polygon_body_2d(name, x, y, vertices, mass)
+
+For a polygon, `vertices` is an ordered PS array of 3–32 local [x, y] pairs.
+Vertices must describe a strictly convex boundary; concave, degenerate,
+self-crossing, duplicate-adjacent and collinear boundaries are rejected.
+Capsules are vertical in local space and use a bounded 8-segment approximation
+per semicircular end. Both shape families participate in the same deterministic
+broadphase, collision filtering, sensor events and impulse solver as boxes and
+circles. Collision categories and masks are 16-bit bitfields and both bodies
+must accept each other for a contact to be generated. physics_get_stats_2d
+returns bounded per-step profiling counters for game-side diagnostics. The
+JavaScript PhysicsWorld2D API additionally supports kinematic bodies, sensors,
+collision listeners and AABB queries.
 
 ## Language and runtime boundaries
 
