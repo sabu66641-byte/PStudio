@@ -510,10 +510,6 @@ test('independent WebGPU renderer runs spatial SH multi-bounce before uploading 
     import('../static/pstudio_graphics_scene_asset.mjs'),
     import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
   ]);
-  const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame }] = await Promise.all([
-    import('../static/pstudio_graphics_scene_asset.mjs'),
-    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
-  ]);
   const identity = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
   const sourceCoefficients = Array.from({ length: 9 }, (_, index) => [index === 0 ? 0.7 : 0, index === 0 ? 0.5 : 0, index === 0 ? 0.3 : 0]);
   const zeroCoefficients = Array.from({ length: 9 }, () => [0,0,0]);
