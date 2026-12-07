@@ -33,6 +33,7 @@
     try {
       report('Loading 3D runtime…');
       const THREE = await import('three');
+      if(String(THREE.REVISION)!=='187')throw new Error('PStudio standalone player requires Three.js r187; loaded revision '+String(THREE.REVISION)+'.');
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
       const SkeletonUtils = await import('three/addons/utils/SkeletonUtils.js');
       window.THREE = THREE;
@@ -74,7 +75,7 @@
       try { window.PStudioSimplifyModifier = (await import('three/addons/modifiers/SimplifyModifier.js')).SimplifyModifier; }
       catch (error) { console.warn('[PStudio Player] Automatic mesh LOD unavailable:', error); }
       try {
-        const bvh = await import('https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js');
+        const bvh = await import('https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js');
         THREE.Mesh.prototype.raycast = bvh.acceleratedRaycast;
         THREE.BufferGeometry.prototype.computeBoundsTree = bvh.computeBoundsTree;
         THREE.BufferGeometry.prototype.disposeBoundsTree = bvh.disposeBoundsTree;
@@ -175,14 +176,32 @@
         'pstudio_jobs.js',
         'pstudio_resources.js',
         'pstudio_physics.js',
+        'pstudio_2d.js',
         'pstudio_gameplay.js',
         'pstudio_game_ui.js',
+        'pstudio_rendering_budget.js',
+        'pstudio_rendering_environment.js',
         'pstudio_environment_fx.js',
         'pstudio_scene_environment.js',
+        'pstudio_genesis_environment.js',
         'pstudio_3d_engine.js',
         'pstudio_engine.js',
         'pstudio_modules.js',
-        'pstudio_ecs.js'
+        'pstudio_ecs.js',
+        'pstudio_ecs_time.js',
+        'pstudio_ecs_script.js',
+        'pstudio_ecs_ui.js',
+        'pstudio_ecs_modules.js',
+        'pstudio_ecs_input.js',
+        'pstudio_ecs_collision.js',
+        'pstudio_ecs_audio.js',
+        'pstudio_ecs_physics.js',
+        'pstudio_ecs_gameplay.js',
+        'pstudio_ecs_rendering.js',
+        'pstudio_ecs_streaming.js',
+        'pstudio_ecs_visualfx.js',
+        'pstudio_ecs_materials.js',
+        'pstudio_ecs_scene.js'
       ];
       report('Loading game systems…');
       for (const file of runtimeFiles) await loadClassicScript(file);
