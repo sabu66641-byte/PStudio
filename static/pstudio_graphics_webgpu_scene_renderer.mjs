@@ -7,6 +7,7 @@ const BUFFER_USAGE = Object.freeze({ MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COP
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
 const SH_PROBE_COUNT = 32;
 const SH_PROBE_BYTES = 64 + SH_PROBE_COUNT * 160;
+const EMPTY_SH_PROBES = Object.freeze([]);
 const GPU_TIMESTAMP_BYTES = 16;
 const WGSL = [
 'struct LightData {',
@@ -1387,30 +1388,57 @@ function updateSHProbeBuffer(state, device, lighting = {}) {
       usage: bufferUsage('STORAGE') | bufferUsage('COPY_DST')
     });
   }
-  const probes = lighting.shProbes || [];
-  const data = new ArrayBuffer(SH_PROBE_BYTES);
-  const floats = new Float32Array(data);
-  const uints = new Uint32Array(data);
-  const grid = lighting.shGrid;
+  const probes = lighting.shProbes || EMPTY_SH_PROBES;
+  const grid = lighting.shGrid || null;
+
+  // Scene lighting descriptors are immutable. If their identities have not
+  // changed, the packed GPU field is identical and no upload is necessary.
+  if (state.shProbeUploadValid === true &&
+      state.shProbeSource === probes && state.shProbeGridSource === grid) {
+    state.shProbeUploadCacheHits = (state.shProbeUploadCacheHits || 0) + 1;
+    return false;
+  }
+
+  // Reuse a single CPU staging allocation for the lifetime of this renderer.
+  if (!state.shProbeStagingBuffer) {
+    state.shProbeStagingBuffer = new ArrayBuffer(SH_PROBE_BYTES);
+    state.shProbeStagingFloats = new Float32Array(state.shProbeStagingBuffer);
+    state.shProbeStagingUints = new Uint32Array(state.shProbeStagingBuffer);
+    state.shProbeCpuBufferAllocations = (state.shProbeCpuBufferAllocations || 0) + 1;
+  }
+  const floats = state.shProbeStagingFloats;
+  const uints = state.shProbeStagingUints;
+  floats.fill(0);
   if (grid) {
-    floats.set([...grid.min, 1], 0);
-    floats.set([...grid.max, 0], 4);
-    uints.set([...grid.dimensions, 1], 8);
-  } else {
-    uints.set([0, 0, 0, 0], 8);
+    floats[0] = grid.min[0]; floats[1] = grid.min[1]; floats[2] = grid.min[2]; floats[3] = 1;
+    floats[4] = grid.max[0]; floats[5] = grid.max[1]; floats[6] = grid.max[2]; floats[7] = 0;
+    uints[8] = grid.dimensions[0]; uints[9] = grid.dimensions[1];
+    uints[10] = grid.dimensions[2]; uints[11] = 1;
   }
   uints[12] = Math.min(probes.length, SH_PROBE_COUNT);
   const base = 16;
   for (let index = 0; index < Math.min(probes.length, SH_PROBE_COUNT); index += 1) {
     const probe = probes[index];
     const offset = base + index * 40;
-    floats.set([...probe.position, 1], offset);
+    floats[offset] = probe.position[0];
+    floats[offset + 1] = probe.position[1];
+    floats[offset + 2] = probe.position[2];
+    floats[offset + 3] = 1;
     for (let coefficient = 0; coefficient < 9; coefficient += 1) {
       const source = coefficient * 3;
-      floats.set([probe.coefficients[source], probe.coefficients[source + 1], probe.coefficients[source + 2], 0], offset + 4 + coefficient * 4);
+      const target = offset + 4 + coefficient * 4;
+      floats[target] = probe.coefficients[source];
+      floats[target + 1] = probe.coefficients[source + 1];
+      floats[target + 2] = probe.coefficients[source + 2];
     }
   }
-  device.queue.writeBuffer(state.shProbeBuffer, 0, data);
+  device.queue.writeBuffer(state.shProbeBuffer, 0, state.shProbeStagingBuffer);
+  state.shProbeSource = probes;
+  state.shProbeGridSource = grid;
+  state.shProbeUploadValid = true;
+  state.shProbeGpuUploadCount = (state.shProbeGpuUploadCount || 0) + 1;
+  state.shProbeUploadedBytes = (state.shProbeUploadedBytes || 0) + SH_PROBE_BYTES;
+  return true;
 }
 function ensureFrameBindGroup(state, device, target = {}) {
   if (!state.shProbeBuffer) {
@@ -1521,6 +1549,12 @@ function disposeSceneRuntime(state) {
   state.pipelineLayout = null;
   state.frameBuffer = null;
   state.shProbeBuffer = null;
+  state.shProbeStagingBuffer = null;
+  state.shProbeStagingFloats = null;
+  state.shProbeStagingUints = null;
+  state.shProbeSource = null;
+  state.shProbeGridSource = null;
+  state.shProbeUploadValid = false;
   state.frameBindGroup = null;
   state.frameIblView = null;
   state.frameShadowView = null;
@@ -1763,7 +1797,11 @@ export function createPStudioWebGPUSceneAdapter(options = {}) {
           gpuRenderFrameSequence: Number(state.renderFrameSequence) || 0,
           instanceCpuBufferAllocations: Number(state.instanceCpuBufferAllocations) || 0,
           instanceCpuCapacityBytes: Number(state.instanceCpuCapacityBytes) || 0,
-          instanceCpuUploadBytes: Number(state.instanceCpuUploadBytes) || 0
+          instanceCpuUploadBytes: Number(state.instanceCpuUploadBytes) || 0,
+          shProbeCpuBufferAllocations: Number(state.shProbeCpuBufferAllocations) || 0,
+          shProbeGpuUploadCount: Number(state.shProbeGpuUploadCount) || 0,
+          shProbeUploadCacheHits: Number(state.shProbeUploadCacheHits) || 0,
+          shProbeUploadedBytes: Number(state.shProbeUploadedBytes) || 0
         }),
         dispose() {
           if (disposed) return false;
