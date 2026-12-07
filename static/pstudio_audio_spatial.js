@@ -85,7 +85,7 @@
           context?.state === 'running' ? context : null
         ).catch(() => null).finally(() => { resumePromise = null; });
       } catch (_) {
-        resumePromise = Promise.resolve(null);
+        resumePromise = Promise.resolve(null).finally(() => { resumePromise = null; });
       }
     }
     return resumePromise;
@@ -155,13 +155,16 @@
       return Promise.resolve(true);
     }
     if (!positions.has(key)) {
+      if (!(window.AudioContext || window.webkitAudioContext)) return Promise.resolve(false);
       if (!pendingOwnerAudio.has(key)) pendingOwnerAudio.set(key, new Set());
       pendingOwnerAudio.get(key).add(audio);
       // Start/resume the context while the play request still originates from
       // the user's interaction. The graph itself is attached when the owner
       // transform becomes available later in the frame.
-      if (!(window.AudioContext || window.webkitAudioContext)) return Promise.resolve(false);
-      return ensureContext().then(() => false);
+      return ensureContext().then(activeContext => {
+        if (!activeContext) removePendingAudio(audio);
+        return false;
+      });
     }
     return ensureContext().then(activeContext => {
       if (!activeContext || !masterGain) return false;
