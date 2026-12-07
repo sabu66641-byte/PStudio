@@ -176,6 +176,7 @@
     const value = normalizeEmitter(options);
     if (ecs.hasComponent(entity, TYPES.AudioEmitter)) ecs.setComponent(entity, TYPES.AudioEmitter, value);
     else ecs.addComponent(entity, TYPES.AudioEmitter, value);
+    if (!value.spatial) window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
     return true;
   }
 
@@ -193,13 +194,13 @@
   function detachEmitter(ownerId) {
     const entity = ownerEntity(ownerId);
     if (entity === null || !ecs.hasComponent(entity, TYPES.AudioEmitter)) return false;
-    window.PStudioSpatialAudio?.clearEmitterPosition?.(String(ownerId));
+    window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
     return ecs.removeComponent(entity, TYPES.AudioEmitter);
   }
 
   function updateSpatial(sceneObjects = [], commands = new Map()) {
-    const service = window.PStudioSpatialAudio;
-    if (!service || typeof service.setEmitterPosition !== 'function') return false;
+    const service = window.PStudioAudioService;
+    if (!service || typeof service.setSpatialPosition !== 'function') return false;
     const emitters = [];
     for (const owner of sceneObjects || []) {
       if (!owner?.id) continue;
@@ -239,7 +240,7 @@
             Number(owner.y ?? owner.position?.y) || 0,
             Number(owner.z ?? owner.position?.z) || 0
           ];
-      service.setEmitterPosition(owner.id, position, emitter);
+      service.setSpatialPosition(owner.id, position, emitter);
     }
     return true;
   }
