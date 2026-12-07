@@ -1281,7 +1281,14 @@ function callBuiltin(c, name, a) {
           if(!legacyReady)throw new Error('PGEI and the preserved 3D fallback could not initialize.');
         }
       }
-      const res=await fetch('/game/prepare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scripts})});const data=await res.json();if(!data.success)throw new Error(data.error||'Script validation failed');
+      let data;
+      if(window.PStudioPlayerManifest?.scripts&&typeof window.PStudioPlayerManifest.scripts==='object'){
+        data={success:true,scripts:window.PStudioPlayerManifest.scripts};
+      }else{
+        const res=await fetch('/game/prepare',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scripts})});
+        data=await res.json();
+      }
+      if(!data.success||!data.scripts||typeof data.scripts!=='object')throw new Error(data.error||'Script validation failed');
       keys.clear();justPressed.clear();resetVirtualControls();touchActive=false;activePointerId=null;window.PStudioECSInput?.reset?.();
       window.PStudioPhysics?.clear?.();
       window.PStudioECS?.clearSceneObjects?.();
