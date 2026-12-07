@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 function fakeDevice() {
-  const stats = { buffers: 0, textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], renderPipelineDescriptors: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, frameUniforms: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
+  const stats = { buffers: 0, bufferLabels: [], textures: 0, submits: 0, indexedDraws: 0, drawCalls: 0, instanceCounts: [], drawRanges: [], clearValues: [], surfaceCopies: [], renderPipelineDescriptors: [], bufferWrites: 0, textureWrites: 0, textureDescriptors: [], textureUploadLevels: [], samplerDescriptors: [], writeSizes: [], shProbeField: null, frameUniforms: null, skinPaletteBufferCreates: 0, skinPaletteBufferWrites: 0, skinPaletteBufferDestroys: 0 };
   const device = {
     queue: {
       writeBuffer(buffer, offset, data, dataOffset, size) {
@@ -43,6 +43,7 @@ function fakeDevice() {
     },
     createBuffer(descriptor) {
       stats.buffers++;
+      stats.bufferLabels.push(String(descriptor.label || ''));
       const isSkinPalette = String(descriptor.label || '').startsWith('PStudio Skin Palette ');
       if (isSkinPalette) stats.skinPaletteBufferCreates++;
       return {
@@ -144,7 +145,8 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.ok(stats.renderPipelineDescriptors.some(pipeline =>
     pipeline.label === 'PStudio Independent Scene PBR Opaque' && pipeline.depthStencil?.depthCompare === 'less-equal'),
     'the opaque color pass must accept equal depth values written by the depth prepass');
-  assert.equal(stats.buffers, 7);
+  assert.equal(stats.bufferLabels.filter(label => label.startsWith('PStudio Instance Batch ')).length, 1,
+    'a rejected batch must not allocate or replace the existing GPU instance buffer');
   assert.equal(stats.textures, 16, 'depth, IBL, shadow, ten base material slots and one extension array are cached');
   assert.ok(stats.writeSizes.every(size => size % 4 === 0), 'WebGPU queue writes must be four-byte aligned');
   assert.equal(handle.render(frame), true);
