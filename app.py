@@ -271,6 +271,14 @@ def source_size_bytes(source):
     return len(source.encode("utf-8"))
 
 
+@app.route("/healthz", methods=["GET"])
+def healthz():
+    """Minimal liveness probe; deliberately exposes no build, config, or secret data."""
+    response = jsonify({"status": "ok"})
+    response.headers["Cache-Control"] = "no-store"
+    return response, 200
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
