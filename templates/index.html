@@ -2034,6 +2034,7 @@ async function refreshAssetStorageInfo(){
 }
 window.addEventListener('pstudio-asset-stored',()=>refreshAssetStorageInfo());
 window.addEventListener('pstudio-asset-backend-fallback',()=>refreshAssetStorageInfo());
+window.addEventListener('pstudio-asset-removed',()=>refreshAssetStorageInfo());
 function setupAssetDrop(){const zone=document.getElementById('asset-drop');if(!zone)return;zone.addEventListener('dragover',e=>{e.preventDefault();zone.classList.add('dragover')});zone.addEventListener('dragleave',()=>zone.classList.remove('dragover'));zone.addEventListener('drop',e=>{e.preventDefault();zone.classList.remove('dragover');importAssets(e.dataTransfer.files)})}
 function refreshInspectorAssetOptions(){const sel=document.getElementById('obj-sprite');if(!sel)return;const current=selectedObject()?.sprite||'';sel.innerHTML='<option value="">None</option>'+projectAssets.filter(a=>a.kind==='image').map(a=>'<option value="'+escapeHTML(a.name)+'">'+escapeHTML(a.name)+'</option>').join('');sel.value=current;const scripts=document.getElementById('obj-script');if(scripts){scripts.innerHTML='<option value="">None</option>'+Object.keys(projectFiles).filter(k=>projectFiles[k].type==='ps').map(n=>'<option value="'+escapeHTML(n)+'">'+escapeHTML(n)+'</option>').join('');scripts.value=selectedObject()?.script||''}}
 function selectedObject(){return sceneObjects.find(o=>o.id===selectedObjectId)}
