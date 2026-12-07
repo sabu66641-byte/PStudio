@@ -9,6 +9,13 @@ class PublicRuntimeSafetyTests(unittest.TestCase):
         pstudio_app.app.config.update(TESTING=True)
         self.client = pstudio_app.app.test_client()
 
+    def test_healthz_returns_only_a_minimal_liveness_status(self):
+        response = self.client.get("/healthz")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json(), {"status": "ok"})
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+
     def test_public_run_fails_closed_before_parsing_or_process_creation(self):
         with patch.object(pstudio_app, "tokenize") as tokenize:
             response = self.client.post("/run", json={"code": 'ps "hello"'})
