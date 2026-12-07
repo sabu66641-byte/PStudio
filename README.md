@@ -2,7 +2,7 @@
 
 PStudio is an indentation-based `ps` IDE with two separate execution paths:
 
-- **Normal ps programs:** `ps -> C++17 -> g++ -> execute` through `/run`.
+- **Normal ps programs:** `ps -> C++17 source generation` through `/compile`. Public server-side native compilation and execution through `/run` are intentionally disabled (HTTP 503) until an OS-level sandbox and process-tree resource containment pass their release gates. Local development may compile generated C++17 with `g++` outside the public service.
 - **Game scripts:** `ps -> validated AST -> PStudio browser runtime` through `/game/prepare` and the Scene **Play** control.
 
 The game runtime does not send a request to the server every frame. Scripts are parsed and validated once when Play is pressed; `start()` runs once per object, then `update(dt)` runs from `requestAnimationFrame`. `dt` is seconds and is clamped to 0.1 seconds to avoid large simulation jumps after a stalled frame.
