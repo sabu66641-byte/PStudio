@@ -46,6 +46,18 @@ The active production Render Graph uses the same ACES RRT/ODT transform and sRGB
 
 For the current Studio capture, `toneMappingEquivalent: true` and `exposureEquivalent: true`; however, `absoluteVisualParityVerdictAllowed: false` remains intentional. Matching exposure removes one known comparison confounder, but the synthetic scene and broad smoke-test envelope do not establish parity for GENESIS, water, GI, volumetrics, animation, post-processing or representative production projects. MAE, changed-pixel ratio, SSIM and Delta E remain diagnostic until strict acceptance thresholds are calibrated on those workloads.
 
+### Observed PR #146 artifact values
+
+The attached 320×180 `legacy.png` / `pgei.png` CI artifact pair was independently recomputed using the same metric definitions in `tests/pgei_comparison_metrics.js`:
+
+- MAE: **16.7053 / 255**
+- Changed-pixel ratio (maximum RGB-channel difference ≥ 4): **91.14%**
+- Global luminance SSIM: **0.953524**
+- Mean CIE76 ΔE: **6.82025**
+- Normalized mean-luminance difference: **0.06118**
+
+The broad CI envelope accepts this as a valid capture/smoke result, not as a visual-parity result. In particular, the 91.14% changed-pixel ratio and the luminance/ΔE differences must remain visible in future acceptance reviews.
+
 ## Explicitly outside this calibration scene
 
 GENESIS / Nov 24 sky, clouds, water and reflections, GI, volumetrics, shadows, post-processing, particles/trails, GLB animation, large-world streaming and production editor ownership are not represented by the primitive calibration scene. They must be tested in separate feature-specific reference scenes. A feature that cannot be represented equivalently must be reported as unsupported/incomparable, not silently omitted from a parity score.
