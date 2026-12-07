@@ -1238,9 +1238,6 @@
     return pass;
   }
 
-    return pass;
-  }
-
   function createColorGradingPass(FX,Three) {
     if(!FX?.ShaderPass||!Three?.ShaderMaterial||!Three?.PlaneGeometry||!Three?.Scene||!Three?.OrthographicCamera||!Three?.Mesh)return null;
     const shader={
