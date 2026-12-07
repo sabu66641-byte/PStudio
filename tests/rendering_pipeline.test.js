@@ -51,7 +51,7 @@ test('advanced Three.js rendering add-ons are optional and version-aligned', () 
   assert.ok(html.includes('three-mesh-bvh@0.9.18'));
   assert.ok(html.includes("import('three/webgpu')"));
   assert.ok(html.includes("import('three/tsl')"));
-  assert.ok(html.includes('pstudio_rendering_migration.mjs?v=20261126-genesis-water-live-v1'));
+  assert.ok(html.includes('pstudio_rendering_migration.mjs?v=20261208-color-grading-tsl-v1'));
   assert.ok(webgpuMigration.includes('pstudio_rendering_materials.mjs?v=20261126-npr-toon-v1'));
   assert.ok(renderer.includes('getRenderingBackendStatus:renderingBackendStatus'));
   assert.ok(renderer.includes('renderingBackend:renderingBackendStatus()'));
@@ -1503,7 +1503,7 @@ test('standalone WebGPU Lab UI is removed while production WebGPU/TSL migration 
     "import('three/tsl')",
     'PStudioWebGPURenderer',
     'PStudioTSL',
-    'pstudio_rendering_migration.mjs?v=20261126-genesis-water-live-v1'
+    'pstudio_rendering_migration.mjs?v=20261208-color-grading-tsl-v1'
   ])assert.ok(html.includes(token),token);
   for(const token of [
     "await renderer.init()",
