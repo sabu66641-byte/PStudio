@@ -477,6 +477,9 @@ function writeInstanceTransform(data, offset, matrix, label) {
     const value = Number(matrix[index]);
     if (!Number.isFinite(value)) throw new TypeError(label + ' must contain finite values.');
     data[offset + index] = value;
+    if (!Number.isFinite(data[offset + index])) {
+      throw new TypeError(label + ' must contain values representable as finite Float32 numbers.');
+    }
   }
 
   // Write the inverse-transpose 3x3 normal matrix directly into the reusable
