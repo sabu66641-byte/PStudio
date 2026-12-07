@@ -293,6 +293,7 @@ test('production bridge forwards environment, water and post-processing controls
     ['setEnvironment','environment'],
     ['setWaterEnvironment','waterEnvironment'],
     ['setBloom','bloom'],
+    ['setColorGrading','colorGrading'],
     ['setAmbientOcclusion','ambientOcclusion'],
     ['setSSR','ssr'],
     ['setGodRays','godRays'],
