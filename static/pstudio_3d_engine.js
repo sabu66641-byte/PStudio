@@ -431,42 +431,84 @@
     if(!adaptiveQualityEnabled||!renderer)return false;
     let sampleMs=0,sampleAt=0,source='unavailable';
     if(hasRecentGpuSample&&Number.isFinite(lastGpuRenderDurationMs)&&lastGpuRenderDurationMs>0&&lastGpuTimerTimestamp>0){
-      sampleMs=lastGpuRenderDurationMs;
-      sampleAt=lastGpuTimerTimestamp;
-      source='gpu-timer-query';
+      sampleMs=lastGpuRenderDurationMs;sampleAt=lastGpuTimerTimestamp;source='gpu-timer-query';
     }else{
       const pageVisible=typeof document==='undefined'||document.visibilityState!=='hidden';
       const frameInterval=Number(lastFrameIntervalMs)||0;
-      // Frame pacing is the fallback when timer queries are absent, disjoint or stale.
-      // Ignore background-tab pauses, initial frames and long scheduling stalls.
+      // Frame pacing is a system-level proxy. It may change render resolution only after
+      // an A/B trial proves improvement; it must never lower configured pass quality.
       if(!pageVisible||!lastFrameIntervalSampleAt||now-lastFrameIntervalSampleAt>250||frameInterval<1||frameInterval>100){
-        dynamicResolutionMetricSource='unavailable';
-        return false;
+        dynamicResolutionMetricSource='unavailable';return false;
       }
-      sampleMs=frameInterval;
-      sampleAt=lastFrameIntervalSampleAt;
-      source='frame-interval-fallback';
+      sampleMs=frameInterval;sampleAt=lastFrameIntervalSampleAt;source='frame-interval-fallback';
     }
     if(!sampleAt||sampleAt===dynamicResolutionLastSampleAt)return false;
-    dynamicResolutionLastSampleAt=sampleAt;
-    dynamicResolutionMetricSource=source;
-    const touch=Number(window.navigator?.maxTouchPoints||0)>0;
-    const targetMs=(touch||adaptiveMaximumTouchMode||adaptiveUltraTouchMode)?20:16.67;
+    dynamicResolutionLastSampleAt=sampleAt;dynamicResolutionMetricSource=source;
+    if(source==='gpu-timer-query'){
+      const pending=dynamicResolutionTrialVerifier?.getState?.();
+      if(pending?.active&&Number.isFinite(pending.beforeScale)&&dynamicResolutionScale<pending.beforeScale){
+        dynamicResolutionScale=pending.beforeScale;
+        applyEffectiveRenderScale();lastSize={width:0,height:0};resize();
+      }
+      dynamicResolutionTrialVerifier?.reset?.('gpu-timer-query-available');
+      dynamicResolutionFallbackValidated=false;
+    }else{
+      const beforeTrial=dynamicResolutionTrialVerifier?.getState?.();
+      const trial=dynamicResolutionTrialVerifier?.observe?.(sampleMs);
+      if(beforeTrial?.active&&!trial?.active&&trial?.status==='improved'){
+        dynamicResolutionFallbackValidated=true;
+        try{window.PStudioEvents?.emit('render.dynamic-resolution.validated',{
+          scale:Number(dynamicResolutionScale.toFixed(3)),
+          referenceFrameMs:Number(trial.referenceFrameMs.toFixed(2)),
+          observedFrameMs:Number(trial.observedFrameMs.toFixed(2)),
+          improvementPercent:Number((trial.improvement*100).toFixed(2)),
+          sampleCount:trial.sampleCount,source
+        });}catch(_){}
+      }else if(beforeTrial?.active&&!trial?.active&&trial?.status==='ineffective'){
+        dynamicResolutionFallbackValidated=false;
+        const restoreScale=Number(trial.beforeScale);
+        if(Number.isFinite(restoreScale)&&restoreScale>0){
+          dynamicResolutionScale=restoreScale;dynamicResolutionLastChange=now;
+          dynamicResolutionSlowSamples=0;dynamicResolutionFastSamples=0;
+          applyEffectiveRenderScale();lastSize={width:0,height:0};resize();
+        }
+        try{window.PStudioEvents?.emit('render.dynamic-resolution.ineffective',{
+          scale:Number(dynamicResolutionScale.toFixed(3)),
+          attemptedScale:Number(trial.afterScale.toFixed(3)),
+          referenceFrameMs:Number(trial.referenceFrameMs.toFixed(2)),
+          observedFrameMs:Number(trial.observedFrameMs.toFixed(2)),
+          improvementPercent:Number((trial.improvement*100).toFixed(2)),
+          sampleCount:trial.sampleCount,reason:trial.reason,source
+        });}catch(_){}
+        return true;
+      }
+      if(trial?.active)return false;
+    }
+    const targetMs=16.67;
     if(sampleMs>targetMs*1.06){dynamicResolutionSlowSamples++;dynamicResolutionFastSamples=0;}
     else if(sampleMs<targetMs*0.78){dynamicResolutionFastSamples++;dynamicResolutionSlowSamples=0;}
     else{dynamicResolutionSlowSamples=Math.max(0,dynamicResolutionSlowSamples-1);dynamicResolutionFastSamples=0;}
     if(now-dynamicResolutionLastChange<900)return false;
     let next=dynamicResolutionScale;
-    if(dynamicResolutionSlowSamples>=8&&dynamicResolutionScale>0.55)next=Math.max(0.55,dynamicResolutionScale-0.05);
+    const trialState=dynamicResolutionTrialVerifier?.getState?.();
+    const canUseFallback=source==='gpu-timer-query'||(!!dynamicResolutionTrialVerifier&&!trialState?.blocked);
+    if(dynamicResolutionSlowSamples>=8&&dynamicResolutionScale>0.55&&canUseFallback)next=Math.max(0.55,dynamicResolutionScale-0.05);
     else if(dynamicResolutionFastSamples>=45&&dynamicResolutionScale<1)next=Math.min(1,dynamicResolutionScale+0.025);
     if(Math.abs(next-dynamicResolutionScale)<0.001)return false;
+    if(next<dynamicResolutionScale&&source==='frame-interval-fallback'){
+      const referenceSamples=frameIntervalSamples.slice(-30);
+      const referenceMs=referenceSamples.length?referenceSamples.reduce((sum,value)=>sum+value,0)/referenceSamples.length:sampleMs;
+      const started=dynamicResolutionTrialVerifier?.begin?.(dynamicResolutionScale,next,referenceMs);
+      if(started?.status!=='measuring')return false;
+      dynamicResolutionFallbackValidated=false;
+    }
     dynamicResolutionScale=next;dynamicResolutionLastChange=now;dynamicResolutionSlowSamples=0;dynamicResolutionFastSamples=0;
     applyEffectiveRenderScale();lastSize={width:0,height:0};resize();
     try{window.PStudioEvents?.emit('render.dynamic-resolution.changed',{
       scale:Number(dynamicResolutionScale.toFixed(3)),
       gpuTimeMs:source==='gpu-timer-query'?Number(sampleMs.toFixed(2)):null,
       frameIntervalMs:source==='frame-interval-fallback'?Number(sampleMs.toFixed(2)):null,
-      targetMs,source
+      validationRequired:source==='frame-interval-fallback',targetMs,source
     });}catch(_){}
     return true;
   }
@@ -475,20 +517,19 @@
     const now=window.performance?.now?.()??Date.now();
     const gpuSample=getFreshGpuTimingSample(now),hasRecentGpuSample=!!gpuSample;
     updateDynamicResolutionFromMetrics(now,hasRecentGpuSample);
-    const fallbackFrameMs=Math.max(Number(lastRenderDurationMs)||0,Number(lastFrameIntervalMs)||0);
-    adaptiveMetricSource=hasRecentGpuSample?gpuSample.source:lastFrameIntervalMs>0?'frame-interval-fallback':'cpu-render-submission';
-    // GPU timer queries are unavailable on some mobile browsers. In that case,
-    // use observed frame cadence as well as CPU submission time so GPU-bound
-    // Ultra scenes can still step down their real render resolution.
-    const ms=hasRecentGpuSample?lastGpuRenderDurationMs:fallbackFrameMs;
+    adaptiveMetricSource=hasRecentGpuSample?gpuSample.source:lastFrameIntervalMs>0?'frame-interval-fallback':'unavailable';
+    // Frame pacing validates render-resolution trials only. Pass quality (AO, SSR,
+    // clouds, fog, shadows and temporal sampling) changes require fresh GPU timing.
+    if(!hasRecentGpuSample)return;
+    const ms=lastGpuRenderDurationMs;
     adaptiveFrameEMA=adaptiveFrameEMA?adaptiveFrameEMA*0.9+ms*0.1:ms;
     if(adaptiveFrameEMA>19){adaptiveSlowFrames++;adaptiveFastFrames=0;}
     else if(adaptiveFrameEMA<15){adaptiveFastFrames++;adaptiveSlowFrames=0;}
     else{adaptiveSlowFrames=Math.max(0,adaptiveSlowFrames-1);adaptiveFastFrames=0;}
     if(now-adaptiveLastChange<1800)return;
     let changed=false;
-    if(adaptiveSlowFrames>=(adaptiveTouchResolutionBudget?6:35)&&adaptiveQualityLevel>0){adaptiveQualityLevel--;changed=true;}
-    else if(adaptiveFastFrames>=(adaptiveTouchResolutionBudget?90:150)&&adaptiveQualityLevel<2){adaptiveQualityLevel++;changed=true;}
+    if(adaptiveSlowFrames>=35&&adaptiveQualityLevel>0){adaptiveQualityLevel--;changed=true;}
+    else if(adaptiveFastFrames>=150&&adaptiveQualityLevel<2){adaptiveQualityLevel++;changed=true;}
     if(!changed)return;
     adaptiveLastChange=now;adaptiveQualityFrameEMAReset();
     const selected=resolveQualityPreset(qualityPreset),base=QUALITY_PROFILES[selected];
@@ -503,13 +544,13 @@
     if(volumetricFogPass){volumetricFogPass.enabled=volumetricFogEnabled;volumetricFogPass.setQuality?.(selected,adaptiveQualityLevel);}
     if(gtaoPass?.updateGtaoMaterial){const aoSamples=selected==='ultra'?[16,28,40][adaptiveQualityLevel]:selected==='maximum'?[12,20,32][adaptiveQualityLevel]:[8,12,16][adaptiveQualityLevel];const pdSamples=selected==='ultra'?[20,32,44][adaptiveQualityLevel]:selected==='maximum'?[14,22,32][adaptiveQualityLevel]:[12,18,24][adaptiveQualityLevel];gtaoPass.updateGtaoMaterial({radius:selected==='ultra'?0.92:selected==='maximum'?0.72:0.52,thickness:selected==='ultra'?0.2:selected==='maximum'?0.16:0.12,distanceExponent:1.5,scale:selected==='ultra'?1.12:selected==='maximum'?1.0:0.85,samples:aoSamples,screenSpaceRadius:false});gtaoPass.updatePdMaterial?.({rings:selected==='ultra'?4:selected==='maximum'?3:2,samples:pdSamples,radius:selected==='ultra'?10:selected==='maximum'?9:8});}
     if(taaPass&&!temporalAAEnabled){taaPass.sampleLevel=adaptiveQualityLevel;taaPass.accumulateIndex=-1;}
-    const shadowSizes=adaptiveUltraTouchMode?[1024,1536,2048]:adaptiveMaximumTouchMode?[768,1024,1536]:qualityPreset==='ultra'?[3072,4096,8192]:qualityPreset==='maximum'?[1024,2048,4096]:[1024,1536,2048];
+    const shadowSizes=qualityPreset==='ultra'?[3072,4096,8192]:qualityPreset==='maximum'?[1024,2048,4096]:[1024,1536,2048];
     const mapSize=resolveShadowMapSize(shadowSizes[adaptiveQualityLevel]);
     const lights=csm?.lights?.length?csm.lights:(keyLight?[keyLight]:[]);
     for(const light of lights)if(light?.shadow){light.shadow.mapSize.set(mapSize,mapSize);light.shadow.dispose?.();light.shadow.needsUpdate=true;}
     lastSize={width:0,height:0};resize();
-    try{window.PStudioEvents?.emit('render.quality.adapted',{level:adaptiveQualityLevel,scale:safeScale,renderTimeMs:adaptiveFrameEMA,source:adaptiveMetricSource,requested:qualityPreset,touchResolutionBudget:adaptiveTouchResolutionBudget});}catch(_){}
-    try{window.dispatchEvent(new CustomEvent('pstudio-quality-state-changed',{detail:{requested:qualityPreset,active:selected,adaptiveLevel:adaptiveQualityLevel,adaptiveEnabled:adaptiveQualityEnabled,safetyLimited:memorySafetyApplied,touchResolutionBudget:adaptiveTouchResolutionBudget}}));}catch(_){}
+    try{window.PStudioEvents?.emit('render.quality.adapted',{level:adaptiveQualityLevel,scale:safeScale,renderTimeMs:adaptiveFrameEMA,source:adaptiveMetricSource,requested:qualityPreset,touchResolutionBudget:false});}catch(_){}
+    try{window.dispatchEvent(new CustomEvent('pstudio-quality-state-changed',{detail:{requested:qualityPreset,active:selected,adaptiveLevel:adaptiveQualityLevel,adaptiveEnabled:adaptiveQualityEnabled,safetyLimited:memorySafetyApplied,touchResolutionBudget:false}}));}catch(_){}
   }
 
   function ensureRenderer(){
