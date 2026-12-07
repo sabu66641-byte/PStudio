@@ -56,7 +56,7 @@ test('invalid bus names are rejected and gain inputs are safely clamped', () => 
   mixer.track('owner', audio, 4, 'unknown');
   assert.equal(audio.volume, 1);
   assert.equal(mixer.setBusVolume('master', 0), false);
-  assert.equal(mixer.setBusVolume('music', -2), true);
+  assert.equal(mixer.setBusVolume('sfx', -2), true);
   assert.equal(audio.volume, 0);
   mixer.setMasterVolume(4);
   assert.equal(mixer.getState().masterVolume, 1);
