@@ -34,8 +34,9 @@ test('master and category bus gains compose without losing per-sound source volu
 test('owner bus overrides asset defaults and updates already playing sounds', () => {
   const mixer = loadMixer();
   const audio = { volume: 0 };
-  mixer.track('npc-1', audio, 0.8, 'sfx');
+  mixer.track('npc-1', audio, 0.8, 'music');
   mixer.setMasterVolume(0.5);
+  mixer.setBusVolume('music', 0.25);
   mixer.setBusVolume('voice', 0.25);
   assert.equal(mixer.setOwnerBus('npc-1', 'voice'), true);
   assert.equal(audio.volume, 0.1);
@@ -43,8 +44,10 @@ test('owner bus overrides asset defaults and updates already playing sounds', ()
   mixer.setBusVolume('voice', 0.5);
   assert.equal(audio.volume, 0.2);
   assert.equal(mixer.clearOwnerBus('npc-1'), true);
-  assert.equal(audio.volume, 0.4);
+  assert.equal(audio.volume, 0.1, 'clearing an emitter override restores the asset default music bus');
   assert.equal(mixer.getState().ownerBusCount, 0);
+  assert.equal(mixer.getState().busSoundCounts.music, 1);
+  assert.equal(mixer.getState().busSoundCounts.voice, 0);
 });
 
 test('invalid bus names are rejected and gain inputs are safely clamped', () => {
