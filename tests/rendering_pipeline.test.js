@@ -1271,15 +1271,22 @@ test('terrain PBR runtime injection sets bounded uniforms and composes with exis
   assert.equal(api.getStats().terrainMaterials,1);
 });
 
-test('baked SH lightmaps and object uniforms share trilinear probe interpolation with sparse fallback',()=>{
-  for(const token of ['pstudioGrid',"layout:'x-fastest'",'const volumeIndex=','(dx?x.t:1-x.t)*(dy?y.t:1-y.t)*(dz?z.t:1-z.t)','const center=cache.position,grid=volume.pstudioGrid','Sparse or legacy probe collections','const near=volume.map'])assert.ok(renderer.includes(token),token);
+test('baked SH lightmaps and live materials share bounded trilinear probe interpolation',()=>{
+  for(const token of [
+    'pstudioGrid',
+    "layout:'x-fastest'",
+    'function forEachProbeVolumeSample(position,volume,visit)',
+    'nx*ny*nz===volume.length',
+    'const x0=Math.floor(px),y0=Math.floor(py),z0=Math.floor(pz)',
+    'const tx=px-x0,ty=py-y0,tz=pz-z0',
+    'Sparse or legacy probe collections',
+    'forEachProbeVolumeSample(position,volume,(index,item,weight)=>addProbeSH(item,weight,normal,target))',
+    'forEachProbeVolumeSample(center,volume,(index,item,weight)=>{'
+  ])assert.ok(renderer.includes(token),token);
   assert.ok(renderer.includes('dims:Object.freeze(dims.slice())'));
   assert.ok(renderer.includes('updateObjectProbeUniforms'));
-  assert.ok(renderer.includes('function forEachProbeVolumeSample(position,volume,visit)'));
-  assert.ok(renderer.includes('const nx=Number(dims[0]),ny=Number(dims[1]),nz=Number(dims[2])'));
-  assert.ok(renderer.includes('nx*ny*nz===volume.length'));
-  assert.ok(renderer.includes('forEachProbeVolumeSample(position,volume,(index,item,weight)=>addProbeSH(item,weight,normal,target))'),
-    'UV lightmap baking must use the same spatial interpolation contract as live materials');
+  assert.ok(renderer.includes('cache.coefficients[offset]+=coefficient.x*base'),
+    'live material SH coefficients must use the shared interpolation weights');
 });
 
 test('high and ultra quality presets activate GTAO automatically and adaptive quality keeps it synchronized',()=>{
