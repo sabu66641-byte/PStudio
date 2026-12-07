@@ -8,6 +8,7 @@ HTTP / HTTPS / JSON / Headers / Async
 
 import asyncio
 import http.client
+import ipaddress
 import json
 import math
 import socket
