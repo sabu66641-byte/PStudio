@@ -2,7 +2,9 @@
 (() => {
   const positions = new Map();
   const ownerGraphs = new Map();
+  const pendingOwnerAudio = new Map();
   const graphByAudio = new WeakMap();
+  const ownerByAudio = new WeakMap();
   let context = null;
   let masterGain = null;
   let resumePromise = null;
@@ -116,7 +118,16 @@
     return true;
   }
 
+  function removePendingAudio(audio) {
+    const ownerId = ownerByAudio.get(audio);
+    if (ownerId == null) return;
+    const pending = pendingOwnerAudio.get(ownerId);
+    pending?.delete(audio);
+    if (pending && !pending.size) pendingOwnerAudio.delete(ownerId);
+  }
+
   function detachGraph(audio) {
+    removePendingAudio(audio);
     const graph = graphByAudio.get(audio);
     if (!graph) return false;
     try { graph.source.disconnect(); } catch (_) {}
@@ -129,14 +140,23 @@
   }
 
   function connect(ownerId, audio, settings = {}) {
-    if (!audio || typeof audio !== 'object') return Promise.resolve(false);
+    if (!audio || typeof audio !== 'object' || settings.spatial === false) return Promise.resolve(false);
     const key = String(ownerId);
-    if (!positions.has(key) && settings.position == null) return Promise.resolve(false);
+    ownerByAudio.set(audio, key);
     if (settings.position != null) setEmitterPosition(key, settings.position, settings);
     const existing = graphByAudio.get(audio);
     if (existing) {
       applyGraphPosition(existing);
       return Promise.resolve(true);
+    }
+    if (!positions.has(key)) {
+      if (!pendingOwnerAudio.has(key)) pendingOwnerAudio.set(key, new Set());
+      pendingOwnerAudio.get(key).add(audio);
+      // Start/resume the context while the play request still originates from
+      // the user's interaction. The graph itself is attached when the owner
+      // transform becomes available later in the frame.
+      if (!(window.AudioContext || window.webkitAudioContext)) return Promise.resolve(false);
+      return ensureContext().then(() => false);
     }
     return ensureContext().then(activeContext => {
       if (!activeContext || !masterGain) return false;
@@ -157,6 +177,7 @@
         graphByAudio.set(audio, graph);
         if (!ownerGraphs.has(key)) ownerGraphs.set(key, new Set());
         ownerGraphs.get(key).add(audio);
+        removePendingAudio(audio);
         applyGraphPosition(graph);
         return true;
       } catch (error) {
@@ -187,12 +208,18 @@
       const graph = graphByAudio.get(audio);
       if (graph) applyGraphPosition(graph);
     }
+    if (context?.state === 'running') {
+      for (const audio of pendingOwnerAudio.get(key) || []) {
+        void connect(key, audio, state.settings);
+      }
+    }
     return true;
   }
 
   function clearEmitterPosition(ownerId) {
     const key = String(ownerId);
     positions.delete(key);
+    for (const audio of [...(pendingOwnerAudio.get(key) || [])]) removePendingAudio(audio);
     for (const audio of ownerGraphs.get(key) || []) {
       const graph = graphByAudio.get(audio);
       if (!graph || graph.spatial !== true) continue;
@@ -212,6 +239,7 @@
       for (const audio of [...audioSet]) detachGraph(audio);
     }
     positions.clear();
+    pendingOwnerAudio.clear();
     return true;
   }
 
