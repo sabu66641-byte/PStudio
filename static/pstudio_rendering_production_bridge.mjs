@@ -213,6 +213,10 @@ export function createPStudioProductionRenderingBridge(options = {}) {
       if (disposed || !host || host.getState().backend !== 'webgpu') return false;
       return host.setBloom?.(settings) === true;
     },
+    setColorGrading(settings) {
+      if (disposed || !host || host.getState().backend !== 'webgpu') return false;
+      return host.setColorGrading?.(settings) === true;
+    },
     setAntiAliasing(settings) {
       if (disposed || !host || host.getState().backend !== 'webgpu') return false;
       return host.setAntiAliasing?.(settings) === true;
