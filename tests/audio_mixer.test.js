@@ -50,6 +50,20 @@ test('owner bus overrides asset defaults and updates already playing sounds', ()
   assert.equal(mixer.getState().busSoundCounts.voice, 0);
 });
 
+test('reapplying an unchanged owner bus is a no-op for active sound gains', () => {
+  const mixer = loadMixer();
+  const audio = { volume: 0 };
+  mixer.track('npc-1', audio, 0.8, 'sfx');
+  mixer.setMasterVolume(0.5);
+  mixer.setBusVolume('voice', 0.25);
+  assert.equal(mixer.setOwnerBus('npc-1', 'voice'), true);
+  assert.equal(audio.volume, 0.1);
+  mixer.setBusVolume('voice', 0.5);
+  assert.equal(audio.volume, 0.2);
+  assert.equal(mixer.setOwnerBus('npc-1', 'voice'), true);
+  assert.equal(audio.volume, 0.2);
+});
+
 test('invalid bus names are rejected and gain inputs are safely clamped', () => {
   const mixer = loadMixer();
   const audio = { volume: 0 };
