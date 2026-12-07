@@ -190,6 +190,8 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.equal(crowdedSteadyMetrics.instanceCpuUploadBytes - uploadBytesBeforeSteadyFrame, 384,
     'only the active three instance records are uploaded each frame, not the full capacity');
   assert.equal(handle.dispose(), true);
+  assert.equal(handle.getMetrics().instanceCpuCapacityBytes, 0,
+    'disposing the scene releases all per-batch CPU staging capacity');
 });
 
 test('PGEI records calibrated PVCS texture readback in the same scene submission', async () => {
