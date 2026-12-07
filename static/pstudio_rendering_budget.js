@@ -88,7 +88,7 @@
       const useGpu = gpuFresh === true && Number.isFinite(gpuMs) && gpuMs > 0;
       if (!useGpu) return state;
       const measured = gpuMs, ratio = measured / target;
-      const scale = clamp(1 - Math.max(0,ratio - 0.58) * 1.25,0.35,1,1);
+      let scale = clamp(1 - Math.max(0,ratio - 0.58) * 1.25,0.35,1,1);
       const pressure = clamp(resourcePressure,0,1,0);
       if (pressure >= 0.96) scale = Math.min(scale,0.38);
       else if (pressure >= 0.88) scale = Math.min(scale,0.52);
