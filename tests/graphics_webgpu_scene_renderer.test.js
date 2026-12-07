@@ -132,6 +132,34 @@ test('PStudio independent WebGPU scene adapter renders PStudio data without Thre
   assert.equal(stats.submits, 2);
   assert.equal(stats.buffers, 7, 'geometry, frame, material, instance and identity-skin GPU buffers should be reused');
   assert.equal(stats.textures, 16, 'depth, IBL, shadow, ten base material slots and one extension array are reused');
+
+  const steadyMetrics = handle.getMetrics();
+  assert.equal(steadyMetrics.instanceCpuBufferAllocations, 1);
+  assert.equal(steadyMetrics.instanceCpuCapacityBytes, 128);
+
+  const crowdedScene = createPStudioGraphicsSceneAsset({
+    id: 'scene.direct-webgpu.crowded',
+    geometries: [{
+      id: 'geo.triangle',
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      indices: new Uint16Array([0, 1, 2])
+    }],
+    materials: [{ id: 'mat.pbr', model: 'pbr', baseColor: [0.8, 0.6, 0.4, 1], roughness: 0.5, emissive: [0.02, 0.01, 0.005] }],
+    entities: ['triangle-a', 'triangle-b', 'triangle-c'].map(id => ({ id, geometryId: 'geo.triangle', materialId: 'mat.pbr' })),
+    clearColor: [0.2, 0.3, 0.4, 1]
+  });
+  assert.equal(handle.render({ ...frame, scene: crowdedScene }), true);
+  const grownMetrics = handle.getMetrics();
+  assert.equal(grownMetrics.instanceCpuBufferAllocations, 2, 'the CPU staging buffer grows once when the batch exceeds capacity');
+  assert.equal(grownMetrics.instanceCpuCapacityBytes, 512, 'instance staging capacity grows geometrically to four entries');
+  const uploadBytesBeforeSteadyFrame = grownMetrics.instanceCpuUploadBytes;
+
+  assert.equal(handle.render({ ...frame, scene: crowdedScene }), true);
+  const crowdedSteadyMetrics = handle.getMetrics();
+  assert.equal(crowdedSteadyMetrics.instanceCpuBufferAllocations, 2, 'steady-state multi-instance frames must not reallocate CPU staging memory');
+  assert.equal(crowdedSteadyMetrics.instanceCpuCapacityBytes, 512);
+  assert.equal(crowdedSteadyMetrics.instanceCpuUploadBytes - uploadBytesBeforeSteadyFrame, 384,
+    'only the active three instance records are uploaded each frame, not the full capacity');
   assert.equal(handle.dispose(), true);
 });
 
