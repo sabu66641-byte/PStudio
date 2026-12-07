@@ -7,6 +7,7 @@ const BUFFER_USAGE = Object.freeze({ MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COP
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
 const SH_PROBE_COUNT = 32;
 const SH_PROBE_BYTES = 64 + SH_PROBE_COUNT * 160;
+const EMPTY_SH_PROBES = Object.freeze([]);
 const GPU_TIMESTAMP_BYTES = 16;
 const WGSL = [
 'struct LightData {',
@@ -1330,7 +1331,7 @@ function updateSHProbeBuffer(state, device, lighting = {}) {
       usage: bufferUsage('STORAGE') | bufferUsage('COPY_DST')
     });
   }
-  const probes = lighting.shProbes || [];
+  const probes = lighting.shProbes || EMPTY_SH_PROBES;
   const grid = lighting.shGrid || null;
 
   // Scene asset lighting descriptors are deeply immutable. A stable probe/grid
@@ -1489,6 +1490,12 @@ function disposeSceneRuntime(state) {
   state.pipelineLayout = null;
   state.frameBuffer = null;
   state.shProbeBuffer = null;
+  state.shProbeStagingBuffer = null;
+  state.shProbeStagingFloats = null;
+  state.shProbeStagingUints = null;
+  state.shProbeSource = null;
+  state.shProbeGridSource = null;
+  state.shProbeUploadValid = false;
   state.frameBindGroup = null;
   state.frameIblView = null;
   state.frameShadowView = null;
