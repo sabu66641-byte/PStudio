@@ -1,7 +1,7 @@
 # PStudio Independent Graphics Engine — Development Roadmap
 
 **Roadmap version:** 1.7  
-**Last updated:** 2026-12-01  
+**Last updated:** 2026-12-07  
 **Current target:** Phase 0 = 100%, Phase 1 = 100%, Phase 2 = 100%, Phase 3 = 100%, Phase 4 = 100%, Phase 5 = 100%, Phase 6 = 100%, Phase 7 = 100%, Phase 8 = 100%, Phase 9 = 100%, Phase 10 = 100%, Phase 11 = 100%, Phase 12 = 100% (goal, not current completion).  
 **Progress policy:** Physical-device verification is not a completion axis. Use repository tests, static/module checks, API contracts, dependency audits and reversible integration. Never label an unrun hardware test as passed.
 
@@ -165,6 +165,10 @@ Phase 9 is complete for the declared world data, LOD/visibility, bounded streami
 - Explicit in-flight protection, frame sequencing, disposal and input/memory bounds.
 
 Phase 10 is complete for these independent advanced-GI, clustered-lighting, VFX and volumetric subsystem APIs and the GPU-executor integration contract. A concrete executor is supplied by the consuming backend. Native SDL3 compute is not implemented by the current Phase 5 adapter. No ray tracing/path tracing, production-scene migration, physical-GPU image parity or hardware performance is claimed.
+
+## 2026-12-07 integration reassessment
+
+PR #146 is merged. It corrects the opt-in Studio comparison to use the same authored exposure (1.12) and improves the independent PGEI PBR/shadow shader path. Its exact PR head passed the five required CI jobs, including the browser comparison/rollback job. This is a calibration and lighting-quality improvement, not a completed Phase 11/12 vertical slice; the percentages below therefore remain 70% and 55%. The synthetic Studio smoke scene does not validate the protected GENESIS/Nov 24 sky, production water, GI, volumetrics, GLB animation, full Inspector/scene ownership, or application-wide renderer cutover.
 
 ## Phase 11 — PVCS Integration (70%)
 
