@@ -90,8 +90,8 @@ test('frame pacing changes resolution only through a verified trial and never ch
   assert.match(controller,/source==='frame-interval-fallback'/);
   assert.match(controller,/dynamicResolutionTrialVerifier\?\.begin\?\./);
   assert.match(controller,/dynamicResolutionTrialVerifier\?\.observe\?\./);
-  assert.match(controller,/trial?.status==='improved'/);
-  assert.match(controller,/trial?.status==='ineffective'/);
+  assert.ok(controller.includes("trial?.status==='improved'"));
+  assert.ok(controller.includes("trial?.status==='ineffective'"));
   assert.match(controller,/validationRequired:source==='frame-interval-fallback'/);
   assert.match(controller,/restoreScale=Number\(trial\.beforeScale\)/);
   assert.doesNotMatch(controller,/qualityAOEnabled|ssrEnabled|volumetricCloudsEnabled|volumetricFogEnabled/);
