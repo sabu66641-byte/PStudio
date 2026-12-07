@@ -1459,8 +1459,13 @@ function callBuiltin(c, name, a) {
       setListenerPosition:(position,forward,up)=>window.PStudioSpatialAudio?.setListenerPosition?.(position,forward,up)??false,
       setSpatialPosition:(ownerId,position,settings)=>{
         const result=window.PStudioSpatialAudio?.setEmitterPosition?.(ownerId,position,settings)??false;
-        for(const audio of ownerAudio.get(String(ownerId))?.values()||[]){
-          window.PStudioSpatialAudio?.connect?.(ownerId,audio,{...settings,position})?.catch?.(()=>{});
+        const spatialStats=window.PStudioSpatialAudio?.getStats?.();
+        const contextCanConnect=spatialStats?.available===true&&
+          (spatialStats.contextState==='uninitialized'||spatialStats.contextState==='running');
+        if(contextCanConnect){
+          for(const audio of ownerAudio.get(String(ownerId))?.values()||[]){
+            window.PStudioSpatialAudio?.connect?.(ownerId,audio,{...settings,position})?.catch?.(()=>{});
+          }
         }
         return result;
       },
