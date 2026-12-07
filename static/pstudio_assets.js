@@ -312,6 +312,7 @@
       }
     }
     try { window.PStudioResources?.remove?.('binary-asset', key, { reason: 'asset-removed' }); } catch (_) {}
+    try { window.dispatchEvent(new CustomEvent('pstudio-asset-removed', { detail: { name: key } })); } catch (_) {}
     return true;
   }
 
