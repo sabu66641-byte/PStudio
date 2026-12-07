@@ -90,8 +90,8 @@ test('frame pacing changes resolution only through a verified trial and never ch
   assert.match(controller,/source==='frame-interval-fallback'/);
   assert.match(controller,/dynamicResolutionTrialVerifier\?\.begin\?\./);
   assert.match(controller,/dynamicResolutionTrialVerifier\?\.observe\?\./);
-  assert.match(controller,/trial\.status==='improved'/);
-  assert.match(controller,/trial\.status==='ineffective'/);
+  assert.match(controller,/trial?.status==='improved'/);
+  assert.match(controller,/trial?.status==='ineffective'/);
   assert.match(controller,/validationRequired:source==='frame-interval-fallback'/);
   assert.match(controller,/restoreScale=Number\(trial\.beforeScale\)/);
   assert.doesNotMatch(controller,/qualityAOEnabled|ssrEnabled|volumetricCloudsEnabled|volumetricFogEnabled/);
@@ -1627,7 +1627,7 @@ test('GENESIS river capital builds a dense Japanese city around a true river, mo
   assert.ok(renderer.includes('const skyLanternCount=320'));
   assert.ok(renderer.includes('mesh.castShadow=batch.material!==materials.roofTile&&!tinyBox&&!thinCylinder'));
   assert.ok(renderer.includes('mesh.castShadow=geometry===trunkGeometry'));
-  assert.ok(html.includes('20261201-pgei-webgpu-ownership-guard-v1'));
+  assert.ok(html.includes('20261207-device-content-parity-v1'));
 });
 
 test('TSL PBR conversion preserves legacy GLSL-hook materials instead of silently dropping custom shading',()=>{
@@ -1640,7 +1640,7 @@ test('TSL PBR conversion preserves legacy GLSL-hook materials instead of silentl
 });
 
 test('quality-selector and rendering script updates use fresh cache-busting versions',()=>{
-  assert.ok(html.includes('/static/pstudio_3d_engine.js?v=20261201-pgei-webgpu-ownership-guard-v1'));
+  assert.ok(html.includes('/static/pstudio_3d_engine.js?v=20261207-device-content-parity-v1'));
   assert.ok(html.includes('/static/pstudio_genesis_environment.js?v=20261127-genesis-snap-v2'));
   assert.ok(html.includes('/static/pstudio_engine.js?v=20261201-pgei-visual-integration-v1'));
   assert.ok(html.includes('/static/pstudio_environment_fx.js?v=20261126-natural-clouds-v2'));
