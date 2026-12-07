@@ -7,6 +7,7 @@ HTTP / HTTPS / JSON / Headers / Async
 """
 
 import asyncio
+import http.client
 import json
 import math
 import socket
@@ -81,7 +82,7 @@ def _connect_pinned_socket(host, port, timeout, source_address, pinned_addresses
     raise OSError("No validated destination address was available.")
 
 
-class _PinnedHTTPConnection(__import__("http.client", fromlist=["HTTPConnection"]).HTTPConnection):
+class _PinnedHTTPConnection(http.client.HTTPConnection):
     def __init__(self, host, timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
                  pstudio_pinned_addresses=None, **kwargs):
         super().__init__(host, timeout=timeout, **kwargs)
@@ -96,7 +97,7 @@ class _PinnedHTTPConnection(__import__("http.client", fromlist=["HTTPConnection"
             self._tunnel()
 
 
-class _PinnedHTTPSConnection(__import__("http.client", fromlist=["HTTPSConnection"]).HTTPSConnection):
+class _PinnedHTTPSConnection(http.client.HTTPSConnection):
     def __init__(self, host, timeout=socket._GLOBAL_DEFAULT_TIMEOUT,
                  pstudio_pinned_addresses=None, **kwargs):
         super().__init__(host, timeout=timeout, **kwargs)
