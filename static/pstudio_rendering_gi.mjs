@@ -9,6 +9,14 @@ const DEFAULT_PROBE_HALF_LIFE_MS = 240;
 const DEFAULT_FADE_HALF_LIFE_MS = 320;
 const DEFAULT_PROBE_MARGIN = 0.75;
 
+const SH_COEFFICIENT_LIMIT = 10000;
+
+function finiteSHCoefficient(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Math.max(-SH_COEFFICIENT_LIMIT, Math.min(SH_COEFFICIENT_LIMIT, number));
+}
+
 export function dynamicProbeCaptureIntervalMs(renderMs, gpuFresh) {
   const ms = Number(renderMs);
   if (!Number.isFinite(ms) || ms < 0) return 900;
@@ -133,8 +141,8 @@ export function blendSHCoefficients(
   if (elapsed <= 0) return 0;
   const alpha = 1 - Math.exp((-Math.LN2 * elapsed) / halfLife);
   for (let i = 0; i < 27; i += 1) {
-    const current = Number(target[i]) || 0;
-    const next = Number(incoming[i]) || 0;
+    const current = finiteSHCoefficient(target[i]);
+    const next = finiteSHCoefficient(incoming[i]);
     target[i] = current + ((next - current) * alpha);
   }
   return alpha;
@@ -157,7 +165,7 @@ export function decaySHCoefficients(
   const factor = Math.exp((-Math.LN2 * elapsed) / halfLife);
   let maxAbs = 0;
   for (let i = 0; i < 27; i += 1) {
-    const value = (Number(coefficients[i]) || 0) * factor;
+    const value = finiteSHCoefficient(coefficients[i]) * factor;
     coefficients[i] = value;
     maxAbs = Math.max(maxAbs, Math.abs(value));
   }
