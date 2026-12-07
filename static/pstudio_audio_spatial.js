@@ -102,7 +102,7 @@
     if (!state) return false;
     if (graph.spatial !== true) {
       try { graph.source.disconnect(); } catch (_) {}
-      graph.source.connect(masterGain);
+      graph.source.connect(graph.panner);
       graph.panner.connect(masterGain);
       graph.spatial = true;
     }
