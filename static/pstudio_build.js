@@ -270,6 +270,12 @@
     let assetIndex = 0;
     for (const asset of exportedAssets) {
       if(!asset||typeof asset.name!=='string'||!asset.name.trim())throw new Error('The project contains an asset with missing metadata.');
+      // Small image/audio imports are already embedded as data URLs in the project manifest.
+      if(typeof asset.data==='string'&&asset.data.startsWith('data:')){
+        asset.storage='inline';
+        asset.size=Number(asset.size)||Math.ceil(asset.data.length*0.75);
+        continue;
+      }
       const blob = await window.PStudioAssetStore.get(asset.name, { cache: false });
       if (!blob) throw new Error('Missing project asset in persistent storage: ' + asset.name);
       const relativePath = safeAssetFilename(asset.name, ++assetIndex);
