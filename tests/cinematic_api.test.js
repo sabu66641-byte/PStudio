@@ -88,8 +88,8 @@ test('God Rays uses the active light, precedes OutputPass, and safely falls back
   assert.match(renderer, /setGodRays:\(enabled,intensity=1\)/);
 });
 
-test('the Scene API help and technical docs describe all four cinematic calls', () => {
-  for (const name of ['camera_shake', 'set_time_scale', 'draw_trail', 'set_god_rays']) {
+test('the Scene API help and technical docs describe all five cinematic calls', () => {
+  for (const name of ['camera_shake', 'set_time_scale', 'draw_trail', 'set_god_rays', 'set_color_grading']) {
     assert.ok(html.includes(name), name + ' in Inspector API help');
     assert.ok(readme.includes(name), name + ' in README');
     assert.ok(architecture.includes(name), name + ' in architecture guide');
