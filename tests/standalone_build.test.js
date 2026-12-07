@@ -99,9 +99,32 @@ test('standalone player uses prevalidated browser ASTs and does not require edit
   assert.ok(editorHTML.includes('window.PStudioBuild?.exportStandalone?.()'));
   assert.ok(editorHTML.includes('id="asset-storage-info"'));
   assert.ok(editorHTML.includes('value!==null&&value!==undefined'));
-  assert.ok(editorHTML.includes('pstudio_assets.js?v=20261121-step5-opfs2'));
-  assert.ok(editorHTML.includes('pstudio_build.js?v=20261121-step5-build2'));
+  assert.ok(editorHTML.includes('/static/pstudio_assets.js</script>'));
+  assert.ok(editorHTML.includes('pstudio_build.js?v=20261207-opfs-standalone-build-v1'));
   assert.doesNotMatch(playerHTML, /ide-shell|editor-panel|inspector-content/);
+});
+
+test('standalone runtime bundles the current PStudio renderer, 2D and ECS module set', () => {
+  const required = [
+    'pstudio_events.js','pstudio_platform.js','pstudio_jobs.js','pstudio_resources.js',
+    'pstudio_physics.js','pstudio_2d.js','pstudio_gameplay.js','pstudio_game_ui.js',
+    'pstudio_rendering_budget.js','pstudio_rendering_environment.js','pstudio_environment_fx.js',
+    'pstudio_scene_environment.js','pstudio_genesis_environment.js','pstudio_3d_engine.js',
+    'pstudio_engine.js','pstudio_modules.js','pstudio_ecs.js','pstudio_ecs_time.js',
+    'pstudio_ecs_script.js','pstudio_ecs_ui.js','pstudio_ecs_modules.js','pstudio_ecs_input.js',
+    'pstudio_ecs_collision.js','pstudio_ecs_audio.js','pstudio_ecs_physics.js',
+    'pstudio_ecs_gameplay.js','pstudio_ecs_rendering.js','pstudio_ecs_streaming.js',
+    'pstudio_ecs_visualfx.js','pstudio_ecs_materials.js','pstudio_ecs_scene.js',
+    'pstudio_gltf_worker.js'
+  ];
+  for (const name of required) {
+    assert.ok(buildSource.includes("'" + name + "'"), 'build archive includes ' + name);
+    assert.ok(playerSource.includes("'" + name + "'"), 'player loads ' + name);
+    assert.ok(fs.existsSync(path.join(root,'static',name)), 'runtime source exists: ' + name);
+  }
+  assert.match(playerHTML,/three@0\.187\.0/);
+  assert.match(playerSource,/THREE\.REVISION\)!=='187'/);
+  assert.match(playerSource,/three-mesh-bvh@0\.9\.18/);
 });
 
 test('standalone page includes touch controls and the 3D renderer resolves workers relative to package root', () => {
