@@ -158,7 +158,7 @@ Do not convert an UNVERIFIED item into a confirmed vulnerability without evidenc
 78. Replication authority, prediction, reconciliation, and transport security are future work.
 79. The full Audio Mixer is not implemented.
 80. Spatial audio, buses, effects, automation, and platform parity remain incomplete.
-81. General-purpose physics coverage is incomplete.
+81. General-purpose physics coverage remains incomplete. PR #155 (merged 2026-12-07 as `3d3ca4729bc2273469064b8090ba87ef0f353e06`) adds PS-accessible 2D Box, Circle, Capsule and strictly convex Polygon bodies, deterministic spatial-hash broadphase, convex SAT narrowphase, mutual category/mask filtering, sensors, fixed-step response and bounded counters. CI passed 934 Node/Python integration tests plus PGEI browser comparison/rollback and Windows/macOS adapter builds on the exact latest PR head. This closes the missing 2D collider shape-family slice only; the 2D solver has no angular dynamics, arbitrary concave decomposition, general CCD or joints, and the separate 3D path remains character-focused rather than a general rigid-body solver.
 82. Continuous collision detection needs additional coverage.
 83. Joint/constraint support is incomplete.
 84. Deformable-mesh physics is incomplete.
@@ -298,3 +298,18 @@ PR #146 was merged on 2026-12-07 as `644b3d361397dc5c7708ba655009c90bbbdf76cf`. 
 The Phase 11 PVCS / Phase 12 PGEI status remains partial: the roadmap records 70% / 55% at repository/API scope. The default editor renderer remains the Three.js/WebGL2 compatibility path. No visual-parity, device-wide performance-superiority or full feature-parity claim is authorized by the Studio smoke test.
 
 The live Render P0-04 discrepancy remains open: the effective service-level Start Command is `python app.py`, not the repository Procfile's Gunicorn command. The service setting and live workload acceptance require an explicitly selected Render workspace, a reviewed configuration change, a successful deploy and populated load-test evidence.
+
+
+## 2026-12-07 — 2D rigid-body shape acceptance
+
+PR #155 is merged at `3d3ca4729bc2273469064b8090ba87ef0f353e06`. The exact head passed all five required checks: repository tests, PGEI standalone tests, PGEI browser comparison/rollback, Windows D3D12 adapter compile, and macOS Metal adapter compile. The repository test job reports 934 tests passed, zero failed.
+
+Verified feature scope:
+- Existing named Box API remains backward compatible.
+- Added PS constructors for Circle, Capsule and convex Polygon.
+- Strict 3–32 vertex polygon input validation rejects malformed, degenerate, concave, collinear, adjacent-duplicate and self-intersecting boundaries; unknown shape identifiers are rejected.
+- Capsule ends use a bounded polygonal approximation (eight segments per semicircle).
+- Shape-specific SAT contact handling participates in the deterministic fixed-step world, spatial hash, sensor events and mutual collision filters.
+- Coincident circle centers resolve with a stable normal; a failed named-body replacement restores the previous valid body.
+
+Do not infer full physics completion from this merge. Items 81–83 remain open at the general-purpose level: angular dynamics, broad continuous collision detection, joint/constraint solving and broader solver validation are still outside the implemented contract.
