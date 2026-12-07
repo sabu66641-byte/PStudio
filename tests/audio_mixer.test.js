@@ -81,3 +81,14 @@ test('forget and clear release mixer tracking without mutating playback objects'
   assert.equal(mixer.getState().masterVolume, 1);
   assert.equal(mixer.getState().busVolumes.ambience, 1);
 });
+
+test('engine service exposes the mixer and releases naturally ended audio records', () => {
+  const engine = fs.readFileSync('static/pstudio_engine.js', 'utf8');
+  const html = fs.readFileSync('templates/index.html', 'utf8');
+  assert.ok(html.indexOf('pstudio_audio_mixer.js') < html.indexOf('pstudio_engine.js'),
+    'the mixer must load before the game runtime publishes the Audio service');
+  for (const method of ['setMasterVolume', 'setBusVolume', 'setOwnerBus', 'clearOwnerBus', 'getMixerState']) {
+    assert.ok(engine.includes(method), method + ' is exposed by PStudioAudioService');
+  }
+  assert.match(engine, /PStudioAudioMixer\?\.forget\?\.\(ownerId,audio\)/);
+});
