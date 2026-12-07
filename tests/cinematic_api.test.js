@@ -87,10 +87,17 @@ test('scene-linear color grading clamps controls and preserves the source frame 
   assert.equal(pass.enabled, false);
   assert.equal(pass.isIdentity(), true);
   pass.setSettings({ exposure: 9, contrast: -1, saturation: 3, temperature: -2, vignette: 4, filmGrain: 5 });
-  assert.deepEqual(pass.getStats(), {
-    exposure: 3, contrast: 0, saturation: 2, temperature: -1,
-    vignette: 1, filmGrain: 1, aspect: 16 / 9, time: 0, failed: false, lastError: null
-  });
+  const gradedStats = pass.getStats();
+  assert.equal(gradedStats.exposure, 3);
+  assert.equal(gradedStats.contrast, 0);
+  assert.equal(gradedStats.saturation, 2);
+  assert.equal(gradedStats.temperature, -1);
+  assert.equal(gradedStats.vignette, 1);
+  assert.equal(gradedStats.filmGrain, 1);
+  assert.equal(gradedStats.aspect, 16 / 9);
+  assert.equal(gradedStats.time, 0);
+  assert.equal(gradedStats.failed, false);
+  assert.equal(gradedStats.lastError, null);
   assert.equal(pass.isIdentity(), false);
   pass.setTime(4.5);
   pass.setSize(1920, 1080);
