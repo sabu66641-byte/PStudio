@@ -23,8 +23,8 @@
   let productionPendingRenderRevision = 0;
   let rendererInitializationFailed=false;
   let postProcessingFailed=false,postProcessingFailureReason='';
-  let composer=null,bloomPass=null,ssaoPass=null,gtaoPass=null,ssrPass=null,outputPass=null,taaPass=null,smaaPass=null,volumetricFogPass=null,volumetricCloudPass=null,contactShadowPass=null,godRaysPass=null;
-  let bloomEnabled=false,ssaoEnabled=false,bloomStrength=0.45,volumetricFogEnabled=false,volumetricCloudsEnabled=false,contactShadowsEnabled=false,contactShadowsRequested=null,temporalAAEnabled=false,godRaysEnabled=false,godRaysFallbackEnabled=false,godRaysIntensity=0;
+  let composer=null,bloomPass=null,ssaoPass=null,gtaoPass=null,ssrPass=null,outputPass=null,taaPass=null,smaaPass=null,volumetricFogPass=null,volumetricCloudPass=null,contactShadowPass=null,godRaysPass=null,colorGradingPass=null;
+  let bloomEnabled=false,ssaoEnabled=false,bloomStrength=0.45,volumetricFogEnabled=false,volumetricCloudsEnabled=false,contactShadowsEnabled=false,contactShadowsRequested=null,temporalAAEnabled=false,godRaysEnabled=false,godRaysFallbackEnabled=false,godRaysIntensity=0,colorGradingEnabled=false,colorGradingSettings={exposure:0,contrast:1,saturation:1,temperature:0,vignette:0,filmGrain:0};
   function readSavedQualityPreset(){
     try{
       const saved=window.localStorage?.getItem('pstudio-render-quality')||'auto';
@@ -649,6 +649,7 @@
       if(FX.UnrealBloomPass){bloomPass=new FX.UnrealBloomPass(new T.Vector2(Math.max(1,canvas.clientWidth),Math.max(1,canvas.clientHeight)),bloomStrength,0.35,0.84);bloomPass.enabled=false;composer.addPass(bloomPass);}
       volumetricCloudPass=window.PStudioEnvironmentFX?.createVolumetricCloudPass?.(FX,T)||null;if(volumetricCloudPass){volumetricCloudPass.enabled=false;composer.addPass(volumetricCloudPass);}
 godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godRaysPass){godRaysPass.enabled=false;composer.addPass(godRaysPass);}
+      colorGradingPass=window.PStudioEnvironmentFX?.createColorGradingPass?.(FX,T)||null;if(colorGradingPass){colorGradingPass.enabled=false;colorGradingPass.setSettings?.(colorGradingSettings);composer.addPass(colorGradingPass);}
       outputPass=new FX.OutputPass();composer.addPass(outputPass);
       instrumentPVCSComposerPasses();
     }
@@ -2040,7 +2041,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
     }
     const solarBloomActive=(qualityPreset==='high'||qualityPreset==='maximum'||qualityPreset==='ultra')&&sunGlareStrength>0.01;
     const lunarBloomActive=(qualityPreset==='high'||qualityPreset==='maximum'||qualityPreset==='ultra')&&moonGlareStrength>0.01;
-    const pvcsPostProcessingPathActive=!postProcessingFailed&&composer&&(bloomEnabled||solarBloomActive||lunarBloomActive||ssaoEnabled||ssrEnabled||volumetricFogEnabled||volumetricCloudsEnabled||contactShadowsEnabled||godRaysEnabled||godRaysFallbackEnabled||!!taaPass?.enabled||!!smaaPass?.enabled);
+    const pvcsPostProcessingPathActive=!postProcessingFailed&&composer&&(bloomEnabled||solarBloomActive||lunarBloomActive||ssaoEnabled||ssrEnabled||volumetricFogEnabled||volumetricCloudsEnabled||contactShadowsEnabled||godRaysEnabled||godRaysFallbackEnabled||colorGradingEnabled||!!taaPass?.enabled||!!smaaPass?.enabled);
     renderer.info?.reset?.();pollGpuTimerQueries();
     // GPU timer samples only a render path that this frame will execute; individual composer passes remain CPU-only.
     const stageGpuSampleTurn=pvcsMonitoringEnabled&&!!gpuTimerGl&&!!gpuTimerExtension&&(pvcsGpuStageSampleCursor%4===0);
@@ -2105,6 +2106,14 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
             u.uLightPosition.value.set(sunScreen.x*0.5+0.5,sunScreen.y*0.5+0.5);
             u.uIntensity.value=godRaysIntensity;
           });
+        }
+        if(colorGradingPass){
+          colorGradingPass.enabled=!!(colorGradingEnabled&&!memorySafetyApplied&&!colorGradingPass.failed);
+          if(colorGradingPass.enabled){
+            colorGradingPass.setSettings?.(colorGradingSettings);
+            colorGradingPass.setTime?.(particleClock);
+            colorGradingPass.setSize?.(canvas.clientWidth,canvas.clientHeight);
+          }
         }
         try{
           if(pvcsMonitoringEnabled)measurePVCSStage('post-processing',()=>composer.render());
@@ -8746,6 +8755,39 @@ void main(){
     frameObject,
     adjustZoom:adjustCameraZoom,
     cameraShake:triggerCameraShake,
+    setColorGrading:(exposure=0,contrast=1,saturation=1,temperature=0,vignette=0,filmGrain=0)=>{
+      const bounded=(value,min,max,fallback)=>{
+        const number=Number(value);
+        return Math.max(min,Math.min(max,Number.isFinite(number)?number:fallback));
+      };
+      colorGradingSettings={
+        exposure:bounded(exposure,-3,3,0),
+        contrast:bounded(contrast,0,2,1),
+        saturation:bounded(saturation,0,2,1),
+        temperature:bounded(temperature,-1,1,0),
+        vignette:bounded(vignette,0,1,0),
+        filmGrain:bounded(filmGrain,0,1,0)
+      };
+      const identity=colorGradingSettings.exposure===0&&colorGradingSettings.contrast===1&&
+        colorGradingSettings.saturation===1&&colorGradingSettings.temperature===0&&
+        colorGradingSettings.vignette===0&&colorGradingSettings.filmGrain===0;
+      if(productionRendererBridge?.getState?.().backend==='webgpu'){
+        const accepted=productionRendererBridge.setColorGrading?.(identity?false:colorGradingSettings)===true;
+        colorGradingEnabled=accepted&&!identity;
+        return{enabled:colorGradingEnabled,available:accepted,backend:'webgpu-tsl',
+          settings:{...colorGradingSettings},
+          reason:accepted?null:'The active PGEI TSL graph could not accept color grading.'};
+      }
+      resetPostProcessingFailure();
+      if(!renderer&&window.THREE)ensureRenderer();
+      if(!colorGradingPass)return{enabled:false,available:false,settings:{...colorGradingSettings},reason:'The WebGL2 color-grading pass is unavailable.'};
+      colorGradingPass.resetFailure?.();
+      colorGradingPass.setSettings?.(colorGradingSettings);
+      colorGradingEnabled=!!(!identity&&!memorySafetyApplied);
+      colorGradingPass.enabled=colorGradingEnabled;
+      if(renderer&&scene&&camera)drawFrame();
+      return{enabled:colorGradingEnabled,available:true,failed:!!colorGradingPass.failed,backend:'webgl2',settings:{...colorGradingSettings}};
+    },
     setGodRays:(enabled,intensity=1)=>{
       resetPostProcessingFailure();
       const requested=!!enabled;
