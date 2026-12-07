@@ -116,6 +116,7 @@ test('SpatialHash2D returns unique deterministic candidate pairs including large
   assert.equal(pairs.map(pair => pair.join(':')).join(','), '0:1,0:2,1:2,2:3');
 });
 test('SpatialHash2D skips static-static pairs while preserving movable and oversized contacts', () => {
+  const { SpatialHash2D } = load2D();
   const hash = new SpatialHash2D({ cellSize: 16, maxCellsPerBounds: 1 });
   const items = [
     { type: 'static', bounds: { x: 0, y: 0, w: 64, h: 64 } },
