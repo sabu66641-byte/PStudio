@@ -15,6 +15,7 @@
   const commandEntities = new Set();
   const activeSpatialOwners = new Set();
   const pendingRequests = [];
+  const AUDIO_BUSES = Object.freeze(['music', 'sfx', 'ui', 'ambience', 'voice']);
   let sequence = 0;
 
   function clamp01(value, fallback = 1) {
@@ -45,7 +46,8 @@
       spatial: value.spatial === true,
       minDistance,
       maxDistance,
-      rolloff: Number.isFinite(rolloff) ? Math.max(0, Math.min(10, rolloff)) : 1
+      rolloff: Number.isFinite(rolloff) ? Math.max(0, Math.min(10, rolloff)) : 1,
+      bus: AUDIO_BUSES.includes(String(value.bus || '').toLowerCase()) ? String(value.bus).toLowerCase() : 'sfx'
     };
   }
 
@@ -66,9 +68,10 @@
           spatial: { type: 'boolean', default: false, label: 'Spatial audio' },
           minDistance: { type: 'number', min: 0.1, max: 10000, default: 1, label: 'Reference distance' },
           maxDistance: { type: 'number', min: 1, max: 100000, default: 100, label: 'Maximum distance' },
-          rolloff: { type: 'number', min: 0, max: 10, default: 1, label: 'Distance rolloff' }
+          rolloff: { type: 'number', min: 0, max: 10, default: 1, label: 'Distance rolloff' },
+          bus: { type: 'string', default: 'sfx', label: 'Audio bus' }
         },
-        create: () => ({ enabled: true, muted: false, volume: 1, spatial: false, minDistance: 1, maxDistance: 100, rolloff: 1 })
+        create: () => ({ enabled: true, muted: false, volume: 1, spatial: false, minDistance: 1, maxDistance: 100, rolloff: 1, bus: 'sfx' })
       });
     } else if (ecs.getComponentDefinition(TYPES.AudioEmitter)?.source !== SOURCE) {
       throw new Error('ECS Component name conflict: ' + TYPES.AudioEmitter);
@@ -177,6 +180,7 @@
     const value = normalizeEmitter(options);
     if (ecs.hasComponent(entity, TYPES.AudioEmitter)) ecs.setComponent(entity, TYPES.AudioEmitter, value);
     else ecs.addComponent(entity, TYPES.AudioEmitter, value);
+    window.PStudioAudioService?.setOwnerBus?.(String(ownerId), value.bus);
     if (!value.spatial) {
       activeSpatialOwners.delete(String(ownerId));
       window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
@@ -191,7 +195,8 @@
       spatial: data.spatial === true,
       minDistance: Number(data.minDistance) || 1,
       maxDistance: Number(data.maxDistance) || 100,
-      rolloff: Number(data.rolloff) || 0
+      rolloff: Number(data.rolloff) || 0,
+      bus: AUDIO_BUSES.includes(String(data.bus || '').toLowerCase()) ? String(data.bus).toLowerCase() : 'sfx'
     }) : null;
   }
 
@@ -200,6 +205,7 @@
     if (entity === null || !ecs.hasComponent(entity, TYPES.AudioEmitter)) return false;
     activeSpatialOwners.delete(String(ownerId));
     window.PStudioAudioService?.clearSpatialPosition?.(String(ownerId));
+    window.PStudioAudioService?.clearOwnerBus?.(String(ownerId));
     return ecs.removeComponent(entity, TYPES.AudioEmitter);
   }
 
@@ -322,7 +328,7 @@
   dispatchCommands();
 
   window.PStudioECSAudio = Object.freeze({
-    version: '1.1.0',
+    version: '1.2.0',
     componentTypes: Object.values(TYPES),
     play, stop, setVolume,
     attachEmitter, getEmitter, detachEmitter, updateSpatial,
