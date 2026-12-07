@@ -1457,7 +1457,13 @@ function callBuiltin(c, name, a) {
       stop:stopOwnerSound,
       setVolume:setOwnerSoundVolume,
       setListenerPosition:(position,forward,up)=>window.PStudioSpatialAudio?.setListenerPosition?.(position,forward,up)??false,
-      setSpatialPosition:(ownerId,position,settings)=>window.PStudioSpatialAudio?.setEmitterPosition?.(ownerId,position,settings)??false,
+      setSpatialPosition:(ownerId,position,settings)=>{
+        const result=window.PStudioSpatialAudio?.setEmitterPosition?.(ownerId,position,settings)??false;
+        for(const audio of ownerAudio.get(String(ownerId))?.values()||[]){
+          window.PStudioSpatialAudio?.connect?.(ownerId,audio,{...settings,position})?.catch?.(()=>{});
+        }
+        return result;
+      },
       clearSpatialPosition:ownerId=>window.PStudioSpatialAudio?.clearEmitterPosition?.(ownerId)??false,
       hasSound:(ownerId,name)=>!!ownerAudio.get(String(ownerId))?.has(String(name)),
       hasAsset:name=>{
