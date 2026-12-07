@@ -35,8 +35,9 @@
   function track(ownerId, audio, baseVolume = 1, requestedBus = 'sfx') {
     if (!audio || typeof audio !== 'object') return false;
     const key = String(ownerId);
-    const bus = ownerBuses.get(key) || normalizeBus(requestedBus);
-    const record = { audio, baseVolume: clampGain(baseVolume, 1), bus };
+    const defaultBus = normalizeBus(requestedBus);
+    const bus = ownerBuses.get(key) || defaultBus;
+    const record = { audio, baseVolume: clampGain(baseVolume, 1), defaultBus, bus };
     ownerMap(key, true).set(audio, record);
     applyRecord(record);
     return true;
@@ -102,7 +103,7 @@
     const sounds = ownerMap(key);
     if (sounds) {
       for (const record of sounds.values()) {
-        record.bus = normalizeBus('sfx');
+        record.bus = record.defaultBus;
         applyRecord(record);
       }
     }
