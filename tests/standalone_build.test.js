@@ -119,9 +119,10 @@ test('standalone runtime bundles the current PStudio renderer, 2D and ECS module
   ];
   for (const name of required) {
     assert.ok(buildSource.includes("'" + name + "'"), 'build archive includes ' + name);
-    assert.ok(playerSource.includes("'" + name + "'"), 'player loads ' + name);
+    if(name!=='pstudio_gltf_worker.js')assert.ok(playerSource.includes("'" + name + "'"), 'player loads ' + name);
     assert.ok(fs.existsSync(path.join(root,'static',name)), 'runtime source exists: ' + name);
   }
+  assert.ok(renderer.includes("new URL((window.PStudioStaticBase||'/static/')+'pstudio_gltf_worker.js',document.baseURI)"));
   assert.match(playerHTML,/three@0\.187\.0/);
   assert.match(playerSource,/THREE\.REVISION\)!=='187'/);
   assert.match(playerSource,/three-mesh-bvh@0\.9\.18/);
