@@ -663,7 +663,18 @@ func update(dt)
 
 The audio asset must already be imported into the project. `play_sound(name, volume, loop)` plays it for the calling Game Object; `stop_sound(name)` stops that owner's sound and `set_sound_volume(name, volume)` changes its volume. Browser autoplay restrictions can still prevent playback until the user interacts with the page.
 
-Attach an `AudioEmitter` component to a Scene Object to configure `spatial`, `minDistance`, `maxDistance` and `rolloff`. With spatial mode enabled, the active 3D camera supplies the listener pose and the Scene Object supplies the emitter's world position. Browsers with a running Web Audio context use an HRTF panner and inverse-distance attenuation; browsers where Web Audio is unavailable or cannot be unlocked retain native HTMLAudio playback as a 2D fallback. This is spatial positioning, not yet a full mixer: environmental occlusion, convolution reverb, DSP effect routing and authored audio buses remain separate work.
+Attach an `AudioEmitter` component to a Scene Object to configure `spatial`, `minDistance`, `maxDistance`, `rolloff` and one of the `music`, `sfx`, `ui`, `ambience` or `voice` buses. With spatial mode enabled, the active 3D camera supplies the listener pose and the Scene Object supplies the emitter's world position. Browsers with a running Web Audio context use an HRTF panner and inverse-distance attenuation; browsers where Web Audio is unavailable or cannot be unlocked retain native HTMLAudio playback as a 2D fallback.
+
+The browser audio service now includes software master and category-bus gain controls. Existing and newly playing sounds are updated when the master or a bus gain changes; per-sound volume, an emitter's selected bus and an asset's default bus are kept separate. For tools or editor integrations, use:
+
+```js
+PStudioAudioService.setMasterVolume(0.8);
+PStudioAudioService.setBusVolume('music', 0.5);
+PStudioAudioService.setOwnerBus('npc-01', 'voice');
+console.log(PStudioAudioService.getMixerState());
+```
+
+This provides gain staging and bus assignment, not a complete DSP mixer. Convolution reverb, EQ, effect chains, automation, snapshots, occlusion and audio-zone routing remain separate capabilities. Platform audio quality and latency still require browser/device testing.
 
 ## Rendering Engine 1.9 — Worker inspection and staged GPU startup
 
