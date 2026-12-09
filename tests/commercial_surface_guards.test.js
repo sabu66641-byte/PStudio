@@ -25,9 +25,29 @@ test('commercial pages never replace the editor or open a purchase surface on st
   const plans = sectionBetween(template, 'id="page-plans"', 'id="page-support"');
   assert.doesNotMatch(plans, /class="[^"]*(?:active|modal|overlay)[^"]*"/i);
   assert.doesNotMatch(plans, /(?:stripe|checkout\.session|payment-intent|subscribe-now|purchase-now)/i);
-  assert.doesNotMatch(plans, /<button\b|<a\b[^>]*href=/i);
+  assert.doesNotMatch(plans, /<button\b(?![^>]*data-billing-period=)/i);
+  assert.doesNotMatch(plans, /<a\b[^>]*href=/i);
   assert.match(plans, /オンライン購入は準備中/);
   assert.match(plans, /購入機能、決済事業者、返金・解約条件/);
+});
+
+test('Plans page switches monthly and annual price displays without exposing checkout actions', () => {
+  const plans = sectionBetween(template, 'id="page-plans"', 'id="page-support"');
+  assert.match(plans, /role="group" aria-labelledby="pricing-billing-label"/);
+  assert.match(plans, /data-billing-period="monthly" aria-pressed="true"/);
+  assert.match(plans, /data-billing-period="annual" aria-pressed="false"/);
+  assert.match(plans, /data-monthly-price="¥1,000" data-monthly-suffix="\/月" data-annual-price="¥12,000" data-annual-suffix="\/年"/);
+  assert.match(plans, /data-monthly-price="¥1,500" data-monthly-suffix="\/月" data-annual-price="¥14,400" data-annual-suffix="\/年"/);
+  assert.match(plans, /data-monthly-price="¥300" data-monthly-suffix="\/月" data-annual-price="¥3,600" data-annual-suffix="\/年"/);
+  assert.match(plans, /data-pricing-annual-only hidden/);
+
+  const handler = sectionBetween(template, 'const root = document.getElementById("page-plans")', '</script>');
+  assert.match(handler, /function setBillingPeriod\(period\)/);
+  assert.match(handler, /price\.dataset\.annualPrice/);
+  assert.match(handler, /button\.setAttribute\("aria-pressed"/);
+  assert.match(handler, /summary\.hidden = annual/);
+  assert.match(handler, /item\.hidden = !annual/);
+  assert.doesNotMatch(handler, /fetch\(|XMLHttpRequest|checkout/i);
 });
 
 test('published plan labels and annual prices match the approved price schedule', () => {
