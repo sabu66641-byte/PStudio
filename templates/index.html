@@ -258,17 +258,16 @@
 #page-plans>.page-description{max-width:760px;margin-bottom:18px;line-height:1.8}
 .pricing-status{margin-bottom:18px;padding:6px 10px}
 .pricing-billing-control{gap:10px 14px;margin-bottom:22px}
-.pricing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.pricing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:20px;align-items:stretch}
 .pricing-card{min-width:0;display:flex;flex-direction:column;gap:13px;padding:22px}
 .pricing-card p{line-height:1.75}
 .pricing-card ul,.pricing-feature-list{line-height:1.75}
 .pricing-feature-heading{margin-top:4px}
 .pricing-plan-note{margin-top:8px;padding-top:12px;line-height:1.7}
 .pricing-donation{margin:0;min-width:0}
-.pricing-donation h2{font-size:16px}
 .pricing-donation p{margin:0;color:#c5cfdb;line-height:1.65}
 .pricing-footer-note{margin:18px 0 28px}
-@media(max-width:700px){#page-plans{padding:20px 14px}.pricing-grid{grid-template-columns:1fr;gap:14px}.pricing-card{padding:15px}}
+@media(max-width:700px){#page-plans{padding:20px 14px}.pricing-grid{grid-template-columns:1fr;grid-auto-rows:auto;gap:14px}.pricing-card{padding:15px}}
 .pricing-name{font-size:16px;font-weight:800;letter-spacing:.02em}
 .pricing-price{font-size:30px;font-weight:800;letter-spacing:-.035em;line-height:1.2}
 .pricing-price span{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}
