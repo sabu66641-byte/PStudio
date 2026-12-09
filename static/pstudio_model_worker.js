@@ -123,8 +123,9 @@ async function inspectGLB(file) {
   if (bufferDescriptors.length && !bufferDescriptors[0].uri && !binLength) {
     fail('内部バッファに対応するBINチャンクがありません。');
   }
-  if (declaredBuffer > binLength || binLength - declaredBuffer > 3) {
-    if (binLength || declaredBuffer) fail('BINチャンクとbuffers[0].byteLengthが一致しません。');
+  if (bufferDescriptors.length && !bufferDescriptors[0].uri &&
+      (declaredBuffer > binLength || binLength - declaredBuffer > 3)) {
+    fail('BINチャンクとbuffers[0].byteLengthが一致しません。');
   }
   const bufferViews = Array.isArray(jsonChunk.bufferViews) ? jsonChunk.bufferViews : [];
   if (bufferViews.length && !bufferDescriptors.length) fail('bufferViewが参照するbuffersがありません。');
