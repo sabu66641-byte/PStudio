@@ -116,7 +116,7 @@ test("Support and legal pages retain the original dark background with white rea
   assert.match(styles, /#page-support\{[^}]*background:var\(--bg\);color:var\(--text\)/);
   assert.match(styles, /\.legal-page\{[^}]*background:var\(--bg\);color:var\(--text\)/);
   assert.match(styles, /#page-support \.page-title[^}]*color:#f4f6f8/);
-  assert.match(styles, /#page-support .page-description[^}]*,\\.legal-page p,\\.legal-page li\\{color:#c4cbd4!important/);
+  assert.match(styles, /#page-support .page-description[^}]*,\.legal-page p,\.legal-page li\{color:#c4cbd4!important/);
   assert.match(styles, /#page-support,\.legal-page\{background:var\(--bg\)!important/);
 });
 
