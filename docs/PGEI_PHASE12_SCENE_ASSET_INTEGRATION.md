@@ -180,7 +180,7 @@ The current Draft PR adds the following bounded implementation slices without ch
 - This run reported mean absolute RGB difference `10.0188/255` and changed-pixel ratio `0.8705`. The existing CI gate is deliberately permissive (`meanAbsoluteDifference < 90`, `changedPixelRatio < 0.98`), so passing it proves the renderer is non-blank and within the current smoke-test envelope; it does **not** establish close visual parity. The large changed-pixel ratio remains a visible-difference task.
 - The minimal one-cube probe had luminance standard deviation `0.1111`; the PGEI frame mean luminance was `0.5419` versus `0.5697` for the Three.js reference. The static two-frame comparison returned difference `0`, which covers only that static test scene.
 - PVCS recorded a fresh `timestamp-query` GPU frame sample of approximately `138.97 ms` in this hosted CI environment. A reversible scale override resized the canvas and Render Graph from `754` to `603` pixels wide and restored both to `754`. This is not a cross-renderer performance win claim or a target-device benchmark.
-- The same run verified zero uncaptured WebGPU errors and zero device losses, exercised the rollback path for an unsupported water command, and restored the legacy canvas. Water rendering itself remains unsupported in that compatibility case and is correctly rejected/fallbacked rather than silently approximated.
+- The same calibration run verified zero uncaptured WebGPU errors and zero device losses and exercised the rollback path for a scene rejected by the then-current compatibility gate. That historical result predates the 2026-12-09 single-horizontal-plane water activation documented below; it is not evidence that the current water path is unavailable.
 - Remaining acceptance work includes tighter visual-difference thresholds, protected Nov 24 sky/GENESIS day-to-dusk-to-night comparisons, real water scenes, animated/GLTF/VFX compatibility, and Editor workflow parity. The legacy renderer remains the default.
 
 
@@ -194,3 +194,10 @@ Recovery is performed by creating a new backend / production session and asking 
 ## Direct PGEI water activation (2026-12-09)
 
 The independent WebGPU PS command renderer now enables the previously implemented water Render Graph for one horizontal planar surface. The path draws a separate water mask, derives scene depth, renders a reflected camera view, and composites refraction / Fresnel reflection / Beer-Lambert absorption / foam. It does not yet cover multiple reflectors or tilted surfaces; those remain preflight blockers. This does not change the default editor renderer or remove the existing GENESIS environment parity gate.
+
+
+## GLB worker boundary validation (2026-12-09)
+
+The dedicated GLTF parse worker now validates the complete GLB 2.0 container before invoking Three.js: exact declared total length, a single leading JSON chunk, an optional single BIN chunk in the second position, chunk count / size / alignment / end boundaries, and the JSON / BIN declared buffer length relationship. The worker also rejects external buffer or image URLs for this bundled GLB path, validates every bufferView against the declared internal buffer, and caps source files at 1 GiB and JSON at 32 MiB. The separate metadata inspection worker enforces matching buffer indices and safe integer offsets, and rejects textures larger than 16,384 pixels on either axis before allowing import.
+
+These are import-boundary checks, not a blanket claim that all glTF extensions, animations, compressed textures, or arbitrarily large scenes are supported. Unsupported extensions continue to be surfaced by the loader's compatibility report.
