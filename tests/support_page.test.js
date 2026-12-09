@@ -6,6 +6,7 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const template = fs.readFileSync(path.join(root, "templates", "index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.py"), "utf8");
+const styles = (template.match(/<style id="support-page-styles">([\s\S]*?)<\/style>/) || [])[1] || "";
 
 test("Plans has a dedicated header button beside the project backup control", () => {
   const backup = template.indexOf('class="project-backup-wrap"');
@@ -42,11 +43,11 @@ test("credits footer uses the requested order, monochrome typography and origina
     assert.ok(pos > last, label + " must follow the previous footer item");
     last = pos;
   }
-  assert.match(support, /support-credits-mark/);
+  assert.doesNotMatch(support, /support-credits-mark/);
   assert.match(support, /support-credits-word">PStudio</);
   assert.match(support, /Copyright © 2026 PStudio/);
   assert.doesNotMatch(support, /#b7a477|#b99e67|border-top|:before|Discord|@b5yw/);
-  assert.equal((template.match(/viewBox="0 0 48 48"/g) || []).length, 2, "header and footer must reuse the same square P mark");
+  assert.equal((template.match(/viewBox="0 0 48 48"/g) || []).length, 1, "only the original header cube mark remains");
 });
 
 test("legal pages have their own content, URLs, and browser history navigation", () => {
@@ -118,6 +119,8 @@ test("Support and legal pages retain the original dark background with white rea
   assert.match(styles, /#page-support \.page-title[^}]*color:#f4f6f8/);
   assert.match(styles, /#page-support .page-description[^}]*,\.legal-page p,\.legal-page li\{color:#c4cbd4!important/);
   assert.match(styles, /#page-support,\.legal-page\{background:var\(--bg\)!important/);
+  assert.match(styles, /\.support-credits\{background:var\(--bg\)!important/);
+  assert.match(styles, /\.support-credits-mark\{display:none!important\}/);
 });
 
 test("mobile menu is a labeled text button and Plan remains reachable in header and menu", () => {
@@ -125,6 +128,8 @@ test("mobile menu is a labeled text button and Plan remains reachable in header 
   const mobile = template.slice(template.indexOf('id="mobile-nav"'), template.indexOf("</div>", template.indexOf('id="mobile-nav"')));
   assert.match(header, /id="header-plan-button" onclick="showPage\('plans'\)">Plan/);
   assert.match(header, /aria-label="メニュー"[^>]*>メニュー<\/button>/);
+  assert.match(styles, /\.mobile-menu\{display:none;min-width:62px/);
+  assert.match(styles, /\.header-plan-button\{padding:0 13px;border:1px solid/);
   assert.ok(header.indexOf('project-backup-wrap') < header.indexOf('header-plan-button'));
   assert.match(mobile, /showPage\('plans'\)[^>]*>Plan<\/button>/);
 });
