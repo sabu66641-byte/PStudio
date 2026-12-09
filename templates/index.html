@@ -266,7 +266,18 @@
 .pricing-card-featured{border-color:#a1a1aa;box-shadow:inset 0 0 0 1px #a1a1aa22}
 .pricing-discount{color:#f4f4f5;font-size:12px;font-weight:800}
 .pricing-footer-note{margin:14px 0 24px;color:var(--muted);font-size:11px;line-height:1.75}
-@media(max-width:700px){.pricing-grid{grid-template-columns:1fr}.pricing-card{padding:15px}.pricing-price{font-size:27px}}
+.pricing-feature-heading{margin:2px 0 0;color:#e4e9f0;font-size:12px;font-weight:800;letter-spacing:.03em}
+.pricing-feature-list{margin:0;padding-left:19px;color:#c5cfdb;line-height:1.85}
+.pricing-feature-list li{padding-left:2px}
+.pricing-coming-soon{display:inline-flex;align-self:flex-start;padding:4px 8px;border:1px solid var(--line);border-radius:6px;color:var(--muted);font-size:10px;font-weight:700}
+.pricing-donation{margin-top:16px;padding:18px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.pricing-donation h2{margin:0 0 6px;font-size:16px}
+.pricing-donation p{margin:0;color:#c5cfdb;line-height:1.7}
+.pricing-donation-controls{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:14px}
+.pricing-donation-controls label{font-size:12px;font-weight:700;color:#d7e0eb}
+.pricing-donation-controls select{min-width:150px;min-height:38px;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#111820;color:var(--text)}
+.pricing-donation-state{font-size:11px;color:var(--muted)}
+@media(max-width:700px){.pricing-grid{grid-template-columns:1fr}.pricing-card{padding:15px}.pricing-price{font-size:27px}.pricing-donation{padding:15px}}
 
 </style>
 <style id="render-quality-control-styles">
@@ -1063,16 +1074,35 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
       <div class="pricing-name">Pro</div>
       <div class="pricing-price" data-monthly-price="¥1,000" data-monthly-suffix="/月" data-annual-price="¥12,000" data-annual-suffix="/年"><span class="pricing-price-value">¥1,000</span> <span class="pricing-price-period">/月</span></div>
       <div class="pricing-annual" data-pricing-annual-summary>年払い ¥12,000 / 年</div>
-      <p>制作・管理を効率化するための追加機能を提供する予定です。</p>
-      <div class="pricing-plan-note">年払い割引なし</div>
+      <span class="pricing-coming-soon">提供予定・現在は利用できません</span>
+      <div class="pricing-feature-heading">Proで追加される機能</div>
+      <ul class="pricing-feature-list">
+        <li>クラウドプロジェクト・アセット保存容量 5GB</li>
+        <li>複数端末間のプロジェクト同期</li>
+        <li>クラウドバックアップとプロジェクトの復元</li>
+        <li>実行ジョブの優先キューと拡張実行枠</li>
+        <li>対象となるWeb書き出しでPStudioロゴを非表示</li>
+      </ul>
+      <div class="pricing-plan-note">年払い割引なし。機能は提供開始前に仕様・上限を確定して公開します。</div>
     </article>
     <article class="about-box pricing-card pricing-card-featured">
       <div class="pricing-name">Ultra</div>
       <div class="pricing-price" data-monthly-price="¥1,500" data-monthly-suffix="/月" data-annual-price="¥14,400" data-annual-suffix="/年"><span class="pricing-price-value">¥1,500</span> <span class="pricing-price-period">/月</span></div>
       <div class="pricing-annual" data-pricing-annual-summary>年払い ¥14,400 / 年</div>
       <div class="pricing-discount" data-pricing-annual-only hidden>年払い 20% OFF · 年間 ¥3,600 お得</div>
-      <p>高負荷な制作や高度なワークフロー向けの上位プランとして設計しています。</p>
-      <div class="pricing-plan-note">月払い合計 ¥18,000 / 年。年払い ¥14,400</div>
+      <span class="pricing-coming-soon">提供予定・現在は利用できません</span>
+      <div class="pricing-feature-heading">Ultraで追加・拡張される機能</div>
+      <ul class="pricing-feature-list">
+        <li>クラウドプロジェクト・アセット保存容量 30GB</li>
+        <li>Proより長いバックアップ保持期間と復元履歴</li>
+        <li>実行ジョブの最上位優先キューと拡張実行枠</li>
+        <li>高度な制作向けシェーダーパック</li>
+        <li>RPG・システム・UI・イベント用テンプレート</li>
+        <li>新機能の先行ベータアクセス</li>
+        <li>ロードマップへの投票</li>
+        <li>希望者向けサポータークレジット掲載</li>
+      </ul>
+      <div class="pricing-plan-note">月払い合計 ¥18,000 / 年。年払い ¥14,400（20% OFF）。機能・保持期間・実行上限は提供開始前に確定します。</div>
     </article>
     <article class="about-box pricing-card">
       <div class="pricing-name">Creator Support</div>
@@ -1082,6 +1112,16 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
       <div class="pricing-plan-note">年払い割引なし</div>
     </article>
   </div>
+  <section class="pricing-donation" aria-labelledby="pricing-donation-title">
+    <h2 id="pricing-donation-title">One-Time Support</h2>
+    <p>A one-time optional contribution, separate from the monthly Creator Support plan. Choose any amount from ¥100 to ¥10,000 in ¥100 increments. Contributions are voluntary and do not affect Free, Pro, or Ultra features or terms.</p>
+    <div class="pricing-donation-controls">
+      <label for="pricing-donation-amount">Contribution amount</label>
+      <select id="pricing-donation-amount" aria-label="One-time contribution amount"></select>
+      <span class="pricing-donation-state" id="pricing-donation-state" aria-live="polite">One-time · Payments coming soon</span>
+    </div>
+    <div class="pricing-plan-note">Creator Support（月額¥300／年額¥3,600）is a separate option. Contributions do not grant features, benefits, or a subscription.</div>
+  </section>
   <p class="pricing-footer-note">表示価格は税込・税別の確定表示ではありません。購入機能、決済事業者、返金・解約条件、利用規約および法定表示の確認が完了するまでは購入できません。年払いの金額は12か月分を一括で支払う想定です。</p>
 </section>
 
@@ -4028,6 +4068,18 @@ try {
     button.addEventListener("click", () => setBillingPeriod(button.dataset.billingPeriod));
   }
   setBillingPeriod("monthly");
+  const donationAmount = root.querySelector("#pricing-donation-amount");
+  if (donationAmount && donationAmount.options.length === 0) {
+    const fragment = document.createDocumentFragment();
+    for (let amount = 100; amount <= 10000; amount += 100) {
+      const option = document.createElement("option");
+      option.value = String(amount);
+      option.textContent = "¥" + amount.toLocaleString("ja-JP");
+      fragment.appendChild(option);
+    }
+    donationAmount.appendChild(fragment);
+    donationAmount.value = "1000";
+  }
 })();
 </script>
 
