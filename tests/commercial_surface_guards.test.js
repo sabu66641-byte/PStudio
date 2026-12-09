@@ -72,6 +72,12 @@ test('support form is an explicit user-initiated mail draft, not silent server c
   assert.match(support, /@b5yw/);
   assert.match(support, /© 2026 PStudio/);
   assert.match(support, /第三者のライブラリ、フォント、モデル、音声、サンプル素材/);
+  assert.match(support, /利用者自身が制作したゲーム、\\.psコード/);
+  assert.match(support, /公開・配布・販売を不必要に制限しない/);
+  assert.match(support, /包括的な再配布・改変ライセンスは公開していません/);
+  assert.match(support, /第三者のソフトウェア・素材/);
+  assert.match(support, /ライセンス一覧・正式な利用条件は整備中/);
+  assert.match(support, /PStudioのサーバーへ自動送信・保存されることはありません/);
 
   const handler = sectionBetween(template, 'const form = document.getElementById("support-contact-form")', '</script>');
   assert.match(handler, /event\.preventDefault\(\)/);
