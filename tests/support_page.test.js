@@ -76,7 +76,8 @@ test("legal pages have their own content, URLs, and browser history navigation",
 test("all interactive dropdown arrows use the shared vector chevron and no stray text arrows remain", () => {
   assert.match(template, /class="ui-chevron"/);
   assert.match(template, /class="ui-flow-arrow"/);
-  assert.match(template, /<button class="mobile-menu"[^>]*aria-label="メニューを開く"[^>]*><svg/);
+  assert.match(template, /<button class="mobile-menu"[^>]*aria-label="メニュー"[^>]*>メニュー<\/button>/);
+  assert.doesNotMatch(template, /<button class="mobile-menu"[^>]*><svg/);
   assert.doesNotMatch(template, /[→←↔↗↘⇢⇠⇨⇦⟶⟵➔➜➝➞➟➤⌄⌃▾▴▼▲›‹❯❮]/u);
 });
 
@@ -107,4 +108,23 @@ test("Plans and all public information pages are independent top-level pages", (
   }
   assert.deepEqual([...seen].sort(), [...targetPages].sort(), "all public pages must be present");
   assert.deepEqual(stack, [], "all section elements inside main must be properly closed");
+});
+
+
+test("Support and legal pages retain the original dark background with white readable text", () => {
+  const styles = template.match(/<style id="support-page-styles">[\\s\\S]*?<\\/style>/)?.[0] || "";
+  assert.match(styles, /#page-support\\{[^}]*background:var\\(--bg\\);color:var\\(--text\\)/);
+  assert.match(styles, /\\.legal-page\\{[^}]*background:var\\(--bg\\);color:var\\(--text\\)/);
+  assert.match(styles, /#page-support \\.page-title[^}]*color:#f4f6f8/);
+  assert.match(styles, /\\.legal-page p,\\.legal-page li\\{color:#c0c7d0/);
+  assert.match(styles, /#page-support,\\.legal-page\\{background:var\\(--bg\\)!important/);
+});
+
+test("mobile menu is a labeled text button and Plan remains reachable in header and menu", () => {
+  const header = template.slice(template.indexOf('<header class="app-header"'), template.indexOf("</header>"));
+  const mobile = template.slice(template.indexOf('id="mobile-nav"'), template.indexOf("</div>", template.indexOf('id="mobile-nav"')));
+  assert.match(header, /id="header-plan-button" onclick="showPage\\('plans'\\)">Plan/);
+  assert.match(header, /aria-label="メニュー"[^>]*>メニュー<\\/button>/);
+  assert.ok(header.indexOf('project-backup-wrap') < header.indexOf('header-plan-button'));
+  assert.match(mobile, /showPage\\('plans'\\)[^>]*>Plan<\\/button>/);
 });
