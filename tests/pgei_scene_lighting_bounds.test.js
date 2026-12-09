@@ -71,3 +71,17 @@ test('PGEI rejects frame uniform values that overflow Float32 before queue uploa
     /must be a Float32Array/
   );
 });
+
+
+test('PGEI rejects Float32 geometry and other typed payloads before GPU buffer allocation', async () => {
+  const { validatePStudioFloat32Payload } = await import('../static/pstudio_graphics_webgpu_scene_renderer.mjs');
+  const valid = new Float32Array([0, 1, -1, 10000]);
+  assert.equal(validatePStudioFloat32Payload(valid, 'geometry vertices'), true);
+
+  const overflowingVertex = new Float32Array([0, Number.MAX_VALUE, 1]);
+  assert.equal(Number.isFinite(overflowingVertex[1]), false);
+  assert.throws(
+    () => validatePStudioFloat32Payload(overflowingVertex, 'geometry vertices'),
+    /geometry vertices component 1 is not representable as a finite Float32 value/
+  );
+});
