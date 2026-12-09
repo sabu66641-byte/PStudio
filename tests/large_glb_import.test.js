@@ -148,7 +148,7 @@ function makeWorkerGLBValidator() {
   )(1024 * 1024 * 1024, 32 * 1024 * 1024);
 }
 
-test('GLTF worker validates the complete GLB container before invoking Three.js', () => {
+test('GLTF worker validates the complete GLB container before invoking Three.js', async () => {
   const validate = makeWorkerGLBValidator();
   const valid = createGLB({
     asset: { version: '2.0' },
@@ -156,7 +156,7 @@ test('GLTF worker validates the complete GLB container before invoking Three.js'
     bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 4 }],
     accessors: [], meshes: [], nodes: [], scenes: [{ nodes: [] }], scene: 0
   });
-  const info = validate(new Uint8Array(valid.size).buffer);
+  const info = validate(await valid.arrayBuffer());
   assert.equal(info.chunkCount, 2);
 });
 
