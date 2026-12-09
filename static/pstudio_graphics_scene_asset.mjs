@@ -1,5 +1,6 @@
 import { createPStudioGraphicsMaterial } from './pstudio_graphics_contract.mjs';
 import { buildPStudioRgba8MipChain } from './pstudio_graphics_texture_mips.mjs';
+import { sanitizePStudioSHCoefficients } from './pstudio_graphics_gi.mjs';
 
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const ATTRIBUTE_COMPONENTS = Object.freeze({ positions: 3, normals: 3, uvs: 2 });
@@ -351,16 +352,10 @@ function sceneLightingDescriptor(input) {
   if (lights.length > 8) throw new RangeError('PStudio direct PBR scene renderer currently supports up to eight additional lights per scene.');
   const shProbes = (input.shProbes || []).map((probe, index) => {
     const position = sceneVector3Like(probe.position, [0, 0, 0], 'SH probe position ' + index);
-    const raw = probe.coefficients;
-    let coefficients;
-    if (Array.isArray(raw) && raw.length === 9 && raw.every(item => (Array.isArray(item) || ArrayBuffer.isView(item)) && item.length >= 3)) {
-      coefficients = raw.flatMap(item => [Number(item[0]), Number(item[1]), Number(item[2])]);
-    } else if ((Array.isArray(raw) || ArrayBuffer.isView(raw)) && raw.length === 27) {
-      coefficients = Array.from(raw, Number);
-    } else {
-      throw new TypeError('SH probe ' + index + ' must contain nine RGB coefficients.');
-    }
-    if (!coefficients.every(Number.isFinite)) throw new TypeError('SH probe coefficients must be finite at index ' + index + '.');
+    const coefficients = sanitizePStudioSHCoefficients(
+      probe.coefficients,
+      'SH probe ' + index + ' coefficients'
+    );
     const albedo = sceneVector3Like(probe.albedo, [0.65, 0.65, 0.65], 'SH probe albedo ' + index);
     if (albedo.some(value => value < 0 || value > 1)) throw new RangeError('SH probe albedo must be within [0, 1].');
     return Object.freeze({

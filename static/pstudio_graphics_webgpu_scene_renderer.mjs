@@ -1,6 +1,6 @@
 import { createPStudioWebGPUCoreAdapter } from './pstudio_graphics_webgpu_backend.mjs';
 import { evaluatePStudioSceneAnimation, evaluatePStudioSceneBindPose } from './pstudio_graphics_animation_core.mjs';
-import { solvePStudioSHMultiBounce } from './pstudio_graphics_gi.mjs';
+import { sanitizePStudioSHCoefficients, solvePStudioSHMultiBounce } from './pstudio_graphics_gi.mjs';
 import { buildPStudioRgba8MipChain } from './pstudio_graphics_texture_mips.mjs';
 
 const BUFFER_USAGE = Object.freeze({ MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 });
@@ -1424,12 +1424,16 @@ function updateSHProbeBuffer(state, device, lighting = {}) {
     floats[offset + 1] = probe.position[1];
     floats[offset + 2] = probe.position[2];
     floats[offset + 3] = 1;
+    const safeCoefficients = sanitizePStudioSHCoefficients(
+      probe.coefficients,
+      'PGEI GPU SH probe ' + index + ' coefficients'
+    );
     for (let coefficient = 0; coefficient < 9; coefficient += 1) {
       const source = coefficient * 3;
       const target = offset + 4 + coefficient * 4;
-      floats[target] = probe.coefficients[source];
-      floats[target + 1] = probe.coefficients[source + 1];
-      floats[target + 2] = probe.coefficients[source + 2];
+      floats[target] = safeCoefficients[source];
+      floats[target + 1] = safeCoefficients[source + 1];
+      floats[target + 2] = safeCoefficients[source + 2];
     }
   }
   device.queue.writeBuffer(state.shProbeBuffer, 0, state.shProbeStagingBuffer);
