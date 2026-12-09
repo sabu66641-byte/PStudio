@@ -3,81 +3,89 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const template = fs.readFileSync(
-  path.join(__dirname, "..", "templates", "index.html"),
-  "utf8"
-);
+const root = path.resolve(__dirname, "..");
+const template = fs.readFileSync(path.join(root, "templates", "index.html"), "utf8");
+const app = fs.readFileSync(path.join(root, "app.py"), "utf8");
 
-test("support page is reachable from desktop and mobile navigation", () => {
-  assert.match(template, /id="menu-support"[^>]*showPage\('support'\)/);
-  assert.match(template, /showPage\('support'\)[^>]*>Support</);
-  assert.match(template, /id="page-support"/);
+test("Plans has a dedicated header button beside the project backup control", () => {
+  const backup = template.indexOf('class="project-backup-wrap"');
+  const plan = template.indexOf('id="header-plan-button"');
+  const importInput = template.indexOf('id="pstudio-import-input"');
+  assert.ok(backup >= 0 && plan > backup && importInput > plan);
+  assert.match(template, /id="header-plan-button" onclick="showPage\('plans'\)">Plan</);
+  assert.match(template, /PSTUDIO_PAGE_PATHS[\s\S]*plans:"\/plans"/);
+  assert.match(app, /@app\.route\("\/plans"\)/);
 });
 
-test("support details use the supplied contact channels", () => {
-  assert.match(template, /PStudio\.support\.jp@gmail\.com/);
-  assert.match(template, /mailto:PStudio\.support\.jp@gmail\.com/);
-  assert.match(template, /@b5yw/);
-});
-
-test("contact form validates locally and prepares a mail draft without posting user input to PStudio", () => {
-  assert.match(template, /id="support-contact-form"/);
-  assert.match(template, /type="email"[^>]*required/);
-  assert.match(template, /maxlength="5000"/);
-  assert.match(template, /new FormData\(form\)/);
-  assert.match(template, /encodeURIComponent\(subject\)/);
-  assert.match(template, /mailto:PStudio\.support\.jp@gmail\.com\?subject=/);
-  assert.doesNotMatch(template, /action="\/contact"[^>]*method="post"/i);
-});
-
-test("credits footer is unframed, centered, and preserves ownership distinctions", () => {
-  const support = template.slice(template.indexOf('id="page-support"'), template.indexOf('</main>'));
+test("support is a plain contact page without Discord, cards or form UI", () => {
+  const support = template.slice(template.indexOf('id="page-support"'), template.indexOf('id="page-privacy"'));
+  assert.match(support, /お問い合わせ/);
+  assert.match(support, /メールでのお問い合わせ/);
+  assert.match(support, /mailto:PStudio\.support\.jp@gmail\.com/);
+  assert.doesNotMatch(support, /Discord|@b5yw|support-contact-form|support-channel|support-status/);
   assert.match(support, /class="support-credits"/);
-  assert.match(support, /PStudioのサイト・権利表記/);
-  assert.match(support, /CREATOR WORKS/);
-  assert.match(support, /利用者が制作したゲーム、\.psコード/);
-  assert.match(support, /エンジンコード、名称、ロゴ、UI/);
-  assert.match(support, /THIRD-PARTY MATERIALS/);
-  assert.match(support, /第三者ソフトウェア・素材のライセンス一覧/);
+});
+
+test("credits footer uses the requested order, monochrome typography and original PStudio mark", () => {
+  const support = template.slice(template.indexOf('id="page-support"'), template.indexOf('id="page-privacy"'));
+  const labels = [
+    "プライバシーポリシー", "利用規約", "資金決済法に基づく表示",
+    "特定商取引法に基づく表示", "運営者情報", "お問い合わせ", "カスタマーサポート"
+  ];
+  let last = -1;
+  for (const label of labels) {
+    const pos = support.indexOf(label);
+    assert.ok(pos > last, label + " must follow the previous footer item");
+    last = pos;
+  }
   assert.match(support, /support-credits-mark/);
-  assert.match(support, /PStudio/);
+  assert.match(support, /support-credits-word">PStudio</);
   assert.match(support, /Copyright © 2026 PStudio/);
-  assert.doesNotMatch(support, /support-legal-notice/);
+  assert.doesNotMatch(support, /#b7a477|#b99e67|border-top|:before|Discord|@b5yw/);
+  assert.equal((template.match(/viewBox="0 0 48 48"/g) || []).length, 2, "header and footer must reuse the same square P mark");
 });
 
-
-test("public plans page publishes the agreed monthly and annual prices transparently", () => {
-  assert.match(template, /id="page-plans"/);
-  assert.match(template, /id="menu-plans"[^>]*showPage\('plans'\)/);
-  assert.match(template, /showPage\('plans'\)[^>]*>Plans</);
-  for (const price of [
-    "¥0", "¥1,000", "¥12,000", "¥1,500", "¥14,400",
-    "¥300", "¥3,600", "20% OFF"
-  ]) assert.ok(template.includes(price), price);
-  assert.match(template, /年払い割引なし/);
-  assert.match(template, /料金プラン決定済み · オンライン購入は準備中/);
-  assert.match(template, /購入機能、決済事業者、返金・解約条件、利用規約および法定表示の確認が完了するまでは購入できません/);
+test("legal pages have their own content, URLs, and browser history navigation", () => {
+  const pages = [
+    ["page-privacy", "プライバシーポリシー", "通信に関する情報"],
+    ["page-terms", "利用規約", "利用者の作品と権利"],
+    ["page-payment", "資金決済法に基づく表示", "チャージ残高"],
+    ["page-commerce", "特定商取引法に基づく表示", "現在、PStudioでは有料プラン"],
+    ["page-company", "運営者情報", "公式サイト"]
+  ];
+  for (const [id, title, text] of pages) {
+    const start = template.indexOf('id="' + id + '"');
+    assert.ok(start >= 0, id + " missing");
+    const end = template.indexOf("</section>", start);
+    const page = template.slice(start, end);
+    assert.ok(page.includes(title), title + " title missing");
+    assert.ok(page.includes(text), text + " content missing");
+  }
+  for (const pathName of ["/privacy-policy", "/terms", "/payment-services-act", "/specified-commercial-transactions-act", "/operator-info", "/support", "/plans"]) {
+    assert.ok(app.includes('@app.route("' + pathName + '")'), pathName + " must be directly addressable");
+  }
+  assert.match(template, /history\.pushState/);
+  assert.match(template, /window\.addEventListener\("popstate"/);
+  assert.match(template, /PSTUDIO_PATH_PAGES\[window\.location\.pathname\]/);
 });
 
-
-test("page navigation explicitly synchronizes visibility, accessibility, and inert state", () => {
-  const navigation = template.match(/function showPage\(name\)\{[\s\S]*?\n\}/);
-  assert.ok(navigation, "showPage must exist");
-  assert.match(navigation[0], /document\.querySelectorAll\("main > \.page"\)/);
-  assert.match(navigation[0], /item\.hidden=!active/);
-  assert.match(navigation[0], /item\.style\.display=active\?"block":"none"/);
-  assert.match(navigation[0], /item\.setAttribute\("aria-hidden",String\(!active\)\)/);
-  assert.match(navigation[0], /item\.inert=!active/);
-  assert.match(navigation[0], /if\(!page\|\|!pages\.includes\(page\)\)/);
+test("all interactive dropdown arrows use the shared vector chevron and no stray text arrows remain", () => {
+  assert.match(template, /class="ui-chevron"/);
+  assert.match(template, /class="ui-flow-arrow"/);
+  assert.match(template, /<button class="mobile-menu"[^>]*aria-label="メニューを開く"[^>]*><svg/);
+  assert.doesNotMatch(template, /[→←↔↗↘⇢⇠⇨⇦⟶⟵➔➜➝➞➟➤⌄⌃▾▴▼▲›‹❯❮]/u);
 });
 
-test("Plans and Support are independent top-level pages in the actual section tree", () => {
+test("Plans and all public information pages are independent top-level pages", () => {
   const mainStart = template.indexOf("<main>");
   const mainEnd = template.indexOf("</main>", mainStart);
   assert.ok(mainStart >= 0 && mainEnd > mainStart, "main element must be present");
   const main = template.slice(mainStart, mainEnd);
   const stack = [];
-  const targetPages = new Set(["page-execute", "page-plans", "page-support"]);
+  const targetPages = new Set([
+    "page-execute", "page-plans", "page-support", "page-privacy",
+    "page-terms", "page-payment", "page-commerce", "page-company"
+  ]);
   const seen = new Set();
   for (const match of main.matchAll(/<\/?section\b[^>]*>/gi)) {
     const tag = match[0];
@@ -93,8 +101,6 @@ test("Plans and Support are independent top-level pages in the actual section tr
     }
     stack.push(id || "(anonymous section)");
   }
-  assert.deepEqual([...seen].sort(), [...targetPages].sort(), "all main pages must be present");
+  assert.deepEqual([...seen].sort(), [...targetPages].sort(), "all public pages must be present");
   assert.deepEqual(stack, [], "all section elements inside main must be properly closed");
-  assert.match(template, /id="menu-plans"[^>]*showPage\('plans'\)/);
-  assert.match(template, /id="menu-support"[^>]*showPage\('support'\)/);
 });
