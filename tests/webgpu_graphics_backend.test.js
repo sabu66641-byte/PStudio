@@ -10,13 +10,15 @@ const { createPStudioRenderGraph } = require('../static/pstudio_render_graph.mjs
 
 function fakeDevice() {
   const calls = { buffers: [], textures: [], writes: [], submissions: [], encoders: 0, pipelines: 0, dispatches: 0, passes: 0, draws: 0 };
+  let resolveDeviceLost;
+  const lost = new Promise(resolve => { resolveDeviceLost = resolve; });
   const queue = {
     writeBuffer(buffer, offset, data, byteOffset = 0, byteLength = data.byteLength - byteOffset) { calls.writes.push({ buffer, offset, byteLength }); },
     submit(commands) { calls.submissions.push(commands); },
     async onSubmittedWorkDone() { return true; }
   };
   const device = {
-    queue, limits: { maxTextureDimension2D: 8192 }, features: new Set(), lost: new Promise(() => {}),
+    queue, limits: { maxTextureDimension2D: 8192 }, features: new Set(), lost,
     createBuffer(descriptor) { const value = { ...descriptor, destroyed: false, destroy() { this.destroyed = true; } }; calls.buffers.push(value); return value; },
     createTexture(descriptor) { const value = { ...descriptor, destroyed: false, createView() { return { texture: value }; }, destroy() { this.destroyed = true; } }; calls.textures.push(value); return value; },
     createSampler(descriptor) { return { descriptor }; },
@@ -35,7 +37,10 @@ function fakeDevice() {
     },
     destroy() { calls.deviceDestroyed = true; }
   };
-  return { device, calls };
+  return {
+    device, calls,
+    lose(info = { reason: 'destroyed', message: 'simulated device loss' }) { resolveDeviceLost(info); }
+  };
 }
 
 test('float16-filterable is requested automatically when the adapter supports HDR filtering', async () => {
@@ -78,6 +83,37 @@ test('direct PGEI scene validation allows an omitted shadow target but validates
   };
   assert.doesNotThrow(() => validatePStudioWebGPUSceneAsset(scene, null));
   assert.throws(() => validatePStudioWebGPUSceneAsset(scene, {}), /requires a Render Graph shadow map/);
+});
+
+
+test('a lost WebGPU backend invalidates old handles and requires replacement before recovery', async () => {
+  const first = fakeDevice();
+  const backend = createPStudioWebGPUGraphicsBackend({ device: first.device });
+  await backend.initialize();
+  const resource = backend.createResource({ id: 'device-loss.buffer', type: 'buffer', size: 16 });
+  const oldHandle = resource.handle;
+  assert.ok(oldHandle);
+
+  first.lose({ reason: 'destroyed', message: 'simulated device removal' });
+  const detail = await backend.deviceLost;
+  assert.equal(detail.message, 'simulated device removal');
+  assert.equal(backend.lost, true);
+  assert.equal(backend.device, null);
+  assert.equal(resource.destroyed, true);
+  assert.equal(resource.handle, null);
+  assert.equal(backend.stats().resourceCount, 0);
+  await assert.rejects(
+    backend.initialize(),
+    error => error?.code === 'PSTUDIO_WEBGPU_DEVICE_LOST'
+  );
+
+  const second = fakeDevice();
+  const replacement = createPStudioWebGPUGraphicsBackend({ device: second.device });
+  await replacement.initialize();
+  const restored = replacement.createResource({ id: 'device-loss.buffer', type: 'buffer', size: 16 });
+  assert.notEqual(restored.handle, oldHandle);
+  replacement.dispose();
+  backend.dispose();
 });
 
 test('direct WebGPU backend creates, writes and destroys GPU-owned resources', async () => {
