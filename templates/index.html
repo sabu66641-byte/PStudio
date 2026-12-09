@@ -101,16 +101,16 @@
 </style>
 <style id="support-page-styles">
 /* Support, legal pages and credits use one restrained monochrome system. */
-#page-support{width:100%;max-width:none;margin:0;padding:0;background:#fff;color:#17191d;min-height:calc(100dvh - var(--header-h))}
+#page-support{width:100%;max-width:none;margin:0;padding:0;background:var(--bg);color:var(--text);min-height:calc(100dvh - var(--header-h))}
 #page-support .support-main{width:min(100%,900px);margin:0 auto;padding:48px 28px 96px}
-#page-support .page-title{margin:0 0 13px;color:#15171a;font-size:26px;font-weight:700;line-height:1.35;letter-spacing:-.025em}
-#page-support .page-description{max-width:720px;margin:0;color:#646970;font-size:15px;line-height:1.9}
+#page-support .page-title{margin:0 0 13px;color:#f4f6f8;font-size:26px;font-weight:700;line-height:1.35;letter-spacing:-.025em}
+#page-support .page-description{max-width:720px;margin:0;color:#c0c7d0;font-size:15px;line-height:1.9}
 #page-support .support-contact{margin-top:36px}
-#page-support .support-contact-title{margin:0 0 9px;color:#202328;font-size:16px;font-weight:650;line-height:1.5}
-#page-support .support-contact-copy{max-width:720px;margin:0 0 12px;color:#656a70;font-size:14px;line-height:1.85}
-#page-support .support-email-link{display:inline-block;color:#17191d;font-size:15px;font-weight:600;line-height:1.7;text-decoration:underline;text-decoration-color:#85898f;text-underline-offset:4px;overflow-wrap:anywhere}
-#page-support .support-email-link:hover{color:#555b63;text-decoration-color:#17191d}
-#page-support .support-contact-note{max-width:720px;margin:20px 0 0;color:#777c82;font-size:13px;line-height:1.85}
+#page-support .support-contact-title{margin:0 0 9px;color:#f1f3f5;font-size:16px;font-weight:650;line-height:1.5}
+#page-support .support-contact-copy{max-width:720px;margin:0 0 12px;color:#c0c7d0;font-size:14px;line-height:1.85}
+#page-support .support-email-link{display:inline-block;color:#f5f6f7;font-size:15px;font-weight:600;line-height:1.7;text-decoration:underline;text-decoration-color:#85898f;text-underline-offset:4px;overflow-wrap:anywhere}
+#page-support .support-email-link:hover{color:#fff;text-decoration-color:#fff}
+#page-support .support-contact-note{max-width:720px;margin:20px 0 0;color:#aab3be;font-size:13px;line-height:1.85}
 .support-credits{position:relative;width:100vw;margin:0 0 0 calc(50% - 50vw);padding:54px 22px 34px;overflow:hidden;background:#050505;color:#f5f5f5;text-align:center}
 .support-credits-inner{width:min(100%,680px);margin:0 auto}
 .support-credits-links{display:grid;justify-items:center;gap:10px;margin:0 auto 28px}
@@ -125,7 +125,7 @@
 .support-credits-word{font-size:31px;font-weight:620;line-height:1;letter-spacing:.015em}
 .support-credits-tagline{margin-top:11px;color:#a1a1a1;font-size:11px;font-weight:500;letter-spacing:.16em}
 .support-credits-copyright{margin:26px 0 0;color:#c7c7c7;font-size:12px;line-height:1.6;letter-spacing:.035em}
-.legal-page{width:100%;max-width:none!important;margin:0;padding:0!important;background:#fff;color:#17191d;min-height:calc(100dvh - var(--header-h))}
+.legal-page{width:100%;max-width:none!important;margin:0;padding:0!important;background:var(--bg);color:var(--text);min-height:calc(100dvh - var(--header-h))}
 .legal-page-inner{width:min(100%,900px);margin:0 auto;padding:48px 28px 82px}
 .legal-page h1{margin:0 0 12px;color:#15171a;font-size:26px;font-weight:700;line-height:1.35;letter-spacing:-.025em}
 .legal-page .legal-updated{margin:0 0 25px;color:#777c82;font-size:12px;line-height:1.6}
@@ -180,6 +180,20 @@
  .support-credits-word{font-size:26px}
 }
 @media(prefers-reduced-motion:reduce){.support-credits-links a,.ui-chevron{transition:none}}
+/* Keep Support and all legal pages on the original dark workspace canvas. */
+#page-support,.legal-page{background:var(--bg)!important;color:var(--text)!important}
+#page-support .page-title,#page-support .support-contact-title,.legal-page h1,.legal-page h2{color:#f5f7fa!important}
+#page-support .page-description,#page-support .support-contact-copy,#page-support .support-contact-note,.legal-page p,.legal-page li{color:#c4cbd4!important}
+#page-support .support-email-link,.legal-page a{color:#fff!important}
+.header-plan-button{display:inline-flex!important;flex:0 0 auto!important;visibility:visible!important;opacity:1!important}
+.project-backup-wrap{flex:0 0 auto}
+.mobile-menu{display:none;flex:0 0 auto;white-space:nowrap}
+#mobile-nav .header-action{display:block!important;width:100%;text-align:left}
+#mobile-nav.mobile-nav-open{min-width:156px}
+.brand-mark,.support-credits-mark{border-radius:3px!important}
+.brand-mark svg,.support-credits-mark svg{stroke-width:2.9;stroke-linecap:square;stroke-linejoin:miter}
+@media(max-width:700px){.mobile-menu{display:inline-flex!important}.header-plan-button{display:inline-flex!important;min-width:50px!important;padding-inline:9px!important;font-size:11px!important}.project-backup-trigger{display:inline-flex!important}.brand-mark{display:grid!important}}
+@media(max-width:420px){.app-header{gap:5px;padding-inline:7px}.brand{min-width:0;flex:0 1 auto}.header-plan-button{min-width:44px!important;padding-inline:6px!important;font-size:10px!important}.project-backup-trigger{padding-inline:6px!important;font-size:10px!important}.mobile-menu{min-width:54px;height:29px;padding-inline:7px;font-size:10px}}
 </style>
 <style id="pricing-page-styles">
 
@@ -326,14 +340,15 @@ body.scene-editor-expanded{overflow:hidden}
 .genesis-loading-cancel{margin-top:20px;padding:7px 17px;border:1px solid #596474;border-radius:6px;background:#202733;color:#d7e0eb;font-size:11px}
 .genesis-loading-cancel:hover{background:#303b49}
 @media(max-width:700px){.genesis-loading-card{padding:21px 17px}.genesis-loading-title{font-size:17px}}
+
 </style>
 </head>
 <body>
 <header class="app-header">
   <div class="brand"><div class="brand-mark" aria-hidden="true">
     <svg viewBox="0 0 48 48" focusable="false">
-      <path d="M13.5 35V13h14a8.5 8.5 0 0 1 0 17H13.5" />
-      <path d="M25 30.5 34 39" />
+      <path d="M24 5.5 40 14.7v18.6L24 42.5 8 33.3V14.7L24 5.5Z" />
+      <path d="M8.5 15 24 24l15.5-9M24 24v18" />
     </svg>
   </div><div><div class="brand-name">PStudio</div><div class="brand-caption">PS DEVELOPMENT ENVIRONMENT</div></div></div>
   <nav class="top-nav" aria-label="Main navigation">
@@ -346,10 +361,10 @@ body.scene-editor-expanded{overflow:hidden}
   <span class="project-label"><span class="status-dot"></span>Workspace / main.ps</span><span class="header-spacer"></span><div class="project-backup-wrap"><button type="button" class="header-action project-backup-trigger" id="project-backup-trigger" onclick="toggleProjectBackupMenu()" aria-expanded="false">Backup <svg class="ui-chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="m2 2 4 4 4-4"/></svg></button><div class="project-backup-menu" id="project-backup-menu" hidden><button type="button" onclick="closeProjectBackupMenu();exportProjectBackup()">プロジェクトを書き出す (.pstudio)</button><button type="button" onclick="closeProjectBackupMenu();document.getElementById(&quot;pstudio-import-input&quot;).click()">バックアップを読み込む</button></div></div><button type="button" class="header-action header-plan-button" id="header-plan-button" onclick="showPage('plans')">Plan</button><input id="pstudio-import-input" class="asset-hidden" type="file" accept=".pstudio,application/json" onchange="importProjectBackup(this.files?.[0]);this.value=&quot;&quot;"><label class="visually-hidden" for="global-language">Interface language</label><div class="language-picker"><button type="button" id="language-picker-trigger" class="language-picker-trigger" onclick="toggleLanguagePicker()" aria-expanded="false"><span class="language-picker-globe">◎</span><span id="language-picker-label">日本語</span><span class="language-picker-chevron" aria-hidden="true"><svg class="ui-chevron" viewBox="0 0 12 8"><path d="m2 2 4 4 4-4"/></svg></span></button><div id="language-picker-menu" class="language-picker-menu" hidden><button type="button" data-language="ja" >日本語 <span>Japanese</span></button><button type="button" data-language="en" >English <span>英語</span></button><button type="button" data-language="zh" >中文 <span>Chinese</span></button><button type="button" data-language="es" >Español <span>Spanish</span></button><button type="button" data-language="fr">Français <span>French</span></button><button type="button" data-language="ko">한국어 <span>Korean</span></button></div></div><select id="global-language" class="visually-hidden" aria-hidden="true" tabindex="-1"><option value="ja">日本語</option><option value="en">English</option><option value="zh">中文</option><option value="es">Español</option><option value="fr">Français</option><option value="ko">한국어</option></select>
   <button class="header-action" onclick="saveCode(true)" title="Save locally">Save</button>
   <button class="header-action primary" id="header-run" onclick="runCode()">▶ Run</button>
-  <button class="mobile-menu" type="button" onclick="toggleMobileNav()" aria-label="メニューを開く" aria-expanded="false" aria-controls="mobile-nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <button class="mobile-menu" type="button" onclick="toggleMobileNav()" aria-label="メニュー" aria-expanded="false" aria-controls="mobile-nav">メニュー</button>
 </header>
 <div id="mobile-nav" class="visually-hidden" aria-label="Mobile navigation">
- <button class="header-action" onclick="showPage('execute')">Editor</button><button class="header-action" onclick="showPage('samples')">Examples</button><button class="header-action" onclick="showPage('syntax')">Language Guide</button><button class="header-action" onclick="showPage('support')">Support</button><button class="header-action" onclick="showPage('about')">About ps</button>
+ <button class="header-action" onclick="showPage('execute')">Editor</button><button class="header-action" onclick="showPage('samples')">Examples</button><button class="header-action" onclick="showPage('syntax')">Language Guide</button><button class="header-action" onclick="showPage('plans')">Plan</button><button class="header-action" onclick="showPage('support')">Support</button><button class="header-action" onclick="showPage('about')">About ps</button>
 </div>
 <main>
 <section class="page active" id="page-execute" aria-label="PStudio editor">
@@ -1049,8 +1064,8 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
       <div class="support-credits-brand" aria-label="PStudio">
         <span class="support-credits-mark" aria-hidden="true">
           <svg viewBox="0 0 48 48" focusable="false">
-            <path d="M13.5 35V13h14a8.5 8.5 0 0 1 0 17H13.5" />
-            <path d="M25 30.5 34 39" />
+            <path d="M24 5.5 40 14.7v18.6L24 42.5 8 33.3V14.7L24 5.5Z" />
+            <path d="M8.5 15 24 24l15.5-9M24 24v18" />
           </svg>
         </span>
         <span class="support-credits-word">PStudio</span>
