@@ -755,3 +755,8 @@ The repository now contains an opt-in PGEI data path that connects PStudio-owned
 ### WebGPU device-loss boundary
 
 A PGEI WebGPU backend is not reused after `GPUDevice.lost`. It invalidates device-owned handles and fails closed; the production bridge falls back to the preserved WebGL2 renderer. A replacement backend can be attached through `PStudioGraphicsCore.recoverGPUBackend()`, which rehydrates resource records and recompiles registered shader / pipeline recipes from CPU-side owners. Automatic application-wide re-promotion and full scene/editor restoration remain separate integration requirements.
+
+
+### PGEI release validation
+
+The renderer comparison and hardware acceptance gates are documented in [docs/PGEI_HARDWARE_VALIDATION_PROTOCOL.md](docs/PGEI_HARDWARE_VALIDATION_PROTOCOL.md). CI / synthetic captures are not physical-GPU performance or 60-minute stability evidence.
