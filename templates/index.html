@@ -1180,7 +1180,34 @@ function toggleSceneEditorExpanded(force){
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&document.getElementById('game-surface')?.classList.contains('is-expanded'))toggleSceneEditorExpanded(false);
 });
-function showPage(name){document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));const page=document.getElementById("page-"+name);if(page)page.classList.add("active");document.querySelectorAll(".top-nav button").forEach(b=>b.classList.toggle("active",b.id==="menu-"+name));document.getElementById("mobile-nav").classList.add("visually-hidden");document.getElementById("mobile-nav").style.cssText="";if(name==="execute")setTimeout(()=>codeEditor.focus({preventScroll:true}),30);window.scrollTo(0,0)}
+function showPage(name){
+ const pages=Array.from(document.querySelectorAll("main > .page"));
+ const page=document.getElementById("page-"+name);
+ if(!page||!pages.includes(page)){
+  console.error("[PStudio] Navigation target is missing or outside main:",name);
+  return false;
+ }
+ for(const item of pages){
+  const active=item===page;
+  item.classList.toggle("active",active);
+  item.hidden=!active;
+  item.style.display=active?"block":"none";
+  item.setAttribute("aria-hidden",String(!active));
+  item.inert=!active;
+ }
+ document.querySelectorAll(".top-nav button, #mobile-nav button").forEach(button=>{
+  const active=button.getAttribute("onclick")?.includes("'"+name+"'");
+  button.classList.toggle("active",Boolean(active));
+  if(button.closest("#mobile-nav"))button.setAttribute("aria-current",active?"page":"false");
+ });
+ const mobileNav=document.getElementById("mobile-nav");
+ mobileNav.classList.add("visually-hidden");
+ mobileNav.style.cssText="";
+ document.querySelector(".mobile-menu")?.setAttribute("aria-expanded","false");
+ if(name==="execute")setTimeout(()=>codeEditor.focus({preventScroll:true}),30);
+ window.scrollTo(0,0);
+ return true;
+}
 function closeMenu(){}
 function toggleLanguageMenu(){const el=document.getElementById("language-options");el.classList.toggle("open");document.getElementById("language-toggle").setAttribute("aria-expanded",String(el.classList.contains("open")))}
 function setOutput(text,kind="normal"){outputBox.textContent=text;outputBox.className="console-body"+(kind==="success"?" console-success":kind==="error"?" console-error":kind==="info"?" console-info":"")}
@@ -3798,7 +3825,6 @@ window.PStudioLoadLegacyThree = () => {
 <script src="/static/pstudio_ecs_scene.js"></script>
 <script src="/static/pstudio_ecs_inspector.js"></script>
 <script src="/static/pstudio_selects.js?v=20261124-custom-selects1"></script>
-</script>
 <script type="module">
 try {
   const { createPStudioPVCS } = await import('/static/pstudio_pvcs.mjs?v=20261202-pgei-pvcs-stage-metrics-v1');
