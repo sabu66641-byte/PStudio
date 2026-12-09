@@ -182,3 +182,10 @@ The current Draft PR adds the following bounded implementation slices without ch
 - PVCS recorded a fresh `timestamp-query` GPU frame sample of approximately `138.97 ms` in this hosted CI environment. A reversible scale override resized the canvas and Render Graph from `754` to `603` pixels wide and restored both to `754`. This is not a cross-renderer performance win claim or a target-device benchmark.
 - The same run verified zero uncaptured WebGPU errors and zero device losses, exercised the rollback path for an unsupported water command, and restored the legacy canvas. Water rendering itself remains unsupported in that compatibility case and is correctly rejected/fallbacked rather than silently approximated.
 - Remaining acceptance work includes tighter visual-difference thresholds, protected Nov 24 sky/GENESIS day-to-dusk-to-night comparisons, real water scenes, animated/GLTF/VFX compatibility, and Editor workflow parity. The legacy renderer remains the default.
+
+
+## Device-loss and resource recovery hardening (2026-12-09)
+
+A WebGPU backend instance is terminal after its `GPUDevice.lost` promise resolves. The backend invalidates all GPU-owned resource handles, views, shader modules, pipelines, transient lighting buffers, and command state; subsequent operations and calls to `initialize()` fail with `PSTUDIO_WEBGPU_DEVICE_LOST` rather than silently reusing stale handles.
+
+Recovery is performed by creating a new backend / production session and asking the CPU-side Graphics Resource, Shader, Lighting, Scene, Geometry, and Material owners to rehydrate their records. `PStudioGraphicsCore.recoverGPUBackend()` is the explicit replacement path. The existing production renderer continues to use the preserved WebGL2 canvas as its fail-safe fallback. Device-loss regression coverage verifies invalidated handles and rejects same-instance reinitialization. This contract does not claim automatic WebGPU re-promotion or complete restoration of every application-level asset until the live editor is wired to the replacement-session flow.
