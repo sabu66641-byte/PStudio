@@ -1454,6 +1454,7 @@ function updateSHProbeBuffer(state, device, lighting = {}) {
       floats[target + 2] = safeCoefficients[source + 2];
     }
   }
+  validatePStudioFloat32Payload(floats, 'PGEI spatial SH probe field');
   device.queue.writeBuffer(state.shProbeBuffer, 0, state.shProbeStagingBuffer);
   state.shProbeSource = probes;
   state.shProbeGridSource = grid;
