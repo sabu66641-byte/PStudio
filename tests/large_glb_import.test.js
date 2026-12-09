@@ -138,7 +138,7 @@ test('large GLB metadata inspection is implemented in a dedicated worker and ret
 function makeWorkerGLBValidator() {
   const source = fs.readFileSync(path.join(root, 'static', 'pstudio_gltf_worker.js'), 'utf8');
   const start = source.indexOf('function validateGLBContainer(buffer) {');
-  const end = source.indexOf('\\n}\\n\\nasync function parseGLB', start);
+  const end = source.indexOf(String.fromCharCode(10) + '}' + String.fromCharCode(10) + String.fromCharCode(10) + 'async function parseGLB', start);
   assert.ok(start >= 0 && end > start, 'GLB worker container validator must exist');
   const validatorSource = source.slice(start, end + 2);
   return new Function(
