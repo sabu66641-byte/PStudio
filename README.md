@@ -749,7 +749,7 @@ The GENESIS sky path retains the original full-resolution day/dusk/night panoram
 
 ## PGEI Phase 12 — independent scene and asset path
 
-The repository now contains an opt-in PGEI data path that connects PStudio-owned Scene, Asset, Geometry and Material Cores to the direct WebGPU production session. The integration and its exact compatibility boundaries are documented in [docs/PGEI_PHASE12_SCENE_ASSET_INTEGRATION.md](docs/PGEI_PHASE12_SCENE_ASSET_INTEGRATION.md). This does not switch the default editor renderer: the current production UI still uses PStudio3D / Three.js until GENESIS, water, GI, volumetrics, post-processing, editor integration and image/temporal/rollback gates are completed.
+The repository now contains an opt-in PGEI data path that connects PStudio-owned Scene, Asset, Geometry and Material Cores to the direct WebGPU production session. The integration and its exact compatibility boundaries are documented in [docs/PGEI_PHASE12_SCENE_ASSET_INTEGRATION.md](docs/PGEI_PHASE12_SCENE_ASSET_INTEGRATION.md). This does not switch the default editor renderer: the current production UI still uses PStudio3D / Three.js until protected GENESIS environment parity, complete SH-probe GI, volumetrics, post-processing, VFX, editor integration and image/temporal/rollback gates are completed. The direct PGEI command route does include a limited single-horizontal-plane water pass; multiple and tilted reflectors remain gated.
 
 
 ### WebGPU device-loss boundary
