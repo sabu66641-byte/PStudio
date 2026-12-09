@@ -231,7 +231,8 @@ test('GLTF worker rejects duplicate JSON chunks and bufferView ranges outside th
     asset: { version: '2.0' }, buffers: [{ byteLength: 4 }],
     bufferViews: [{ buffer: 0, byteOffset: 2, byteLength: 4 }]
   });
-  assert.throws(() => validate(await invalidView.arrayBuffer()), /bufferView 0/);
+  const invalidBuffer = await invalidView.arrayBuffer();
+  assert.throws(() => validate(invalidBuffer), /bufferView 0/);
 });
 
 test('GLTF scene worker source parses as a standalone module body',()=>{
