@@ -36,3 +36,17 @@ test("rights notice distinguishes PStudio originals from third-party licenses", 
   assert.match(template, /包括的な利用許諾/);
   assert.match(template, /現時点でこのサイトから有料プランを購入することはできません/);
 });
+
+
+test("public plans page publishes the agreed monthly and annual prices transparently", () => {
+  assert.match(template, /id="page-plans"/);
+  assert.match(template, /id="menu-plans"[^>]*showPage\('plans'\)/);
+  assert.match(template, /showPage\('plans'\)[^>]*>Plans</);
+  for (const price of [
+    "¥0", "¥1,000", "¥12,000", "¥1,500", "¥14,400",
+    "¥300", "¥3,600", "20% OFF"
+  ]) assert.ok(template.includes(price), price);
+  assert.match(template, /年払い割引なし/);
+  assert.match(template, /価格設計は決定済み/);
+  assert.match(template, /このサイトから有料プランを購入することはできません/);
+});
