@@ -1966,7 +1966,7 @@ test('post-processing failures fail open to direct scene rendering and can be re
   assert.ok(renderer.includes('postProcessing:{available:!!composer,failed:postProcessingFailed,reason:postProcessingFailureReason||null}'));
   const qualityStart=renderer.indexOf('function applyQualityPreset');
   assert.ok(renderer.slice(qualityStart,qualityStart+180).includes('resetPostProcessingFailure()'));
-  for(const token of ['setGodRays:(enabled,intensity=1)=>{\n      resetPostProcessingFailure();','setPostProcessing:(bloom,ssao,strength,ssr)=>{resetPostProcessingFailure();','setContactShadows:(enabled,options={})=>{\n      resetPostProcessingFailure();'])assert.ok(renderer.includes(token),token);
+  for(const token of ['setGodRays:(enabled,intensity=1,decay=.965)=>{\n      resetPostProcessingFailure();','setPostProcessing:(bloom,ssao,strength,ssr)=>{resetPostProcessingFailure();','setContactShadows:(enabled,options={})=>{\n      resetPostProcessingFailure();'])assert.ok(renderer.includes(token),token);
 });
 
 test('dynamic GI probe captures are excluded from main render timings and per-frame counters',()=>{
