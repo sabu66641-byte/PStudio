@@ -140,7 +140,30 @@
 .support-channel-value{color:#e6edf5;font-size:12px;font-weight:750;overflow-wrap:anywhere}
 .support-link{color:#e6edf5;text-decoration:underline;text-decoration-color:#748397;text-underline-offset:3px;overflow-wrap:anywhere}
 .support-security-note{margin-top:12px;padding:11px 12px;border-left:2px solid #8293a8;background:#151c25;color:#aab6c5;font-size:10px;line-height:1.75}
-.support-legal-notice{border-color:#465365}
+.support-legal-notice{position:relative;isolation:isolate;overflow:hidden;border:1px solid #8d7952;background:radial-gradient(ellipse at 50% 0%,#66563824 0%,transparent 48%),linear-gradient(145deg,#292820 0%,#1c2028 54%,#171d25 100%);box-shadow:inset 0 0 0 1px #d4bd7a18,0 16px 40px #0003}
+.support-legal-notice:before{content:"";position:absolute;inset:7px;z-index:-1;border:1px solid #c2a96a38;border-radius:7px;pointer-events:none}
+.support-legal-notice:after{content:"✧";position:absolute;right:18px;top:12px;color:#c7ad7550;font:72px/1 Georgia,serif;pointer-events:none}
+.support-rights-identity{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:3px 0 14px;border-bottom:1px solid #a58a554d}
+.support-rights-seal{position:relative;display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border:1px solid #b99e67;border-radius:50%;background:radial-gradient(circle,#4a402d 0%,#20232a 72%);box-shadow:inset 0 0 0 3px #c6ab6c20,0 0 18px #b99e671c;color:#e1c98e;font:700 16px/1 Georgia,serif;letter-spacing:.08em}
+.support-rights-seal:before,.support-rights-seal:after{content:"";position:absolute;width:5px;height:5px;border:1px solid #c7ad75;transform:rotate(45deg);background:#292820}
+.support-rights-seal:before{top:-3px}.support-rights-seal:after{bottom:-3px}
+.support-rights-identity-copy{display:grid;gap:4px;min-width:0}
+.support-rights-overline{color:#c7ad75;font-size:9px;font-weight:800;letter-spacing:.18em}
+.support-rights-subline{color:#9c9b91;font:10px/1.5 Georgia,serif;letter-spacing:.12em}
+.support-rights-heading{align-items:center;margin-bottom:12px}
+.support-rights-heading .support-card-kicker{color:#b8a477}
+.support-rights-heading h2{font-family:Georgia,"Yu Mincho",serif;font-size:19px;font-weight:600;letter-spacing:.06em}
+.support-rights-heading .support-card-index{color:#c7ad75;letter-spacing:.12em}
+.support-rights-intro{position:relative;margin:0 0 13px;padding:14px 15px;border:1px solid #8d79524d;border-radius:7px;background:linear-gradient(110deg,#b99e6712,#ffffff03);color:#c4c0b4;font-size:11px;line-height:1.9}
+.support-rights-intro strong{display:block;margin-bottom:5px;color:#e2cb92;font:600 12px/1.5 Georgia,serif;letter-spacing:.04em}
+.support-rights-list li{border-top-color:#8d79523b}
+.support-rights-list strong{color:#e0cfaa;font-family:Georgia,"Yu Mincho",serif;font-size:12px;letter-spacing:.03em}
+.support-rights-list span{color:#b6b6b0}
+.support-rights-state{border-color:#8d7952;color:#d7c18d;background:#b99e670c}
+.support-rights-state:before{background:#c7ad75;box-shadow:0 0 8px #c7ad7580}
+.support-rights-doc{color:#d9c18b;text-decoration-color:#9b8556}
+.support-rights-doc:hover{color:#fff0c5}
+@media(max-width:420px){.support-legal-notice:before{inset:5px}.support-rights-identity{gap:10px}.support-rights-seal{width:40px;height:40px;flex-basis:40px}.support-rights-heading h2{font-size:17px}.support-rights-intro{padding:12px}}
 .support-rights-intro{margin:9px 0 14px;color:#aeb9c8;font-size:11px;line-height:1.8}
 .support-rights-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
 .support-rights-list li{padding:11px 0;border-top:1px solid #34404e}
@@ -947,6 +970,7 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
 
         </section>
 
+</section>
 
 <section class="page docs-container" id="page-plans" aria-label="PStudio pricing plans">
   <div class="page-title">PStudio Plans</div>
@@ -1074,12 +1098,19 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
         <div class="support-security-note">セキュリティ上の問題を報告する場合、再現に必要な最小限の情報をメールでお送りください。脆弱性の詳細や悪用可能な手順を公開チャンネルへ投稿しないでください。</div>
       </section>
       <section class="about-box support-card support-legal-notice" aria-labelledby="support-rights-title">
-        <div class="support-card-heading">
-          <div>
-            <span class="support-card-kicker">03 / RIGHTS & LICENSING</span>
-            <h2 id="support-rights-title">権利・ライセンス方針</h2>
+        <div class="support-rights-identity" aria-hidden="true">
+          <div class="support-rights-seal">PS</div>
+          <div class="support-rights-identity-copy">
+            <span class="support-rights-overline">PSTUDIO / ORIGINAL WORKS</span>
+            <span class="support-rights-subline">RIGHTS · ATTRIBUTION · CREDITS</span>
           </div>
-          <span class="support-card-index">NOTICE</span>
+        </div>
+        <div class="support-card-heading support-rights-heading">
+          <div>
+            <span class="support-card-kicker">03 / LEGAL ARCHIVE</span>
+            <h2 id="support-rights-title">権利とクレジット</h2>
+          </div>
+          <span class="support-card-index">EST. 2026</span>
         </div>
         <p class="support-rights-intro"><strong>© 2026 PStudio. All rights reserved.</strong><br>この表示はPStudio自身のオリジナル素材に関する権利表示です。利用者の作品や第三者の素材までPStudioが所有することを意味しません。</p>
         <ul class="support-rights-list">

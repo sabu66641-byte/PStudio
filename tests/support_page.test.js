@@ -33,6 +33,8 @@ test("contact form validates locally and prepares a mail draft without posting u
 test("rights notice separates creator work, PStudio materials, and third-party licenses", () => {
   const support = template.slice(template.indexOf('id="page-support"'), template.indexOf('</main>'));
   assert.match(support, /© 2026 PStudio/);
+  assert.match(support, /support-rights-identity/);
+  assert.match(support, /権利とクレジット/);
   assert.match(support, /利用者自身が制作したゲーム、\.psコード/);
   assert.match(support, /公開・配布・販売を不必要に制限しない/);
   assert.match(support, /PStudioのエンジンコード、名称、ロゴ/);
@@ -67,10 +69,30 @@ test("page navigation explicitly synchronizes visibility, accessibility, and ine
   assert.match(navigation[0], /if\(!page\|\|!pages\.includes\(page\)\)/);
 });
 
-test("Plans and Support are independent top-level pages", () => {
-  for (const id of ["page-execute", "page-plans", "page-support"]) {
-    assert.match(template, new RegExp('<section[^>]*class="page[^"]*"[^>]*id="' + id + '"'));
+test("Plans and Support are independent top-level pages in the actual section tree", () => {
+  const mainStart = template.indexOf("<main>");
+  const mainEnd = template.indexOf("</main>", mainStart);
+  assert.ok(mainStart >= 0 && mainEnd > mainStart, "main element must be present");
+  const main = template.slice(mainStart, mainEnd);
+  const stack = [];
+  const targetPages = new Set(["page-execute", "page-plans", "page-support"]);
+  const seen = new Set();
+  for (const match of main.matchAll(/<\/?section\b[^>]*>/gi)) {
+    const tag = match[0];
+    if (tag.startsWith("</")) {
+      assert.ok(stack.length > 0, "section closing tag must have a matching opening tag");
+      stack.pop();
+      continue;
+    }
+    const id = tag.match(/\bid="([^"]+)"/i)?.[1];
+    if (targetPages.has(id)) {
+      assert.equal(stack.length, 0, id + " must be a direct child of main");
+      seen.add(id);
+    }
+    stack.push(id || "(anonymous section)");
   }
+  assert.deepEqual([...seen].sort(), [...targetPages].sort(), "all main pages must be present");
+  assert.deepEqual(stack, [], "all section elements inside main must be properly closed");
   assert.match(template, /id="menu-plans"[^>]*showPage\('plans'\)/);
   assert.match(template, /id="menu-support"[^>]*showPage\('support'\)/);
 });
