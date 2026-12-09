@@ -25,17 +25,31 @@ function vector3(value, fallback, label) {
   const result = Array.from(source).slice(0, 3).map((item, index) => finite(item, label + '[' + index + ']'));
   return result;
 }
-function coefficientsOf(value, label) {
+/**
+ * Keeps imported/baked SH radiance safe for CPU math and GPU uniforms.
+ * Non-finite components become zero; finite values are bounded symmetrically.
+ */
+export function sanitizePStudioSHCoefficients(value, label = 'SH coefficients') {
   let result;
-  if (Array.isArray(value) && value.length === 9 && value.every(item => (Array.isArray(item) || ArrayBuffer.isView(item)) && item.length >= 3)) {
-    result = value.flatMap(item => Array.from(item).slice(0, 3).map(Number));
+  if (Array.isArray(value) && value.length === 9 &&
+      value.every(item => (Array.isArray(item) || ArrayBuffer.isView(item)) && item.length >= 3)) {
+    result = value.flatMap(item => Array.from(item).slice(0, 3));
   } else if ((Array.isArray(value) || ArrayBuffer.isView(value)) && value.length === SH_LENGTH) {
-    result = Array.from(value, Number);
+    result = Array.from(value);
   } else {
     throw new TypeError(label + ' must contain nine RGB SH coefficients.');
   }
-  if (!result.every(Number.isFinite)) throw new TypeError(label + ' contains a non-finite component.');
-  return Float64Array.from(result);
+  return Object.freeze(result.map(component => {
+    let numeric;
+    try { numeric = Number(component); } catch (_) { numeric = NaN; }
+    return Number.isFinite(numeric)
+      ? Math.max(-10000, Math.min(10000, numeric))
+      : 0;
+  }));
+}
+
+function coefficientsOf(value, label) {
+  return Float64Array.from(sanitizePStudioSHCoefficients(value, label));
 }
 function normalizeProbe(probe, index) {
   if (!probe || typeof probe !== 'object') throw new TypeError('SH probe ' + index + ' must be an object.');
@@ -91,7 +105,10 @@ export function solvePStudioSHMultiBounce(input = {}) {
         for (let channel = 0; channel < SH_CHANNELS; channel += 1) {
           const offset = coefficient * SH_CHANNELS + channel;
           const gain = bounceEnergy * target.albedo[channel];
-          next[targetIndex][offset] += (sum[offset] / totalWeight) * gain;
+          next[targetIndex][offset] = clamp(
+            next[targetIndex][offset] + (sum[offset] / totalWeight) * gain,
+            -10000, 10000, 0
+          );
         }
       }
     }
