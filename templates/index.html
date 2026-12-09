@@ -263,7 +263,9 @@
 .pricing-card p{margin:0;color:#c5cfdb;line-height:1.65}
 .pricing-card ul{margin:0;padding-left:19px;color:#c5cfdb;line-height:1.9}
 .pricing-plan-note{margin-top:auto;padding-top:9px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
-.pricing-card-featured{border-color:#a1a1aa;box-shadow:inset 0 0 0 1px #a1a1aa22}
+.pricing-card-featured{position:relative;border-color:#a1a1aa;box-shadow:inset 0 0 0 1px #a1a1aa22}
+.pricing-price .pricing-price-value{font-size:inherit;font-weight:inherit;color:inherit;letter-spacing:inherit}
+.pricing-card-badge{position:absolute;top:14px;right:14px;display:inline-flex;align-items:center;justify-content:center;padding:5px 11px;border:1px solid rgba(134,239,172,.27);border-radius:999px;background:rgba(134,239,172,.12);color:#b9e7c8;font-size:11px;font-weight:750;letter-spacing:.035em;line-height:1.2;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 1px 8px rgba(74,222,128,.06)}
 .pricing-discount{color:#f4f4f5;font-size:12px;font-weight:800}
 .pricing-footer-note{margin:14px 0 24px;color:var(--muted);font-size:11px;line-height:1.75}
 .pricing-feature-heading{margin:2px 0 0;color:#e4e9f0;font-size:12px;font-weight:800;letter-spacing:.03em}
@@ -1065,7 +1067,7 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
   <div class="pricing-grid">
     <article class="about-box pricing-card">
       <div class="pricing-name">Free</div>
-      <div class="pricing-price">¥0 <span>無料</span></div>
+      <div class="pricing-price"><span class="pricing-price-value">¥0</span> <span class="pricing-price-period">無料</span></div>
       <p>PS言語を中心に、PStudioの基本的なゲーム開発機能を利用するためのプランです。</p>
       <ul><li>基本的な2D・3D制作機能</li><li>PS（.ps）開発環境</li><li>ローカルプロジェクト・アセット管理</li><li>Web向けビルド・基本デバッグ</li></ul>
       <div class="pricing-plan-note">年払いなし</div>
@@ -1086,6 +1088,7 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
       <div class="pricing-plan-note">年払い割引なし。機能は提供開始前に仕様・上限を確定して公開します。</div>
     </article>
     <article class="about-box pricing-card pricing-card-featured">
+      <span class="pricing-card-badge" aria-label="20 percent annual discount">−20% OFF</span>
       <div class="pricing-name">Ultra</div>
       <div class="pricing-price" data-monthly-price="¥1,500" data-monthly-suffix="/月" data-annual-price="¥14,400" data-annual-suffix="/年"><span class="pricing-price-value">¥1,500</span> <span class="pricing-price-period">/月</span></div>
       <div class="pricing-annual" data-pricing-annual-summary>年払い ¥14,400 / 年</div>
