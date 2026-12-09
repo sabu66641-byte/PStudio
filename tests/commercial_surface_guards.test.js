@@ -67,12 +67,12 @@ test('support form is an explicit user-initiated mail draft, not silent server c
   assert.match(support, /name="replyEmail" type="email"[^>]*required/);
   assert.match(support, /name="message"[^>]*required/);
   assert.match(support, /メールアプリで送信内容を作成/);
-  assert.match(support, /PStudioのサーバーにフォーム内容は送信・保存されません/);
+  assert.match(support, /フォームの内容がPStudioのサーバーへ自動送信・保存されることはありません/);
   assert.match(support, /mailto:PStudio\.support\.jp@gmail\.com/);
   assert.match(support, /@b5yw/);
   assert.match(support, /© 2026 PStudio/);
-  assert.match(support, /第三者のライブラリ、フォント、モデル、音声、サンプル素材/);
-  assert.match(support, /利用者自身が制作したゲーム、\\.psコード/);
+  assert.match(support, /第三者のソフトウェア・素材/);
+  assert.match(support, /利用者自身が制作したゲーム、\.psコード/);
   assert.match(support, /公開・配布・販売を不必要に制限しない/);
   assert.match(support, /包括的な再配布・改変ライセンスは公開していません/);
   assert.match(support, /第三者のソフトウェア・素材/);
