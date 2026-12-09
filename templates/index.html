@@ -190,10 +190,59 @@
 .mobile-menu{display:none;flex:0 0 auto;white-space:nowrap}
 #mobile-nav .header-action{display:block!important;width:100%;text-align:left}
 #mobile-nav.mobile-nav-open{min-width:156px}
-.brand-mark,.support-credits-mark{border-radius:3px!important}
-.brand-mark svg,.support-credits-mark svg{stroke-width:2.9;stroke-linecap:square;stroke-linejoin:miter}
-@media(max-width:700px){.mobile-menu{display:inline-flex!important}.header-plan-button{display:inline-flex!important;min-width:50px!important;padding-inline:9px!important;font-size:11px!important}.project-backup-trigger{display:inline-flex!important}.brand-mark{display:grid!important}}
-@media(max-width:420px){.app-header{gap:5px;padding-inline:7px}.brand{min-width:0;flex:0 1 auto}.header-plan-button{min-width:44px!important;padding-inline:6px!important;font-size:10px!important}.project-backup-trigger{padding-inline:6px!important;font-size:10px!important}.mobile-menu{min-width:54px;height:29px;padding-inline:7px;font-size:10px}}
+
+
+/* Refined shared header controls and responsive mobile navigation. */
+.brand-mark{width:36px;height:36px;flex:0 0 36px;border-radius:9px;background:linear-gradient(145deg,#343941,#20242b);border:1px solid #555b65;box-shadow:inset 0 1px 0 #ffffff18,0 2px 8px #0005;color:#f4f4f5}
+.brand-mark svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:3.1;stroke-linecap:round;stroke-linejoin:round}
+.header-action,.header-plan-button,.mobile-menu,.language-picker-trigger{min-height:34px;border-radius:8px;transition:background-color .16s ease,border-color .16s ease,color .16s ease,box-shadow .16s ease}
+.header-plan-button{padding:0 13px;border:1px solid #d9dde3;background:#e8eaed;color:#17191e;font-size:12px;font-weight:750;box-shadow:0 1px 2px #0003}
+.header-plan-button:hover{background:#fff;border-color:#fff;box-shadow:0 2px 7px #0004}
+.project-backup-trigger{height:34px!important;padding:0 12px!important;border:1px solid #3a4350!important;border-radius:8px!important;background:#222a35!important;color:#e0e6ed!important}
+.project-backup-trigger:hover{background:#2d3744!important;border-color:#596575!important}
+.language-picker-trigger{min-width:82px;height:34px;padding:0 10px;border:1px solid #3a4350;border-radius:8px;background:#202833;color:#dce3eb}
+.language-picker-trigger:hover{background:#2b3542;border-color:#596575}
+.app-header>.header-action:not(.primary){height:34px;padding:0 10px;border:1px solid transparent;border-radius:8px}
+.app-header>.header-action:not(.primary):hover{border-color:#3a4350;background:#222a35;color:#fff}
+#header-run{height:34px;padding:0 12px;border:1px solid #f4f5f6;border-radius:8px;background:#e8eaed;color:#14171b;font-size:12px;font-weight:750;box-shadow:0 1px 2px #0003}
+#header-run:hover{background:#fff;box-shadow:0 2px 7px #0004}
+.mobile-menu{display:none;min-width:62px;height:34px;flex:0 0 auto;align-items:center;justify-content:center;padding:0 10px;border:1px solid #3e4856;border-radius:8px;background:#222a35;color:#f0f3f7;font-size:11px;font-weight:650;white-space:nowrap;letter-spacing:.01em}
+.mobile-menu:hover,.mobile-menu[aria-expanded="true"]{background:#303b49;border-color:#657386;color:#fff}
+#mobile-nav.mobile-nav-open{position:absolute;top:calc(var(--header-h) - 1px);right:8px;z-index:60;display:grid;gap:4px;min-width:190px;padding:9px;border:1px solid #3b4654;border-radius:11px;background:#171d26;box-shadow:0 12px 32px #0009}
+#mobile-nav .header-action{min-height:38px;padding:0 12px;border:1px solid transparent;border-radius:8px;background:transparent;color:#dce3eb;font-size:12px}
+#mobile-nav .header-action:hover{border-color:#3b4654;background:#252f3b;color:#fff}
+.support-credits{background:var(--bg)!important;color:var(--text)!important}
+.support-credits-links a{color:#f0f2f5}
+.support-credits-note{color:#b9c1cb}
+.support-credits-brand{gap:0;margin-top:8px;margin-bottom:8px}
+.support-credits-mark{display:none!important}
+.support-credits-word{font-size:30px;font-weight:800;letter-spacing:.01em;line-height:1.15;color:#f7f8fa}
+.support-credits-tagline,.support-credits-copyright{color:#b9c1cb}
+@media(max-width:700px){
+ .app-header{gap:6px;padding-inline:8px}
+ .brand{min-width:0;flex:1 1 auto;gap:6px}
+ .brand-mark{width:30px;height:30px;flex-basis:30px}
+ .brand-mark svg{width:21px;height:21px}
+ .brand-name{font-size:14px}
+ .brand-caption,.top-nav,.project-label{display:none}
+ .mobile-menu{display:inline-flex!important}
+ .header-plan-button{display:inline-flex!important;min-width:45px;height:30px;padding-inline:7px;font-size:10px}
+ .project-backup-trigger{display:inline-flex!important;height:30px!important;padding-inline:7px!important;font-size:10px!important}
+ .project-backup-trigger .ui-chevron{width:9px;margin-left:3px}
+ .language-picker-trigger{min-width:65px;height:30px;padding-inline:6px;gap:4px;font-size:10px}
+ #header-run{height:30px;padding-inline:8px;font-size:10px}
+ .mobile-menu{min-width:59px;height:30px;padding-inline:7px;font-size:10px}
+ .app-header>.header-action:not(.primary){display:none}
+}
+@media(max-width:380px){
+ .app-header{gap:4px;padding-inline:6px}
+ .brand{gap:4px}
+ .brand-name{font-size:13px}
+ .project-backup-trigger{padding-inline:5px!important}
+ .header-plan-button{min-width:42px;padding-inline:5px}
+ .language-picker-trigger{min-width:59px;padding-inline:4px}
+ .mobile-menu{min-width:55px;padding-inline:5px}
+}
 </style>
 <style id="pricing-page-styles">
 
@@ -1062,12 +1111,6 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
       </nav>
       <p class="support-credits-note">利用者が制作した作品の権利は各制作者に帰属します。PStudio本体と第三者のソフトウェア・素材は、それぞれの権利・ライセンスに従います。</p>
       <div class="support-credits-brand" aria-label="PStudio">
-        <span class="support-credits-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" focusable="false">
-            <path d="M24 5.5 40 14.7v18.6L24 42.5 8 33.3V14.7L24 5.5Z" />
-            <path d="M8.5 15 24 24l15.5-9M24 24v18" />
-          </svg>
-        </span>
         <span class="support-credits-word">PStudio</span>
       </div>
       <div class="support-credits-tagline">PS DEVELOPMENT ENVIRONMENT</div>
