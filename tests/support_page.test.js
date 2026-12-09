@@ -36,7 +36,7 @@ test("credits footer is unframed, centered, and preserves ownership distinctions
   assert.match(support, /PStudioのサイト・権利表記/);
   assert.match(support, /CREATOR WORKS/);
   assert.match(support, /利用者が制作したゲーム、\.psコード/);
-  assert.match(support, /PStudioの名称・ロゴ・エンジン本体/);
+  assert.match(support, /エンジンコード、名称、ロゴ、UI/);
   assert.match(support, /THIRD-PARTY MATERIALS/);
   assert.match(support, /第三者ソフトウェア・素材のライセンス一覧/);
   assert.match(support, /support-credits-mark/);
