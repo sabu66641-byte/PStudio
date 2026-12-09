@@ -17,7 +17,7 @@ The public support form is a client-side mailto composer. It validates required 
 - Third-party libraries, fonts, models, textures, audio, shaders, examples, and other assets remain governed by their respective licenses and rights holders. PStudio's copyright notice does not replace those notices or grant permissions on their behalf.
 - As of this update, no single project-wide license granting blanket redistribution or modification rights to the entire PStudio codebase is published. Public repository visibility alone must not be interpreted as such a grant.
 
-The project-wide engine license and a complete third-party software / asset notice inventory are not finalized. Before publishing a broad reuse or redistribution grant, the project must identify the exact covered files, exceptions, dependencies, attribution requirements, and treatment of user-created output. Any final commercial terms must match the actual product behavior and be reviewed before paid services are activated.
+The project-wide engine license and a complete third-party software / asset notice inventory are not finalized. A preliminary, explicitly incomplete dependency / codec inventory is maintained in [docs/THIRD_PARTY_LICENSE_INVENTORY.md](THIRD_PARTY_LICENSE_INVENTORY.md). It is not a substitute for the final shipped third-party notice bundle. Before publishing a broad reuse or redistribution grant, the project must identify the exact covered files, exceptions, dependencies, attribution requirements, and treatment of user-created output. Any final commercial terms must match the actual product behavior and be reviewed before paid services are activated.
 
 ## Commercial disclosure
 
