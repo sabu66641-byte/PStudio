@@ -24,7 +24,7 @@
   let rendererInitializationFailed=false;
   let postProcessingFailed=false,postProcessingFailureReason='';
   let composer=null,bloomPass=null,ssaoPass=null,gtaoPass=null,ssrPass=null,outputPass=null,taaPass=null,smaaPass=null,volumetricFogPass=null,volumetricCloudPass=null,contactShadowPass=null,godRaysPass=null,colorGradingPass=null;
-  let bloomEnabled=false,ssaoEnabled=false,bloomStrength=0.45,volumetricFogEnabled=false,volumetricCloudsEnabled=false,contactShadowsEnabled=false,contactShadowsRequested=null,temporalAAEnabled=false,godRaysEnabled=false,godRaysFallbackEnabled=false,godRaysIntensity=0,colorGradingEnabled=false,colorGradingSettings={exposure:0,contrast:1,saturation:1,temperature:0,vignette:0,filmGrain:0};
+  let bloomEnabled=false,ssaoEnabled=false,bloomStrength=0.45,volumetricFogEnabled=false,volumetricCloudsEnabled=false,contactShadowsEnabled=false,contactShadowsRequested=null,temporalAAEnabled=false,godRaysEnabled=false,godRaysFallbackEnabled=false,godRaysIntensity=0,godRaysDecay=.965,colorGradingEnabled=false,colorGradingSettings={exposure:0,contrast:1,saturation:1,temperature:0,vignette:0,filmGrain:0};
   function readSavedQualityPreset(){
     try{
       const saved=window.localStorage?.getItem('pstudio-render-quality')||'auto';
@@ -665,7 +665,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
   }
 
   function getPStudioGodRaysSettings(){
-    if(!camera||!window.THREE)return{enabled:true,intensity:godRaysIntensity,lightPosition:[0.5,0.78]};
+    if(!camera||!window.THREE)return{enabled:true,intensity:godRaysIntensity,decay:godRaysDecay,lightPosition:[0.5,0.78]};
     camera.updateMatrixWorld?.(true);
     const Three=window.THREE;
     const sunDirection=keyLight?.position?.clone?.()||new Three.Vector3(5,9,6);
@@ -674,7 +674,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
     const sunScreen=sunWorld.project(camera);
     const x=Number(sunScreen.x)*0.5+0.5,y=Number(sunScreen.y)*0.5+0.5;
     return{
-      enabled:true,intensity:godRaysIntensity,
+      enabled:true,intensity:godRaysIntensity,decay:godRaysDecay,
       lightPosition:[Number.isFinite(x)?x:0.5,Number.isFinite(y)?y:0.78]
     };
   }
@@ -2097,7 +2097,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
         }
         if(godRaysPass){
           godRaysPass.enabled=godRaysEnabled;
-          syncPostFXUniforms(godRaysPass,['uLightPosition','uIntensity'],u=>{
+          syncPostFXUniforms(godRaysPass,['uLightPosition','uIntensity','uDecay'],u=>{
             camera.updateMatrixWorld(true);
             const Three=window.THREE;const sunDirection=keyLight?.position?.clone?.()||new Three.Vector3(5,9,6);
             if(sunDirection.lengthSq()<1e-8)sunDirection.set(5,9,6);else sunDirection.normalize();
@@ -2105,6 +2105,7 @@ godRaysPass=window.PStudioEnvironmentFX?.createGodRaysPass?.(FX,T)||null;if(godR
             const sunScreen=sunWorld.project(camera);
             u.uLightPosition.value.set(sunScreen.x*0.5+0.5,sunScreen.y*0.5+0.5);
             u.uIntensity.value=godRaysIntensity;
+            u.uDecay.value=godRaysDecay;
           });
         }
         if(colorGradingPass){
@@ -8801,10 +8802,11 @@ void main(){
       if(renderer&&scene&&camera)drawFrame();
       return{enabled:colorGradingEnabled,available:true,failed:!!colorGradingPass.failed,backend:'webgl2',settings:{...colorGradingSettings}};
     },
-    setGodRays:(enabled,intensity=1)=>{
+    setGodRays:(enabled,intensity=1,decay=.965)=>{
       resetPostProcessingFailure();
       const requested=!!enabled;
       godRaysIntensity=Math.max(0,Math.min(2,Number.isFinite(Number(intensity))?Number(intensity):1));
+      godRaysDecay=Math.max(.8,Math.min(.995,Number.isFinite(Number(decay))?Number(decay):.965));
       if(requested&&!renderer&&window.THREE)ensureRenderer();
       const webgpuRaysAvailable=window.PStudioRenderingMigration?.supportsPStudioTSLGodRays===true;
       const webgpuRaysActive=productionRendererBridge?.getState?.().backend==='webgpu';
@@ -8926,7 +8928,7 @@ void main(){
       gpuParticleSystems:particleEmitters.size+particleBursts.size,
       trails:{active:trailEffects.size,maxEffects:MAX_TRAIL_EFFECTS,maxPoints:MAX_TRAIL_POINTS},
       cameraShake:{active:!!cameraShakeState},
-      godRays:{available:!!godRaysPass,enabled:godRaysEnabled,fallback:godRaysFallbackEnabled},
+      godRays:{available:!!godRaysPass,enabled:godRaysEnabled,fallback:godRaysFallbackEnabled,intensity:godRaysIntensity,decay:godRaysDecay},
       postProcessing:{available:!!composer,failed:postProcessingFailed,reason:postProcessingFailureReason||null},
       models:modelInstances.size,
       modelPreparationPending,
