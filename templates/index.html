@@ -1060,39 +1060,7 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
     </div>
   </footer>
 </section>
-</main>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-<div id="tilemap-editor-modal" class="tilemap-modal" hidden>
- <section class="tilemap-dialog" role="dialog" aria-modal="true" aria-labelledby="tilemap-editor-title">
-  <header class="tilemap-dialog-header"><div><strong id="tilemap-editor-title">TileMap</strong><div class="tilemap-dialog-subtitle">16×16 tile painting · cell IDs are stored in sparse chunks</div></div><button type="button" onclick="closeTileMapEditor()">Close</button></header>
-  <div class="tilemap-toolbar">
-   <label>Tile ID <input id="tilemap-selected-id" type="number" min="0" max="4294967295" value="1"></label>
-   <label>Width <input id="tilemap-editor-width" type="number" min="1" max="64" value="16"></label>
-   <label>Height <input id="tilemap-editor-height" type="number" min="1" max="64" value="16"></label>
-   <label>Image asset <select id="tilemap-editor-asset"><option value="">No image mapping</option></select></label>
-   <button type="button" onclick="assignTileMapAsset()">Assign image to ID</button>
-   <button type="button" onclick="clearTileMapEditor()">Clear visible cells</button>
-  </div>
-  <div class="tilemap-grid-wrap"><div id="tilemap-editor-grid" class="tilemap-grid"></div></div>
-  <footer class="tilemap-dialog-footer"><span id="tilemap-editor-status">Saved locally with the project</span><button type="button" onclick="persistProject();closeTileMapEditor()">Save and close</button></footer>
- </section>
-</div>
-<div id="file-context-menu-root"></div><div id="pstudio-dialog-root" class="pstudio-dialog-root" hidden><div class="pstudio-dialog-backdrop" data-dialog-cancel></div><section class="pstudio-dialog" role="dialog" aria-modal="true" aria-labelledby="pstudio-dialog-title" aria-describedby="pstudio-dialog-message"><div class="pstudio-dialog-mark" id="pstudio-dialog-mark">!</div><div class="pstudio-dialog-content"><h2 id="pstudio-dialog-title"></h2><p id="pstudio-dialog-message"></p><div id="pstudio-dialog-input-wrap" hidden><input id="pstudio-dialog-input" type="text" autocomplete="off"></div></div><div class="pstudio-dialog-actions"><button type="button" id="pstudio-dialog-cancel">戻る</button><button type="button" id="pstudio-dialog-confirm" class="danger">削除</button></div></section></div>
-<script>
-
-const DEFAULT_CODE = 'ps "Hello, PStudio"';
-const codeEditor = document.getElementById("code");
-const outputBox = document.getElementById("output");
-let isDirty = false;
-let activeBottomTab = "output";
-let toastTimer = null;
-let currentLanguage = "ja";
-
-let activePStudioDialogResolve=null;
-function closePStudioDialog(value){const root=document.getElementById("pstudio-dialog-root");if(!root||root.hidden)return;root.hidden=true;document.body.style.overflow="";const resolve=activePStudioDialogResolve;activePStudioDialogResolve=null;if(resolve)resolve(value)}
-function openPStudioDialog(options){const root=document.getElementById("pstudio-dialog-root");if(activePStudioDialogResolve)closePStudioDialog(null);const inputWrap=document.getElementById("pstudio-dialog-input-wrap"),input=document.getElementById("pstudio-dialog-input"),confirm=document.getElementById("pstudio-dialog-confirm");document.getElementById("pstudio-dialog-title").textContent=options.title;document.getElementById("pstudio-dialog-message").textContent=options.message||"";document.getElementById("pstudio-dialog-cancel").textContent=options.cancelText||"戻る";confirm.textContent=options.confirmText||"OK";confirm.className=options.danger?"danger":"primary";document.getElementById("pstudio-dialog-mark").textContent=options.danger?"!":"✎";inputWrap.hidden=options.inputValue===undefined;input.value=options.inputValue===undefined?"":String(options.inputValue);input.placeholder=options.placeholder||"";root.hidden=false;document.body.style.overflow="hidden";return new Promise(resolve=>{activePStudioDialogResolve=resolve;requestAnimationFrame(()=>{if(options.inputValue!==undefined)input.focus();else confirm.focus()})})}
-function showPStudioConfirm(title,message,confirmText="削除"){return openPStudioDialog({title,message,confirmText,cancelText:"戻る",danger:true})}
-function showPStudioInput(title,message,value,confirmText="変更"){re<section class="page legal-page" id="page-privacy" aria-label="プライバシーポリシー">
+<section class="page legal-page" id="page-privacy" aria-label="プライバシーポリシー">
   <div class="legal-page-inner">
     <h1>プライバシーポリシー</h1>
     <p class="legal-updated">制定日：2026年12月9日</p>
@@ -1191,6 +1159,39 @@ function showPStudioInput(title,message,value,confirmText="変更"){re<section c
     <div class="legal-page-bottom"><a href="/support" onclick="event.preventDefault();showPage('support')">PStudioサポート</a></div>
   </div>
 </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="tilemap-editor-modal" class="tilemap-modal" hidden>
+ <section class="tilemap-dialog" role="dialog" aria-modal="true" aria-labelledby="tilemap-editor-title">
+  <header class="tilemap-dialog-header"><div><strong id="tilemap-editor-title">TileMap</strong><div class="tilemap-dialog-subtitle">16×16 tile painting · cell IDs are stored in sparse chunks</div></div><button type="button" onclick="closeTileMapEditor()">Close</button></header>
+  <div class="tilemap-toolbar">
+   <label>Tile ID <input id="tilemap-selected-id" type="number" min="0" max="4294967295" value="1"></label>
+   <label>Width <input id="tilemap-editor-width" type="number" min="1" max="64" value="16"></label>
+   <label>Height <input id="tilemap-editor-height" type="number" min="1" max="64" value="16"></label>
+   <label>Image asset <select id="tilemap-editor-asset"><option value="">No image mapping</option></select></label>
+   <button type="button" onclick="assignTileMapAsset()">Assign image to ID</button>
+   <button type="button" onclick="clearTileMapEditor()">Clear visible cells</button>
+  </div>
+  <div class="tilemap-grid-wrap"><div id="tilemap-editor-grid" class="tilemap-grid"></div></div>
+  <footer class="tilemap-dialog-footer"><span id="tilemap-editor-status">Saved locally with the project</span><button type="button" onclick="persistProject();closeTileMapEditor()">Save and close</button></footer>
+ </section>
+</div>
+<div id="file-context-menu-root"></div><div id="pstudio-dialog-root" class="pstudio-dialog-root" hidden><div class="pstudio-dialog-backdrop" data-dialog-cancel></div><section class="pstudio-dialog" role="dialog" aria-modal="true" aria-labelledby="pstudio-dialog-title" aria-describedby="pstudio-dialog-message"><div class="pstudio-dialog-mark" id="pstudio-dialog-mark">!</div><div class="pstudio-dialog-content"><h2 id="pstudio-dialog-title"></h2><p id="pstudio-dialog-message"></p><div id="pstudio-dialog-input-wrap" hidden><input id="pstudio-dialog-input" type="text" autocomplete="off"></div></div><div class="pstudio-dialog-actions"><button type="button" id="pstudio-dialog-cancel">戻る</button><button type="button" id="pstudio-dialog-confirm" class="danger">削除</button></div></section></div>
+<script>
+
+const DEFAULT_CODE = 'ps "Hello, PStudio"';
+const codeEditor = document.getElementById("code");
+const outputBox = document.getElementById("output");
+let isDirty = false;
+let activeBottomTab = "output";
+let toastTimer = null;
+let currentLanguage = "ja";
+
+let activePStudioDialogResolve=null;
+function closePStudioDialog(value){const root=document.getElementById("pstudio-dialog-root");if(!root||root.hidden)return;root.hidden=true;document.body.style.overflow="";const resolve=activePStudioDialogResolve;activePStudioDialogResolve=null;if(resolve)resolve(value)}
+function openPStudioDialog(options){const root=document.getElementById("pstudio-dialog-root");if(activePStudioDialogResolve)closePStudioDialog(null);const inputWrap=document.getElementById("pstudio-dialog-input-wrap"),input=document.getElementById("pstudio-dialog-input"),confirm=document.getElementById("pstudio-dialog-confirm");document.getElementById("pstudio-dialog-title").textContent=options.title;document.getElementById("pstudio-dialog-message").textContent=options.message||"";document.getElementById("pstudio-dialog-cancel").textContent=options.cancelText||"戻る";confirm.textContent=options.confirmText||"OK";confirm.className=options.danger?"danger":"primary";document.getElementById("pstudio-dialog-mark").textContent=options.danger?"!":"✎";inputWrap.hidden=options.inputValue===undefined;input.value=options.inputValue===undefined?"":String(options.inputValue);input.placeholder=options.placeholder||"";root.hidden=false;document.body.style.overflow="hidden";return new Promise(resolve=>{activePStudioDialogResolve=resolve;requestAnimationFrame(()=>{if(options.inputValue!==undefined)input.focus();else confirm.focus()})})}
+function showPStudioConfirm(title,message,confirmText="削除"){return openPStudioDialog({title,message,confirmText,cancelText:"戻る",danger:true})}
+function showPStudioInput(title,message,value,confirmText="変更"){re
 turn openPStudioDialog({title,message,inputValue:value,confirmText,cancelText:"戻る",placeholder:"名前を入力"})}
 document.getElementById("pstudio-dialog-cancel").addEventListener("click",()=>closePStudioDialog(false));
 document.getElementById("pstudio-dialog-confirm").addEventListener("click",()=>{const wrap=document.getElementById("pstudio-dialog-input-wrap");closePStudioDialog(wrap.hidden?true:document.getElementById("pstudio-dialog-input").value)});
