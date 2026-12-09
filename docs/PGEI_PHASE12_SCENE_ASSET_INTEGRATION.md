@@ -180,5 +180,33 @@ The current Draft PR adds the following bounded implementation slices without ch
 - This run reported mean absolute RGB difference `10.0188/255` and changed-pixel ratio `0.8705`. The existing CI gate is deliberately permissive (`meanAbsoluteDifference < 90`, `changedPixelRatio < 0.98`), so passing it proves the renderer is non-blank and within the current smoke-test envelope; it does **not** establish close visual parity. The large changed-pixel ratio remains a visible-difference task.
 - The minimal one-cube probe had luminance standard deviation `0.1111`; the PGEI frame mean luminance was `0.5419` versus `0.5697` for the Three.js reference. The static two-frame comparison returned difference `0`, which covers only that static test scene.
 - PVCS recorded a fresh `timestamp-query` GPU frame sample of approximately `138.97 ms` in this hosted CI environment. A reversible scale override resized the canvas and Render Graph from `754` to `603` pixels wide and restored both to `754`. This is not a cross-renderer performance win claim or a target-device benchmark.
-- The same run verified zero uncaptured WebGPU errors and zero device losses, exercised the rollback path for an unsupported water command, and restored the legacy canvas. Water rendering itself remains unsupported in that compatibility case and is correctly rejected/fallbacked rather than silently approximated.
+- The same calibration run verified zero uncaptured WebGPU errors and zero device losses and exercised the rollback path for a scene rejected by the then-current compatibility gate. That historical result predates the 2026-12-09 single-horizontal-plane water activation documented below; it is not evidence that the current water path is unavailable.
 - Remaining acceptance work includes tighter visual-difference thresholds, protected Nov 24 sky/GENESIS day-to-dusk-to-night comparisons, real water scenes, animated/GLTF/VFX compatibility, and Editor workflow parity. The legacy renderer remains the default.
+
+
+## Device-loss and resource recovery hardening (2026-12-09)
+
+A WebGPU backend instance is terminal after its `GPUDevice.lost` promise resolves. The backend invalidates all GPU-owned resource handles, views, shader modules, pipelines, transient lighting buffers, and command state; subsequent operations and calls to `initialize()` fail with `PSTUDIO_WEBGPU_DEVICE_LOST` rather than silently reusing stale handles.
+
+Recovery is performed by creating a new backend / production session and asking the CPU-side Graphics Resource, Shader, Lighting, Scene, Geometry, and Material owners to rehydrate their records. `PStudioGraphicsCore.recoverGPUBackend()` is the explicit replacement path. The existing production renderer continues to use the preserved WebGL2 canvas as its fail-safe fallback. Device-loss regression coverage verifies invalidated handles and rejects same-instance reinitialization. This contract does not claim automatic WebGPU re-promotion or complete restoration of every application-level asset until the live editor is wired to the replacement-session flow.
+
+
+## Direct PGEI water activation (2026-12-09)
+
+The independent WebGPU PS command renderer now enables the previously implemented water Render Graph for one horizontal planar surface. The path draws a separate water mask, derives scene depth, renders a reflected camera view, and composites refraction / Fresnel reflection / Beer-Lambert absorption / foam. It does not yet cover multiple reflectors or tilted surfaces; those remain preflight blockers. This does not change the default editor renderer or remove the existing GENESIS environment parity gate.
+
+
+## GLB worker boundary validation (2026-12-09)
+
+The dedicated GLTF parse worker now validates the complete GLB 2.0 container before invoking Three.js: exact declared total length, a single leading JSON chunk, an optional single BIN chunk in the second position, chunk count / size / alignment / end boundaries, and the JSON / BIN declared buffer length relationship. The worker also rejects external buffer or image URLs for this bundled GLB path, validates every bufferView against the declared internal buffer, and caps source files at 1 GiB and JSON at 32 MiB. The separate metadata inspection worker enforces matching buffer indices and safe integer offsets, and rejects textures larger than 16,384 pixels on either axis before allowing import.
+
+These are import-boundary checks, not a blanket claim that all glTF extensions, animations, compressed textures, or arbitrarily large scenes are supported. Unsupported extensions continue to be surfaced by the loader's compatibility report.
+
+
+## Live Scene Editor / Inspector integration boundary (2026-12-09)
+
+The existing `PStudioECSInspector` is a live DOM panel mounted after the legacy `#object-inspector`. Its typed Component editor, .ps Component/System definitions, and selected-Scene-object synchronization remain useful and tested, but the project serialization shell still uses `sceneObjects` with a versioned ECS payload. The 2026-12-09 UI change removes its fixed 275 px minimum width, makes its fields responsive to the actual Inspector column, and adds keyboard focus / live selection status semantics. It does not replace the Inspector with a PGEI-native UI.
+
+The independent `createPStudioGraphicsEditorBridge()` already exposes Scene Core entity creation, selection, ray picking, transform/property updates, parenting, deletion, inspection, mode state and immutable serialization. Unit tests exercise these APIs and lease rollback. However, the bridge is not instantiated by the default `templates/index.html` editor bootstrap. The live editor has no PGEI-backed hierarchy/Inspector panel or a validated transform-gizmo + undo/redo transaction loop yet.
+
+**Migration state:** Scene Core and editor bridge APIs exist; the legacy ECS Inspector is more responsive; the PGEI-native editor cutover is not complete. Do not report J/B as migrated until the live project open/save flow, scene hierarchy, selection, transform manipulation, Inspector property editing, undo/redo, asset assignment, autosave and failure rollback are wired to the PGEI Scene Core and validated together.

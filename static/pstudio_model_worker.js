@@ -99,7 +99,7 @@ async function inspectGLB(file) {
       try { jsonChunk = JSON.parse(jsonText); }
       catch (error) { fail('GLBのJSONチャンクを解析できません: ' + (error?.message || String(error))); }
     } else if (type === 0x004e4942) {
-      if (binLength) fail('GLBにBINチャンクが複数あります。');
+      if (chunkCount !== 2 || binLength) fail('GLBのBINチャンクは任意の第2チャンクとして1つだけ指定できます。');
       binStart = dataStart;
       binLength = length;
     }
@@ -112,14 +112,31 @@ async function inspectGLB(file) {
   if ((jsonChunk.buffers || []).some(buffer => buffer.uri && !String(buffer.uri).startsWith('data:'))) fail('GLBが外部バッファを参照しています。外部依存ファイルを同梱して再出力してください。');
   if ((jsonChunk.images || []).some(image => image.uri && !String(image.uri).startsWith('data:'))) fail('GLBが外部画像を参照しています。テクスチャをGLB内に埋め込んで再出力してください。');
 
-  const declaredBuffer = Number(jsonChunk.buffers?.[0]?.byteLength) || 0;
-  if (declaredBuffer > binLength) fail('BINチャンクがbuffer.byteLengthより短く、GLBが破損している可能性があります。');
-  const bufferViews = jsonChunk.bufferViews || [];
+  const bufferDescriptors = Array.isArray(jsonChunk.buffers) ? jsonChunk.buffers : [];
+  const declaredBuffer = bufferDescriptors.length ? Number(bufferDescriptors[0].byteLength) : 0;
+  if (bufferDescriptors.length && (!Number.isSafeInteger(declaredBuffer) || declaredBuffer < 0)) {
+    fail('GLBのbuffers[0].byteLengthが不正です。');
+  }
+  if (binLength && (!bufferDescriptors.length || bufferDescriptors[0].uri)) {
+    fail('BINチャンクに対応する内部バッファがありません。');
+  }
+  if (bufferDescriptors.length && !bufferDescriptors[0].uri && !binLength) {
+    fail('内部バッファに対応するBINチャンクがありません。');
+  }
+  if (bufferDescriptors.length && !bufferDescriptors[0].uri &&
+      (declaredBuffer > binLength || binLength - declaredBuffer > 3)) {
+    fail('BINチャンクとbuffers[0].byteLengthが一致しません。');
+  }
+  const bufferViews = Array.isArray(jsonChunk.bufferViews) ? jsonChunk.bufferViews : [];
+  if (bufferViews.length && !bufferDescriptors.length) fail('bufferViewが参照するbuffersがありません。');
   for (let i = 0; i < bufferViews.length; i++) {
-    const item = bufferViews[i];
-    const start = Number(item.byteOffset) || 0;
+    const item = bufferViews[i] || {};
+    const bufferIndex = item.buffer == null ? 0 : Number(item.buffer);
+    const start = item.byteOffset == null ? 0 : Number(item.byteOffset);
     const length = Number(item.byteLength);
-    if (!Number.isSafeInteger(length) || length < 0 || start < 0 || start + length > declaredBuffer) {
+    if (!Number.isSafeInteger(bufferIndex) || bufferIndex !== 0 ||
+        !Number.isSafeInteger(start) || start < 0 ||
+        !Number.isSafeInteger(length) || length < 0 || start + length > declaredBuffer) {
       fail('bufferView ' + i + ' がBINバッファの範囲外です。');
     }
   }
@@ -146,9 +163,10 @@ async function inspectGLB(file) {
     if (!item || !binLength) continue;
     const dimensions = await imageDimensions(file, binStart, item, image.name);
     if (dimensions?.width && dimensions?.height) {
-      const width = Math.min(16384, dimensions.width);
-      const height = Math.min(16384, dimensions.height);
-      decodedTextureBytes += width * height * 4 * 1.34;
+      if (dimensions.width > 16384 || dimensions.height > 16384) {
+        fail('画像寸法が上限16384pxを超えています。テクスチャを縮小して再出力してください。');
+      }
+      decodedTextureBytes += dimensions.width * dimensions.height * 4 * 1.34;
     } else {
       decodedTextureBytes += Math.max(4 * 1024 * 1024, (item.byteLength || 0) * 8);
     }

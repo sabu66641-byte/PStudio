@@ -25,9 +25,29 @@ test('commercial pages never replace the editor or open a purchase surface on st
   const plans = sectionBetween(template, 'id="page-plans"', 'id="page-support"');
   assert.doesNotMatch(plans, /class="[^"]*(?:active|modal|overlay)[^"]*"/i);
   assert.doesNotMatch(plans, /(?:stripe|checkout\.session|payment-intent|subscribe-now|purchase-now)/i);
-  assert.doesNotMatch(plans, /<button\b|<a\b[^>]*href=/i);
+  assert.doesNotMatch(plans, /<button\b(?![^>]*data-billing-period=)/i);
+  assert.doesNotMatch(plans, /<a\b[^>]*href=/i);
   assert.match(plans, /オンライン購入は準備中/);
   assert.match(plans, /購入機能、決済事業者、返金・解約条件/);
+});
+
+test('Plans page switches monthly and annual price displays without exposing checkout actions', () => {
+  const plans = sectionBetween(template, 'id="page-plans"', 'id="page-support"');
+  assert.match(plans, /role="group" aria-labelledby="pricing-billing-label"/);
+  assert.match(plans, /data-billing-period="monthly" aria-pressed="true"/);
+  assert.match(plans, /data-billing-period="annual" aria-pressed="false"/);
+  assert.match(plans, /data-monthly-price="¥1,000" data-monthly-suffix="\/月" data-annual-price="¥12,000" data-annual-suffix="\/年"/);
+  assert.match(plans, /data-monthly-price="¥1,500" data-monthly-suffix="\/月" data-annual-price="¥14,400" data-annual-suffix="\/年"/);
+  assert.match(plans, /data-monthly-price="¥300" data-monthly-suffix="\/月" data-annual-price="¥3,600" data-annual-suffix="\/年"/);
+  assert.match(plans, /data-pricing-annual-only hidden/);
+
+  const handler = sectionBetween(template, 'const root = document.getElementById("page-plans")', '</script>');
+  assert.match(handler, /function setBillingPeriod\(period\)/);
+  assert.match(handler, /price\.dataset\.annualPrice/);
+  assert.match(handler, /button\.setAttribute\("aria-pressed"/);
+  assert.match(handler, /summary\.hidden = annual/);
+  assert.match(handler, /item\.hidden = !annual/);
+  assert.doesNotMatch(handler, /fetch\(|XMLHttpRequest|checkout/i);
 });
 
 test('published plan labels and annual prices match the approved price schedule', () => {
@@ -47,11 +67,17 @@ test('support form is an explicit user-initiated mail draft, not silent server c
   assert.match(support, /name="replyEmail" type="email"[^>]*required/);
   assert.match(support, /name="message"[^>]*required/);
   assert.match(support, /メールアプリで送信内容を作成/);
-  assert.match(support, /PStudioのサーバーにフォーム内容は送信・保存されません/);
+  assert.match(support, /フォームの内容がPStudioのサーバーへ自動送信・保存されることはありません/);
   assert.match(support, /mailto:PStudio\.support\.jp@gmail\.com/);
   assert.match(support, /@b5yw/);
   assert.match(support, /© 2026 PStudio/);
-  assert.match(support, /第三者のライブラリ、フォント、モデル、音声、サンプル素材/);
+  assert.match(support, /第三者のソフトウェア・素材/);
+  assert.match(support, /利用者自身が制作したゲーム、\.psコード/);
+  assert.match(support, /公開・配布・販売を不必要に制限しない/);
+  assert.match(support, /包括的な再配布・改変ライセンスは公開していません/);
+  assert.match(support, /第三者のソフトウェア・素材/);
+  assert.match(support, /ライセンス一覧・正式な利用条件は整備中/);
+  assert.match(support, /PStudioのサーバーへ自動送信・保存されることはありません/);
 
   const handler = sectionBetween(template, 'const form = document.getElementById("support-contact-form")', '</script>');
   assert.match(handler, /event\.preventDefault\(\)/);

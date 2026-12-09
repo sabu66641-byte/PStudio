@@ -26,7 +26,7 @@
     const style = make('style');
     style.id = STYLE_ID;
     style.textContent = `
-      .ecs-inspector{min-width:275px;flex:0 0 275px;padding:13px;border:1px solid var(--line);border-radius:8px;background:#151b23;margin:12px 0}
+      .ecs-inspector{display:block;min-width:0;width:100%;max-width:100%;flex:0 1 auto;box-sizing:border-box;overflow-wrap:anywhere;padding:13px;border:1px solid var(--line);border-radius:8px;background:#151b23;margin:12px 0}.ecs-inspector *{box-sizing:border-box}.ecs-inspector button:focus-visible,.ecs-inspector input:focus-visible,.ecs-inspector select:focus-visible,.ecs-inspector textarea:focus-visible{outline:2px solid #e2e8f0;outline-offset:2px}
       .ecs-schema-form{display:grid;gap:7px}
       .ecs-schema-field{display:grid;gap:3px;color:var(--muted);font-size:10px}
       .ecs-schema-label{font-weight:700;color:#c8d2df}
@@ -40,8 +40,8 @@
       .ecs-stat{padding:7px 5px;border:1px solid var(--line);border-radius:6px;background:#10151c;text-align:center}
       .ecs-stat strong{display:block;font-size:15px;color:#f1f5f9}
       .ecs-stat span{font-size:9px;color:var(--subtle);letter-spacing:.04em}
-      .ecs-row{display:flex;align-items:center;gap:6px;margin:7px 0}
-      .ecs-row select,.ecs-row input,.ecs-component-editor{min-width:0;width:100%;background:#10151c;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:7px;font-size:11px}
+      .ecs-row{display:flex;align-items:center;gap:6px;margin:7px 0;min-width:0}
+      .ecs-row select,.ecs-row input,.ecs-component-editor{min-width:0;width:100%;max-width:100%;background:#10151c;color:var(--text);border:1px solid var(--line);border-radius:5px;padding:7px;font-size:11px}.ecs-row select,.ecs-row input{flex:1 1 0}.ecs-row button{white-space:nowrap}
       .ecs-row button,.ecs-component-head button,.ecs-system-row button{flex:0 0 auto;border:1px solid var(--line);background:#252e39;color:#e2eaf2;border-radius:5px;padding:6px 8px;font-size:10px}
       .ecs-row button:hover,.ecs-component-head button:hover,.ecs-system-row button:hover{background:#303d4c}
       .ecs-section-label{margin:13px 0 7px;font-size:10px;font-weight:800;color:#c8d2df;letter-spacing:.07em}
@@ -59,7 +59,7 @@
       .ecs-system-row input[type=checkbox]{accent-color:#d1d5db}
       .ecs-empty{padding:9px;border:1px dashed var(--line);border-radius:6px;color:var(--subtle);font-size:10px;line-height:1.6}
       .ecs-hint{font-size:9px;line-height:1.6;color:var(--subtle);margin-top:7px}
-      .ecs-inline-status{font-size:10px;color:#9ca3af}
+      .ecs-inline-status{font-size:10px;color:#9ca3af}@media(max-width:760px){.ecs-inspector{padding:10px;margin:10px 0}.ecs-row select,.ecs-row input{min-height:34px}}@media(prefers-reduced-motion:reduce){.ecs-inspector *{scroll-behavior:auto!important;transition:none!important}}
     `;
     document.head.appendChild(style);
   }
@@ -71,7 +71,11 @@
     if (!anchor || !anchor.parentNode) return null;
     panel = make('section', 'inspector-section ecs-inspector');
     panel.id = 'ecs-inspector-section';
+    panel.setAttribute('role', 'region');
+    panel.setAttribute('aria-label', 'Entity Component System inspector');
     const heading = make('div', 'ecs-inspector-heading');
+    heading.id = 'ecs-inspector-heading';
+    panel.setAttribute('aria-labelledby', heading.id);
     heading.appendChild(make('div', 'ecs-inspector-title', 'ENTITY COMPONENT SYSTEM'));
     heading.appendChild(make('div', 'ecs-muted', 'ECS'));
     panel.appendChild(heading);
@@ -106,11 +110,15 @@
 
     const selectedInfo = make('div', 'ecs-muted', 'No Entity selected.');
     selectedInfo.id = 'ecs-selected-info';
+    selectedInfo.setAttribute('role', 'status');
+    selectedInfo.setAttribute('aria-live', 'polite');
+    selectedInfo.setAttribute('aria-atomic', 'true');
     panel.appendChild(selectedInfo);
 
     panel.appendChild(make('div', 'ecs-section-label', 'COMPONENTS'));
     const componentHost = make('div');
     componentHost.id = 'ecs-component-list';
+    componentHost.setAttribute('aria-label', 'Selected entity components');
     panel.appendChild(componentHost);
 
     const addRow = make('div', 'ecs-row');
@@ -154,6 +162,7 @@
     panel.appendChild(systemHint);
     const systemsHost = make('div');
     systemsHost.id = 'ecs-system-list';
+    systemsHost.setAttribute('aria-label', 'Entity component systems');
     panel.appendChild(systemsHost);
     anchor.insertAdjacentElement('afterend', panel);
     return panel;

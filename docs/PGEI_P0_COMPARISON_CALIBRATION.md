@@ -65,3 +65,8 @@ GENESIS / Nov 24 sky, clouds, water and reflections, GI, volumetrics, shadows, p
 ## Promotion rule
 
 The implementation is merged; this does not make PGEI production-ready. Do not use the current synthetic-scene metrics to claim visual parity, performance superiority, or default-renderer readiness. The exposure mismatch is resolved for the Studio smoke capture, but Phase 11/12 acceptance still requires representative production workloads, strict image/temporal thresholds, production editor/asset integration and rollback evidence. The protected GENESIS/Nov 24 sky, water, GI, volumetrics, animation and post-processing are outside this primitive calibration scene.
+
+
+## Hardware validation protocol
+
+Physical-GPU identity, CPU/GPU timing separation, allocation-vs-VRAM accounting, production reference scenes and the 60-minute stability / recovery soak are specified in [PGEI_HARDWARE_VALIDATION_PROTOCOL.md](PGEI_HARDWARE_VALIDATION_PROTOCOL.md). The current CI smoke capture does not satisfy those physical-device acceptance gates.

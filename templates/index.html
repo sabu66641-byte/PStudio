@@ -100,27 +100,70 @@
 
 </style>
 <style id="support-page-styles">
-.support-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(280px,.85fr);gap:14px;align-items:start}
-.support-card h2{font-size:16px;margin:0 0 13px}
-.support-card p{color:#c5cfdb;line-height:1.75;overflow-wrap:anywhere}
-.support-side{min-width:0}
-.support-form{display:grid;gap:13px}
-.support-field{display:grid;gap:6px}
-.support-field label{font-size:12px;font-weight:700;color:#d7e0eb}
-.support-field input,.support-field select,.support-field textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid var(--line);border-radius:7px;background:#10151c;color:var(--text);font:13px/1.55 var(--font)}
-.support-field textarea{resize:vertical;min-height:140px}
+.support-hero{margin:0 0 22px}
+.support-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0 0 10px;color:#9aa9bb;font-size:10px;font-weight:800;letter-spacing:.16em}
+.support-eyebrow:before{content:"";width:18px;height:1px;background:#8492a5}
+.support-hero .page-title{margin-bottom:7px}
+.support-hero .page-description{max-width:760px;margin:0;color:#aeb9c8;line-height:1.8}
+.support-status{display:flex;align-items:flex-start;gap:11px;margin-top:16px;padding:12px 14px;border:1px solid #394655;border-radius:10px;background:linear-gradient(110deg,#202a36,#1a222c)}
+.support-status-mark{width:8px;height:8px;flex:0 0 auto;margin-top:5px;border-radius:50%;background:#9fb0c4;box-shadow:0 0 0 4px #91a2b51c}
+.support-status-copy{display:grid;gap:3px;min-width:0}
+.support-status-copy strong{color:#e4eaf2;font-size:12px}
+.support-status-copy span{color:#a4b0bf;font-size:11px;line-height:1.65}
+.support-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(290px,.88fr);gap:16px;align-items:start}
+.support-card{min-width:0;padding:19px;border-color:#303a47;background:linear-gradient(155deg,#202833 0%,#191f28 76%)}
+.support-card h2{margin:0;color:#eef2f7;font-size:15px;line-height:1.5}
+.support-card p{color:#bfc9d6;line-height:1.75;overflow-wrap:anywhere}
+.support-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
+.support-card-kicker{display:block;margin-bottom:5px;color:#8594a7;font-size:9px;font-weight:800;letter-spacing:.14em}
+.support-card-index{flex:0 0 auto;color:#8190a2;font-size:10px;font-variant-numeric:tabular-nums}
+.support-form{display:grid;gap:14px}
+.support-form-intro{margin:-3px 0 2px;color:#aab6c5;font-size:12px;line-height:1.75}
+.support-field{display:grid;gap:7px;min-width:0}
+.support-field label{color:#dce4ed;font-size:11px;font-weight:750}
+.support-field input,.support-field select,.support-field textarea{width:100%;min-width:0;padding:11px 12px;border:1px solid #3b4756;border-radius:8px;background:#111821;color:#edf2f7;font:13px/1.6 var(--font);transition:border-color .15s,box-shadow .15s}
+.support-field input:focus,.support-field select:focus,.support-field textarea:focus{outline:none;border-color:#9aa9bb;box-shadow:0 0 0 3px #9aa9bb20}
+.support-field textarea{resize:vertical;min-height:148px}
 .support-field input::placeholder,.support-field textarea::placeholder{color:#718096}
-.support-field-hint,.support-note{font-size:11px;color:var(--muted)}
-.support-submit{min-height:40px;padding:9px 14px;border:1px solid #f4f4f5;border-radius:7px;background:#e4e4e7;color:#17191e;font-weight:750;cursor:pointer}
+.support-field-hint{color:#8190a2;font-size:10px}
+.support-submit{width:100%;min-height:43px;padding:10px 15px;border:1px solid #d8e0e9;border-radius:8px;background:#e2e8f0;color:#17202b;font-size:12px;font-weight:800;cursor:pointer;transition:background .15s,transform .15s}
 .support-submit:hover{background:#fff}
-.support-link{color:#e4e4e7;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
-.support-legal-notice{border-color:#48515e}
-.support-footer-note{padding:12px 2px 26px;color:var(--subtle);font-size:11px}
-@media(max-width:700px){.support-grid{grid-template-columns:1fr}.support-card{padding:15px}}
+.support-submit:active{transform:translateY(1px)}
+.support-submit:focus-visible,.support-link:focus-visible{outline:2px solid #f4f4f5;outline-offset:3px}
+.support-note{margin:0;color:#91a0b1;font-size:10px;line-height:1.75}
+.support-side{display:grid;gap:14px;min-width:0}
+.support-channel-list{display:grid;gap:10px}
+.support-channel{display:grid;grid-template-columns:34px minmax(0,1fr);gap:11px;align-items:start;padding:12px;border:1px solid #354252;border-radius:9px;background:#141b24}
+.support-channel-mark{display:grid;place-items:center;width:32px;height:32px;border:1px solid #465467;border-radius:8px;background:#222d39;color:#d9e2ec;font-size:11px;font-weight:800}
+.support-channel-body{display:grid;gap:3px;min-width:0}
+.support-channel-label{color:#8f9eb0;font-size:10px;font-weight:750;letter-spacing:.04em}
+.support-channel-value{color:#e6edf5;font-size:12px;font-weight:750;overflow-wrap:anywhere}
+.support-link{color:#e6edf5;text-decoration:underline;text-decoration-color:#748397;text-underline-offset:3px;overflow-wrap:anywhere}
+.support-security-note{margin-top:12px;padding:11px 12px;border-left:2px solid #8293a8;background:#151c25;color:#aab6c5;font-size:10px;line-height:1.75}
+.support-legal-notice{border-color:#465365}
+.support-rights-intro{margin:9px 0 14px;color:#aeb9c8;font-size:11px;line-height:1.8}
+.support-rights-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
+.support-rights-list li{padding:11px 0;border-top:1px solid #34404e}
+.support-rights-list strong{display:block;margin-bottom:4px;color:#e1e8f0;font-size:11px}
+.support-rights-list span{display:block;color:#aab6c5;font-size:10px;line-height:1.8}
+.support-rights-state{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 8px;border:1px solid #4b5868;border-radius:6px;color:#bdc8d5;font-size:10px}
+.support-rights-state:before{content:"";width:6px;height:6px;border-radius:50%;background:#a0aec0}
+.support-rights-doc{display:inline-block;margin-top:12px;color:#d9e2ec;font-size:10px;text-decoration:underline;text-underline-offset:3px}
+.support-footer-note{padding:17px 2px 28px;color:#788697;font-size:10px;letter-spacing:.02em}
+@media(max-width:760px){.support-grid{grid-template-columns:1fr}.support-card{padding:16px}.support-side{grid-template-columns:1fr}}
+@media(max-width:420px){.support-hero{margin-bottom:17px}.support-status{padding:11px}.support-card{padding:14px}.support-card-heading{margin-bottom:14px}}
+@media(prefers-reduced-motion:reduce){.support-field input,.support-field select,.support-field textarea,.support-submit{transition:none}}
 </style>
 <style id="pricing-page-styles">
 
 .pricing-status{display:inline-flex;align-items:center;margin:0 0 15px;padding:7px 10px;border:1px solid #48515e;border-radius:7px;color:#d9e2ed;font-size:12px}
+.pricing-billing-control{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 16px}
+.pricing-billing-label{font-size:12px;font-weight:700;color:#d7e0eb}
+.pricing-billing-toggle{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:8px;background:#111820}
+.pricing-billing-toggle button{min-height:32px;padding:5px 13px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font-size:12px}
+.pricing-billing-toggle button.active,.pricing-billing-toggle button[aria-pressed="true"]{background:#303943;border-color:#687586;color:#fff;font-weight:750}
+.pricing-billing-toggle button:focus-visible{outline:2px solid #f4f4f5;outline-offset:2px}
+.pricing-billing-state{font-size:11px;color:var(--muted)}
 .pricing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
 .pricing-card{min-width:0;display:flex;flex-direction:column;gap:10px;padding:18px}
 .pricing-name{font-size:16px;font-weight:800;letter-spacing:.02em}
@@ -909,6 +952,14 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
   <div class="page-title">PStudio Plans</div>
   <div class="page-description">開発の基本はFreeで利用できます。Pro・Ultra・Creator Supportは、購入機能の提供開始前に内容と条件を確定して公開します。</div>
   <div class="pricing-status" role="status">料金プラン決定済み · オンライン購入は準備中</div>
+  <div class="pricing-billing-control">
+    <span class="pricing-billing-label" id="pricing-billing-label">料金表示期間</span>
+    <div class="pricing-billing-toggle" role="group" aria-labelledby="pricing-billing-label">
+      <button type="button" data-billing-period="monthly" aria-pressed="true">月払い</button>
+      <button type="button" data-billing-period="annual" aria-pressed="false">年払い</button>
+    </div>
+    <span class="pricing-billing-state" data-billing-period-description aria-live="polite">月払いの料金を表示中</span>
+  </div>
   <div class="pricing-grid">
     <article class="about-box pricing-card">
       <div class="pricing-name">Free</div>
@@ -919,23 +970,23 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
     </article>
     <article class="about-box pricing-card">
       <div class="pricing-name">Pro</div>
-      <div class="pricing-price">¥1,000 <span>/月</span></div>
-      <div class="pricing-annual">年払い ¥12,000 / 年</div>
+      <div class="pricing-price" data-monthly-price="¥1,000" data-monthly-suffix="/月" data-annual-price="¥12,000" data-annual-suffix="/年"><span class="pricing-price-value">¥1,000</span> <span class="pricing-price-period">/月</span></div>
+      <div class="pricing-annual" data-pricing-annual-summary>年払い ¥12,000 / 年</div>
       <p>制作・管理を効率化するための追加機能を提供する予定です。</p>
       <div class="pricing-plan-note">年払い割引なし</div>
     </article>
     <article class="about-box pricing-card pricing-card-featured">
       <div class="pricing-name">Ultra</div>
-      <div class="pricing-price">¥1,500 <span>/月</span></div>
-      <div class="pricing-annual">年払い ¥14,400 / 年</div>
-      <div class="pricing-discount">年払い 20% OFF · 年間 ¥3,600 お得</div>
+      <div class="pricing-price" data-monthly-price="¥1,500" data-monthly-suffix="/月" data-annual-price="¥14,400" data-annual-suffix="/年"><span class="pricing-price-value">¥1,500</span> <span class="pricing-price-period">/月</span></div>
+      <div class="pricing-annual" data-pricing-annual-summary>年払い ¥14,400 / 年</div>
+      <div class="pricing-discount" data-pricing-annual-only hidden>年払い 20% OFF · 年間 ¥3,600 お得</div>
       <p>高負荷な制作や高度なワークフロー向けの上位プランとして設計しています。</p>
       <div class="pricing-plan-note">月払い合計 ¥18,000 / 年 → 年払い ¥14,400</div>
     </article>
     <article class="about-box pricing-card">
       <div class="pricing-name">Creator Support</div>
-      <div class="pricing-price">¥300 <span>/月</span></div>
-      <div class="pricing-annual">年払い ¥3,600 / 年</div>
+      <div class="pricing-price" data-monthly-price="¥300" data-monthly-suffix="/月" data-annual-price="¥3,600" data-annual-suffix="/年"><span class="pricing-price-value">¥300</span> <span class="pricing-price-period">/月</span></div>
+      <div class="pricing-annual" data-pricing-annual-summary>年払い ¥3,600 / 年</div>
       <p>PStudioの継続的な開発を支援するためのプランです。</p>
       <div class="pricing-plan-note">年払い割引なし</div>
     </article>
@@ -944,22 +995,39 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
 </section>
 
 <section class="page docs-container" id="page-support" aria-label="PStudio support and legal information">
-  <div class="page-title">サポート・お問い合わせ</div>
-  <div class="page-description">PStudioについての質問、不具合報告、セキュリティに関する連絡はこちらからお送りください。</div>
+  <header class="support-hero">
+    <div class="support-eyebrow">PSTUDIO / SUPPORT</div>
+    <div class="page-title">サポートセンター</div>
+    <div class="page-description">ご質問、不具合の報告、改善提案、セキュリティに関する連絡を受け付けています。内容に合った窓口を選んでご連絡ください。</div>
+    <div class="support-status" role="status">
+      <span class="support-status-mark" aria-hidden="true"></span>
+      <div class="support-status-copy">
+        <strong>お問い合わせはメールアプリから送信できます</strong>
+        <span>フォームは送信内容の下書きを作成します。送信前に内容と宛先を確認でき、フォームの内容がPStudioのサーバーへ自動送信・保存されることはありません。</span>
+      </div>
+    </div>
+  </header>
   <div class="support-grid">
     <section class="about-box support-card" aria-labelledby="support-contact-title">
-      <h2 id="support-contact-title">お問い合わせフォーム</h2>
+      <div class="support-card-heading">
+        <div>
+          <span class="support-card-kicker">01 / CONTACT FORM</span>
+          <h2 id="support-contact-title">お問い合わせフォーム</h2>
+        </div>
+        <span class="support-card-index">MAIL</span>
+      </div>
       <form class="support-form" id="support-contact-form">
+        <p class="support-form-intro">必要事項を入力すると、お使いのメールアプリに送信内容が作成されます。個人情報や作品データなど、問い合わせに不要な情報は記入しないでください。</p>
         <div class="support-field">
-          <label for="support-name">お名前（任意）</label>
+          <label for="support-name">お名前 <span class="support-field-hint">任意</span></label>
           <input id="support-name" name="name" type="text" maxlength="80" autocomplete="name" placeholder="お名前">
         </div>
         <div class="support-field">
-          <label for="support-email">返信先メールアドレス</label>
+          <label for="support-email">返信先メールアドレス <span aria-hidden="true">必須</span></label>
           <input id="support-email" name="replyEmail" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com">
         </div>
         <div class="support-field">
-          <label for="support-category">お問い合わせの種類</label>
+          <label for="support-category">お問い合わせの種類 <span aria-hidden="true">必須</span></label>
           <select id="support-category" name="category" required>
             <option value="一般的なお問い合わせ">一般的なお問い合わせ</option>
             <option value="不具合・バグ報告">不具合・バグ報告</option>
@@ -969,30 +1037,68 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
           </select>
         </div>
         <div class="support-field">
-          <label for="support-message">お問い合わせ内容</label>
+          <label for="support-message">お問い合わせ内容 <span aria-hidden="true">必須</span></label>
           <textarea id="support-message" name="message" rows="7" maxlength="5000" required placeholder="発生したこと、再現手順、利用環境などをご記入ください。"></textarea>
           <span class="support-field-hint">最大5,000文字</span>
         </div>
         <button class="support-submit" type="submit">メールアプリで送信内容を作成</button>
-        <p class="support-note">送信ボタンを押すと、お使いのメールアプリで下書きを作成します。PStudioのサーバーにフォーム内容は送信・保存されません。内容を確認して、メールアプリ側で送信してください。</p>
+        <p class="support-note" id="support-form-note">ボタンを押した後、メールアプリ側で送信を確定してください。ブラウザーを閉じても送信されません。メールアプリが設定されていない場合は、右側のメールアドレスから直接ご連絡ください。</p>
       </form>
     </section>
     <div class="support-side">
       <section class="about-box support-card" aria-labelledby="support-direct-title">
-        <h2 id="support-direct-title">直接お問い合わせ</h2>
-        <p>メール</p>
-        <p><a class="support-link" href="mailto:PStudio.support.jp@gmail.com">PStudio.support.jp@gmail.com</a></p>
-        <p>Discord</p>
-        <p><strong>@b5yw</strong></p>
-        <p class="support-note">セキュリティに関する報告には、悪用可能な情報を公開の場へ投稿せず、メールでご連絡ください。</p>
+        <div class="support-card-heading">
+          <div>
+            <span class="support-card-kicker">02 / DIRECT CHANNELS</span>
+            <h2 id="support-direct-title">連絡先</h2>
+          </div>
+          <span class="support-card-index">CONTACT</span>
+        </div>
+        <div class="support-channel-list">
+          <div class="support-channel">
+            <span class="support-channel-mark" aria-hidden="true">@</span>
+            <div class="support-channel-body">
+              <span class="support-channel-label">EMAIL</span>
+              <a class="support-channel-value support-link" href="mailto:PStudio.support.jp@gmail.com">PStudio.support.jp@gmail.com</a>
+            </div>
+          </div>
+          <div class="support-channel">
+            <span class="support-channel-mark" aria-hidden="true">D</span>
+            <div class="support-channel-body">
+              <span class="support-channel-label">DISCORD</span>
+              <span class="support-channel-value">@b5yw</span>
+              <span class="support-note">Discordでは、このハンドルを検索してご連絡ください。</span>
+            </div>
+          </div>
+        </div>
+        <div class="support-security-note">セキュリティ上の問題を報告する場合、再現に必要な最小限の情報をメールでお送りください。脆弱性の詳細や悪用可能な手順を公開チャンネルへ投稿しないでください。</div>
       </section>
       <section class="about-box support-card support-legal-notice" aria-labelledby="support-rights-title">
-        <h2 id="support-rights-title">権利表記・利用上の案内</h2>
-        <p><strong>© 2026 PStudio. All rights reserved.</strong></p>
-        <p>PStudioのオリジナルコード、名称、ロゴ、文章およびデザインに関する権利は、それぞれの権利者に帰属します。</p>
-        <p>この表記だけで、PStudio全体に対する再配布・改変などの包括的な利用許諾が付与されるものではありません。第三者のライブラリ、フォント、モデル、音声、サンプル素材は、それぞれの権利者が定めるライセンス条件に従います。</p>
-        <p>料金プランは「Plans」ページに掲載しています。価格設計は決定済みですが、現時点でこのサイトから有料プランを購入することはできません。</p>
-        <p class="support-note">正式な利用規約、プライバシーポリシー、データ保存・削除方針、第三者ライセンス一覧は、有料機能を提供する前に実際の運用内容と照合して公開する必要があります。</p>
+        <div class="support-card-heading">
+          <div>
+            <span class="support-card-kicker">03 / RIGHTS & LICENSING</span>
+            <h2 id="support-rights-title">権利・ライセンス方針</h2>
+          </div>
+          <span class="support-card-index">NOTICE</span>
+        </div>
+        <p class="support-rights-intro"><strong>© 2026 PStudio. All rights reserved.</strong><br>この表示はPStudio自身のオリジナル素材に関する権利表示です。利用者の作品や第三者の素材までPStudioが所有することを意味しません。</p>
+        <ul class="support-rights-list">
+          <li>
+            <strong>利用者が制作した作品</strong>
+            <span>利用者自身が制作したゲーム、.psコード、シナリオ、モデル、画像、音声などの権利を、PStudioがこの表示によって取得することはありません。利用者の作品の公開・配布・販売を不必要に制限しないことを基本方針とします。</span>
+          </li>
+          <li>
+            <strong>PStudio本体・ブランド</strong>
+            <span>PStudioのエンジンコード、名称、ロゴ、UI、公式ドキュメント、同梱素材は、利用者の作品とは別に扱います。現時点では、プロジェクト全体に適用する包括的な再配布・改変ライセンスは公開していません。</span>
+          </li>
+          <li>
+            <strong>第三者のソフトウェア・素材</strong>
+            <span>ライブラリ、フォント、モデル、テクスチャ、音声、サンプルなどは、それぞれの権利者とライセンス条件に従います。PStudioの著作権表示は、第三者の利用許諾を代替しません。</span>
+          </li>
+        </ul>
+        <div class="support-rights-state">ライセンス一覧・正式な利用条件は整備中</div>
+        <a class="support-rights-doc" href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">権利表記と公開前チェック項目を見る</a>
+        <a class="support-rights-doc" href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/THIRD_PARTY_LICENSE_INVENTORY.md" target="_blank" rel="noopener noreferrer">第三者ソフトウェア・素材のライセンス一覧を見る</a>
       </section>
     </div>
   </div>
@@ -3733,6 +3839,45 @@ try {
 }
 </script>
 <script src="/static/pstudio_build.js?v=20261207-opfs-standalone-build-v1"></script>
+
+<script>
+(() => {
+  const root = document.getElementById("page-plans");
+  if (!root) return;
+  const buttons = Array.from(root.querySelectorAll("[data-billing-period]"));
+  const prices = Array.from(root.querySelectorAll(".pricing-price[data-annual-price]"));
+  const annualSummaries = Array.from(root.querySelectorAll("[data-pricing-annual-summary]"));
+  const annualOnly = Array.from(root.querySelectorAll("[data-pricing-annual-only]"));
+  const description = root.querySelector("[data-billing-period-description]");
+
+  function setBillingPeriod(period) {
+    const annual = period === "annual";
+    root.dataset.billingPeriod = annual ? "annual" : "monthly";
+    for (const button of buttons) {
+      const selected = button.dataset.billingPeriod === root.dataset.billingPeriod;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
+    for (const price of prices) {
+      const value = price.querySelector(".pricing-price-value");
+      const suffix = price.querySelector(".pricing-price-period");
+      if (!value || !suffix) continue;
+      value.textContent = annual ? price.dataset.annualPrice : price.dataset.monthlyPrice;
+      suffix.textContent = annual ? price.dataset.annualSuffix : price.dataset.monthlySuffix;
+    }
+    for (const summary of annualSummaries) summary.hidden = annual;
+    for (const item of annualOnly) item.hidden = !annual;
+    if (description) description.textContent = annual
+      ? "年払いの料金を表示中（12か月分一括）"
+      : "月払いの料金を表示中";
+  }
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => setBillingPeriod(button.dataset.billingPeriod));
+  }
+  setBillingPeriod("monthly");
+})();
+</script>
 
 <script>
 (() => {

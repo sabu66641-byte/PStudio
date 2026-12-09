@@ -135,6 +135,106 @@ test('large GLB metadata inspection is implemented in a dedicated worker and ret
 });
 
 
+function makeModelMetadataValidator(imageDimensions = async () => null) {
+  const source = fs.readFileSync(path.join(root, 'static', 'pstudio_model_worker.js'), 'utf8');
+  const start = source.indexOf('async function inspectGLB(file) {');
+  const end = source.indexOf(String.fromCharCode(10) + '}' + String.fromCharCode(10) + String.fromCharCode(10) + 'self.onmessage', start);
+  assert.ok(start >= 0 && end > start, 'GLB metadata inspection worker must exist');
+  const validatorSource = source.slice(start, end + 2);
+  return new Function(
+    'MAX_GLB_BYTES', 'GLB_JSON_LIMIT', 'fail', 'imageDimensions',
+    validatorSource + '; return inspectGLB;'
+  )(1024 * 1024 * 1024, 32 * 1024 * 1024, message => { throw new Error(message); }, imageDimensions);
+}
+
+test('GLB metadata worker rejects invalid buffer indices and non-safe bufferView offsets', async () => {
+  const inspect = makeModelMetadataValidator();
+  const invalidBuffer = createGLB({
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: 4 }],
+    bufferViews: [{ buffer: 1, byteOffset: 0, byteLength: 4 }]
+  });
+  await assert.rejects(inspect(invalidBuffer), /bufferView 0/);
+
+  const fractionalOffset = createGLB({
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: 4 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0.5, byteLength: 4 }]
+  });
+  await assert.rejects(inspect(fractionalOffset), /bufferView 0/);
+});
+
+test('GLB metadata worker rejects textures above the decoded dimension ceiling before import', async () => {
+  const inspect = makeModelMetadataValidator(async () => ({ width: 16385, height: 1 }));
+  const oversizedTexture = createGLB({
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: 4 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 4 }],
+    images: [{ bufferView: 0, mimeType: 'image/png' }]
+  });
+  await assert.rejects(inspect(oversizedTexture), /上限16384px/);
+});
+
+function makeWorkerGLBValidator() {
+  const source = fs.readFileSync(path.join(root, 'static', 'pstudio_gltf_worker.js'), 'utf8');
+  const start = source.indexOf('function validateGLBContainer(buffer) {');
+  const end = source.indexOf(String.fromCharCode(10) + '}' + String.fromCharCode(10) + String.fromCharCode(10) + 'async function parseGLB', start);
+  assert.ok(start >= 0 && end > start, 'GLB worker container validator must exist');
+  const validatorSource = source.slice(start, end + 2);
+  return new Function(
+    'MAX_GLB_BYTES',
+    'MAX_GLB_JSON_BYTES',
+    validatorSource + '; return validateGLBContainer;'
+  )(1024 * 1024 * 1024, 32 * 1024 * 1024);
+}
+
+test('GLTF worker validates the complete GLB container before invoking Three.js', async () => {
+  const validate = makeWorkerGLBValidator();
+  const valid = createGLB({
+    asset: { version: '2.0' },
+    buffers: [{ byteLength: 4 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 4 }],
+    accessors: [], meshes: [], nodes: [], scenes: [{ nodes: [] }], scene: 0
+  });
+  const info = validate(await valid.arrayBuffer());
+  assert.equal(info.chunkCount, 2);
+});
+
+test('GLTF worker rejects mismatched file length, wrong chunk type and truncated chunk ranges', () => {
+  const validate = makeWorkerGLBValidator();
+  const good = createGLB({ asset: { version: '2.0' }, buffers: [{ byteLength: 4 }] });
+  const bytesPromise = good.arrayBuffer();
+  return bytesPromise.then(async buffer => {
+    const wrongTotal = buffer.slice(0);
+    new DataView(wrongTotal).setUint32(8, wrongTotal.byteLength - 4, true);
+    assert.throws(() => validate(wrongTotal), /total length/);
+
+    const wrongType = buffer.slice(0);
+    new DataView(wrongType).setUint32(16, 0x004e4942, true);
+    assert.throws(() => validate(wrongType), /first chunk must be JSON/);
+
+    const truncated = buffer.slice(0);
+    new DataView(truncated).setUint32(12, 0xfffffffc, true);
+    assert.throws(() => validate(truncated), /chunk length|boundary/);
+  });
+});
+
+test('GLTF worker rejects duplicate JSON chunks and bufferView ranges outside the declared BIN', async () => {
+  const validate = makeWorkerGLBValidator();
+  const duplicate = new Uint8Array(await createGLB({ asset: { version: '2.0' }, buffers: [{ byteLength: 4 }] }).arrayBuffer());
+  const duplicateView = new DataView(duplicate.buffer);
+  const secondChunk = 20 + duplicateView.getUint32(12, true);
+  duplicateView.setUint32(secondChunk + 4, 0x4e4f534a, true);
+  assert.throws(() => validate(duplicate.buffer), /exactly one leading JSON/);
+
+  const invalidView = createGLB({
+    asset: { version: '2.0' }, buffers: [{ byteLength: 4 }],
+    bufferViews: [{ buffer: 0, byteOffset: 2, byteLength: 4 }]
+  });
+  const invalidBuffer = await invalidView.arrayBuffer();
+  assert.throws(() => validate(invalidBuffer), /bufferView 0/);
+});
+
 test('GLTF scene worker source parses as a standalone module body',()=>{
   const worker=fs.readFileSync(path.join(root,'static/pstudio_gltf_worker.js'),'utf8');
   const body=worker.replace(/^import .*;\s*$/gm,'');

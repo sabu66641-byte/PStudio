@@ -353,6 +353,15 @@ test('PGEI water commands build a separate mask scene and keep the opaque scene 
   assert.equal(converted.waterScene.materials[0].doubleSided, true);
 });
 
+test('PGEI default feature policy enables the direct WebGPU planar-water render graph', () => {
+  const valid = inspectPStudioPGEICompatibility(new Map([
+    ['world', [{ type: 'water', x: 0, y: 0, z: 0, width: 8, depth: 8 }]]
+  ]));
+  assert.equal(valid.compatible, true);
+  assert.equal(valid.waterCount, 1);
+  assert.ok(!valid.blockers.some(item => item.code.startsWith('water-')));
+});
+
 test('PGEI water compatibility is limited to one horizontal surface and requires its Render Graph path', () => {
   const waterCommands = list => new Map([['water-owner', list]]);
   const valid = inspectPStudioPGEICompatibility(waterCommands([
@@ -496,10 +505,12 @@ test('PGEI production preflight preserves legacy rendering for environment and u
   assert.equal(compatibility.route, 'preserved-legacy');
   assert.deepEqual(
     [...new Set(compatibility.blockers.map(item => item.code))].sort(),
-    ['environment-parity', 'unsupported-command', 'water-graph-disabled']
+    ['environment-parity', 'unsupported-command']
   );
   assert.ok(compatibility.blockers.some(item => item.code === 'environment-parity'));
-  assert.equal(compatibility.waterCount, 1, 'water is supported by the new masked planar-water path; the environment parity guard still keeps this scene on legacy rendering');
+  assert.equal(compatibility.waterCount, 1, 'the masked planar-water path is active; the environment parity guard still keeps this scene on legacy rendering');
+  assert.ok(!compatibility.blockers.some(item => item.code === 'water-graph-disabled'),
+    'the one-horizontal-plane water graph is enabled for the independent PGEI route');
 });
 
 test('PGEI production preflight enforces the light budget and allows morphs handled by the deformation evaluator', () => {
