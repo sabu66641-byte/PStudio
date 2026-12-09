@@ -105,13 +105,13 @@
 .support-eyebrow:before{content:"";width:18px;height:1px;background:#8492a5}
 .support-hero .page-title{margin-bottom:7px}
 .support-hero .page-description{max-width:760px;margin:0;color:#aeb9c8;line-height:1.8}
-.support-status{display:flex;align-items:flex-start;gap:11px;margin-top:16px;padding:12px 14px;border:1px solid #394655;border-radius:10px;background:linear-gradient(110deg,#202a36,#1a222c)}
+.support-status{display:flex;align-items:flex-start;gap:11px;margin-top:16px;padding:10px 0;border:0;border-radius:0;background:transparent}
 .support-status-mark{width:8px;height:8px;flex:0 0 auto;margin-top:5px;border-radius:50%;background:#9fb0c4;box-shadow:0 0 0 4px #91a2b51c}
 .support-status-copy{display:grid;gap:3px;min-width:0}
 .support-status-copy strong{color:#e4eaf2;font-size:12px}
 .support-status-copy span{color:#a4b0bf;font-size:11px;line-height:1.65}
 .support-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(290px,.88fr);gap:16px;align-items:start}
-.support-card{min-width:0;padding:19px;border-color:#303a47;background:linear-gradient(155deg,#202833 0%,#191f28 76%)}
+.support-card{min-width:0;padding:8px 0 18px;border:0;border-radius:0;background:transparent;box-shadow:none}
 .support-card h2{margin:0;color:#eef2f7;font-size:15px;line-height:1.5}
 .support-card p{color:#bfc9d6;line-height:1.75;overflow-wrap:anywhere}
 .support-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
@@ -133,48 +133,35 @@
 .support-note{margin:0;color:#91a0b1;font-size:10px;line-height:1.75}
 .support-side{display:grid;gap:14px;min-width:0}
 .support-channel-list{display:grid;gap:10px}
-.support-channel{display:grid;grid-template-columns:34px minmax(0,1fr);gap:11px;align-items:start;padding:12px;border:1px solid #354252;border-radius:9px;background:#141b24}
-.support-channel-mark{display:grid;place-items:center;width:32px;height:32px;border:1px solid #465467;border-radius:8px;background:#222d39;color:#d9e2ec;font-size:11px;font-weight:800}
+.support-channel{display:grid;grid-template-columns:34px minmax(0,1fr);gap:11px;align-items:start;padding:13px 0;border:0;border-bottom:1px solid #303a47;border-radius:0;background:transparent}
+.support-channel-mark{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:0;background:transparent;color:#d9e2ec;font-size:18px;font-weight:600}
 .support-channel-body{display:grid;gap:3px;min-width:0}
 .support-channel-label{color:#8f9eb0;font-size:10px;font-weight:750;letter-spacing:.04em}
 .support-channel-value{color:#e6edf5;font-size:12px;font-weight:750;overflow-wrap:anywhere}
 .support-link{color:#e6edf5;text-decoration:underline;text-decoration-color:#748397;text-underline-offset:3px;overflow-wrap:anywhere}
-.support-security-note{margin-top:12px;padding:11px 12px;border-left:2px solid #8293a8;background:#151c25;color:#aab6c5;font-size:10px;line-height:1.75}
-.support-legal-notice{position:relative;isolation:isolate;overflow:hidden;border:1px solid #8d7952;background:radial-gradient(ellipse at 50% 0%,#66563824 0%,transparent 48%),linear-gradient(145deg,#292820 0%,#1c2028 54%,#171d25 100%);box-shadow:inset 0 0 0 1px #d4bd7a18,0 16px 40px #0003}
-.support-legal-notice:before{content:"";position:absolute;inset:7px;z-index:-1;border:1px solid #c2a96a38;border-radius:7px;pointer-events:none}
-.support-legal-notice:after{content:"✧";position:absolute;right:18px;top:12px;color:#c7ad7550;font:72px/1 Georgia,serif;pointer-events:none}
-.support-rights-identity{display:flex;align-items:center;gap:12px;margin:0 0 16px;padding:3px 0 14px;border-bottom:1px solid #a58a554d}
-.support-rights-seal{position:relative;display:grid;place-items:center;width:46px;height:46px;flex:0 0 46px;border:1px solid #b99e67;border-radius:50%;background:radial-gradient(circle,#4a402d 0%,#20232a 72%);box-shadow:inset 0 0 0 3px #c6ab6c20,0 0 18px #b99e671c;color:#e1c98e;font:700 16px/1 Georgia,serif;letter-spacing:.08em}
-.support-rights-seal:before,.support-rights-seal:after{content:"";position:absolute;width:5px;height:5px;border:1px solid #c7ad75;transform:rotate(45deg);background:#292820}
-.support-rights-seal:before{top:-3px}.support-rights-seal:after{bottom:-3px}
-.support-rights-identity-copy{display:grid;gap:4px;min-width:0}
-.support-rights-overline{color:#c7ad75;font-size:9px;font-weight:800;letter-spacing:.18em}
-.support-rights-subline{color:#9c9b91;font:10px/1.5 Georgia,serif;letter-spacing:.12em}
-.support-rights-heading{align-items:center;margin-bottom:12px}
-.support-rights-heading .support-card-kicker{color:#b8a477}
-.support-rights-heading h2{font-family:Georgia,"Yu Mincho",serif;font-size:19px;font-weight:600;letter-spacing:.06em}
-.support-rights-heading .support-card-index{color:#c7ad75;letter-spacing:.12em}
-.support-rights-intro{position:relative;margin:0 0 13px;padding:14px 15px;border:1px solid #8d79524d;border-radius:7px;background:linear-gradient(110deg,#b99e6712,#ffffff03);color:#c4c0b4;font-size:11px;line-height:1.9}
-.support-rights-intro strong{display:block;margin-bottom:5px;color:#e2cb92;font:600 12px/1.5 Georgia,serif;letter-spacing:.04em}
-.support-rights-list li{border-top-color:#8d79523b}
-.support-rights-list strong{color:#e0cfaa;font-family:Georgia,"Yu Mincho",serif;font-size:12px;letter-spacing:.03em}
-.support-rights-list span{color:#b6b6b0}
-.support-rights-state{border-color:#8d7952;color:#d7c18d;background:#b99e670c}
-.support-rights-state:before{background:#c7ad75;box-shadow:0 0 8px #c7ad7580}
-.support-rights-doc{color:#d9c18b;text-decoration-color:#9b8556}
-.support-rights-doc:hover{color:#fff0c5}
-@media(max-width:420px){.support-legal-notice:before{inset:5px}.support-rights-identity{gap:10px}.support-rights-seal{width:40px;height:40px;flex-basis:40px}.support-rights-heading h2{font-size:17px}.support-rights-intro{padding:12px}}
-.support-rights-intro{margin:9px 0 14px;color:#aeb9c8;font-size:11px;line-height:1.8}
-.support-rights-list{display:grid;gap:0;margin:0;padding:0;list-style:none}
-.support-rights-list li{padding:11px 0;border-top:1px solid #34404e}
-.support-rights-list strong{display:block;margin-bottom:4px;color:#e1e8f0;font-size:11px}
-.support-rights-list span{display:block;color:#aab6c5;font-size:10px;line-height:1.8}
-.support-rights-state{display:inline-flex;align-items:center;gap:6px;margin-top:12px;padding:6px 8px;border:1px solid #4b5868;border-radius:6px;color:#bdc8d5;font-size:10px}
-.support-rights-state:before{content:"";width:6px;height:6px;border-radius:50%;background:#a0aec0}
-.support-rights-doc{display:inline-block;margin-top:12px;color:#d9e2ec;font-size:10px;text-decoration:underline;text-underline-offset:3px}
-.support-footer-note{padding:17px 2px 28px;color:#788697;font-size:10px;letter-spacing:.02em}
-@media(max-width:760px){.support-grid{grid-template-columns:1fr}.support-card{padding:16px}.support-side{grid-template-columns:1fr}}
-@media(max-width:420px){.support-hero{margin-bottom:17px}.support-status{padding:11px}.support-card{padding:14px}.support-card-heading{margin-bottom:14px}}
+.support-security-note{margin-top:15px;padding:0;border:0;background:transparent;color:#aab6c5;font-size:10px;line-height:1.75}
+.support-credits{position:relative;width:100vw;margin:34px 0 0 calc(50% - 50vw);padding:58px 24px 34px;overflow:hidden;background:#050608;color:#e8e8e8;text-align:center}
+.support-credits:before{content:"";position:absolute;top:0;left:50%;width:min(460px,72vw);height:1px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#b7a47788,transparent)}
+.support-credits-inner{width:min(100%,680px);margin:0 auto}
+.support-credits-overline{color:#a99a76;font-size:9px;font-weight:750;letter-spacing:.24em}
+.support-credits-title{margin:12px 0 24px;color:#f3f0e8;font-family:Georgia,"Yu Mincho",serif;font-size:19px;font-weight:500;letter-spacing:.12em}
+.support-credits-links{display:grid;justify-items:center;gap:0;margin:0 auto 28px}
+.support-credits-links a{display:block;padding:11px 8px;color:#c5c5c8;font-size:13px;line-height:1.55;text-decoration:none;transition:color .16s}
+.support-credits-links a:hover{color:#fff}
+.support-credits-links a:focus-visible{outline:1px solid #b7a477;outline-offset:3px}
+.support-credits-ownership{display:grid;gap:15px;max-width:590px;margin:0 auto 25px}
+.support-credits-ownership p{margin:0;color:#9a9ba1;font-size:10px;line-height:1.9}
+.support-credits-ownership strong{display:block;margin-bottom:3px;color:#b9a77d;font-size:8px;letter-spacing:.18em}
+.support-credits-disclaimer{max-width:590px;margin:0 auto 34px;color:#85868c;font-size:10px;line-height:1.95;letter-spacing:.025em}
+.support-credits-brand{display:flex;align-items:center;justify-content:center;gap:11px;margin:0 auto 7px;color:#f3f3f1}
+.support-credits-mark{position:relative;display:grid;place-items:center;width:35px;height:35px;transform:rotate(45deg);border:1px solid #c6b27d;border-radius:9px;background:linear-gradient(145deg,#24272b,#101114);box-shadow:0 0 22px #bba16c20}
+.support-credits-mark:before{content:"";position:absolute;inset:4px;border:1px solid #b7a47766;border-radius:5px}
+.support-credits-mark span{transform:rotate(-45deg);color:#e3d3a8;font-family:Georgia,"Yu Mincho",serif;font-size:19px;font-weight:700;line-height:1}
+.support-credits-word{font-family:Georgia,"Yu Mincho",serif;font-size:31px;font-weight:500;letter-spacing:.025em}
+.support-credits-tagline{color:#777a80;font-size:8px;font-weight:700;letter-spacing:.25em}
+.support-credits-copyright{margin:29px 0 0;color:#b9b9bd;font-family:Georgia,serif;font-size:11px;letter-spacing:.09em}
+.support-footer-note{display:none}
+@media(max-width:420px){.support-credits{margin-top:26px;padding:48px 22px 30px}.support-credits-links a{padding:10px 6px;font-size:13px}.support-credits-disclaimer{font-size:9px}.support-credits-word{font-size:28px}.support-credits-copyright{font-size:9px;letter-spacing:.055em}}
 @media(prefers-reduced-motion:reduce){.support-field input,.support-field select,.support-field textarea,.support-submit{transition:none}}
 </style>
 <style id="pricing-page-styles">
@@ -1097,43 +1084,34 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
         </div>
         <div class="support-security-note">セキュリティ上の問題を報告する場合、再現に必要な最小限の情報をメールでお送りください。脆弱性の詳細や悪用可能な手順を公開チャンネルへ投稿しないでください。</div>
       </section>
-      <section class="about-box support-card support-legal-notice" aria-labelledby="support-rights-title">
-        <div class="support-rights-identity" aria-hidden="true">
-          <div class="support-rights-seal">PS</div>
-          <div class="support-rights-identity-copy">
-            <span class="support-rights-overline">PSTUDIO / ORIGINAL WORKS</span>
-            <span class="support-rights-subline">RIGHTS · ATTRIBUTION · CREDITS</span>
-          </div>
-        </div>
-        <div class="support-card-heading support-rights-heading">
-          <div>
-            <span class="support-card-kicker">03 / LEGAL ARCHIVE</span>
-            <h2 id="support-rights-title">権利とクレジット</h2>
-          </div>
-          <span class="support-card-index">EST. 2026</span>
-        </div>
-        <p class="support-rights-intro"><strong>© 2026 PStudio. All rights reserved.</strong><br>この表示はPStudio自身のオリジナル素材に関する権利表示です。利用者の作品や第三者の素材までPStudioが所有することを意味しません。</p>
-        <ul class="support-rights-list">
-          <li>
-            <strong>利用者が制作した作品</strong>
-            <span>利用者自身が制作したゲーム、.psコード、シナリオ、モデル、画像、音声などの権利を、PStudioがこの表示によって取得することはありません。利用者の作品の公開・配布・販売を不必要に制限しないことを基本方針とします。</span>
-          </li>
-          <li>
-            <strong>PStudio本体・ブランド</strong>
-            <span>PStudioのエンジンコード、名称、ロゴ、UI、公式ドキュメント、同梱素材は、利用者の作品とは別に扱います。現時点では、プロジェクト全体に適用する包括的な再配布・改変ライセンスは公開していません。</span>
-          </li>
-          <li>
-            <strong>第三者のソフトウェア・素材</strong>
-            <span>ライブラリ、フォント、モデル、テクスチャ、音声、サンプルなどは、それぞれの権利者とライセンス条件に従います。PStudioの著作権表示は、第三者の利用許諾を代替しません。</span>
-          </li>
-        </ul>
-        <div class="support-rights-state">ライセンス一覧・正式な利用条件は整備中</div>
-        <a class="support-rights-doc" href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">権利表記と公開前チェック項目を見る</a>
-        <a class="support-rights-doc" href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/THIRD_PARTY_LICENSE_INVENTORY.md" target="_blank" rel="noopener noreferrer">第三者ソフトウェア・素材のライセンス一覧を見る</a>
-      </section>
+
     </div>
   </div>
-  <p class="support-footer-note">PStudio · PS Development Environment · © 2026 PStudio</p>
+  <footer class="support-credits" aria-labelledby="support-rights-title">
+    <div class="support-credits-inner">
+      <div class="support-credits-overline">PSTUDIO / OFFICIAL INFORMATION</div>
+      <h2 id="support-rights-title" class="support-credits-title">権利とクレジット</h2>
+      <nav class="support-credits-links" aria-label="権利・ライセンス情報">
+        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">PStudioのサイト・権利表記</a>
+        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">利用者が制作した作品について</a>
+        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">PStudio本体・ブランドについて</a>
+        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/THIRD_PARTY_LICENSE_INVENTORY.md" target="_blank" rel="noopener noreferrer">第三者ソフトウェア・素材のライセンス一覧</a>
+        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">お問い合わせ・サポート</a>
+      </nav>
+      <div class="support-credits-ownership">
+        <p><strong>CREATOR WORKS</strong>利用者が制作したゲーム、.psコード、シナリオ、モデル、画像、音声などの権利は、各制作者に帰属します。作品の公開・配布・販売を不必要に制限しないことを基本方針とします。</p>
+        <p><strong>PSTUDIO</strong>PStudioの名称・ロゴ・エンジン本体（エンジンコード、名称、ロゴ、UI、公式ドキュメント、同梱素材）は、利用者の作品とは別に扱います。現時点では包括的な再配布・改変ライセンスは公開していません。</p>
+        <p><strong>THIRD-PARTY MATERIALS</strong>第三者のソフトウェア・素材（ライブラリ、フォント、モデル、テクスチャ、音声など）は、それぞれの権利者とライセンス条件に従います。</p>
+      </div>
+      <p class="support-credits-disclaimer">第三者ライセンス一覧・正式な利用条件は整備中です。PStudioの著作権表示は第三者の利用許諾を代替しません。再配布・改変条件は各ライセンス文書をご確認ください。</p>
+      <div class="support-credits-brand" aria-label="PStudio">
+        <span class="support-credits-mark" aria-hidden="true"><span>Ｐ</span></span>
+        <span class="support-credits-word">PStudio</span>
+      </div>
+      <div class="support-credits-tagline">PS DEVELOPMENT ENVIRONMENT</div>
+      <p class="support-credits-copyright">Copyright © 2026 PStudio. All Rights Reserved.</p>
+    </div>
+  </footer>
 </section>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
