@@ -28,13 +28,17 @@ test("support is a plain contact page without Discord, cards or form UI", () => 
 
 test("credits footer uses the requested order, monochrome typography and original PStudio mark", () => {
   const support = template.slice(template.indexOf('id="page-support"'), template.indexOf('id="page-privacy"'));
+  const navStart = support.indexOf('<nav class="support-credits-links"');
+  const navEnd = support.indexOf("</nav>", navStart);
+  assert.ok(navStart >= 0 && navEnd > navStart, "credits navigation must exist");
+  const footerNav = support.slice(navStart, navEnd);
   const labels = [
     "プライバシーポリシー", "利用規約", "資金決済法に基づく表示",
     "特定商取引法に基づく表示", "運営者情報", "お問い合わせ", "カスタマーサポート"
   ];
   let last = -1;
   for (const label of labels) {
-    const pos = support.indexOf(label);
+    const pos = footerNav.indexOf(label);
     assert.ok(pos > last, label + " must follow the previous footer item");
     last = pos;
   }
