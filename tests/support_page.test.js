@@ -30,11 +30,15 @@ test("contact form validates locally and prepares a mail draft without posting u
   assert.doesNotMatch(template, /action="\/contact"[^>]*method="post"/i);
 });
 
-test("rights notice distinguishes PStudio originals from third-party licenses", () => {
-  assert.match(template, /© 2026 PStudio/);
-  assert.match(template, /第三者のライブラリ、フォント、モデル、音声、サンプル素材/);
-  assert.match(template, /包括的な利用許諾/);
-  assert.match(template, /現時点でこのサイトから有料プランを購入することはできません/);
+test("rights notice separates creator work, PStudio materials, and third-party licenses", () => {
+  const support = template.slice(template.indexOf('id="page-support"'), template.indexOf('</main>'));
+  assert.match(support, /© 2026 PStudio/);
+  assert.match(support, /利用者自身が制作したゲーム、\.psコード/);
+  assert.match(support, /公開・配布・販売を不必要に制限しない/);
+  assert.match(support, /PStudioのエンジンコード、名称、ロゴ/);
+  assert.match(support, /第三者のソフトウェア・素材/);
+  assert.match(support, /包括的な再配布・改変ライセンスは公開していません/);
+  assert.match(support, /ライセンス一覧・正式な利用条件は整備中/);
 });
 
 
@@ -47,6 +51,6 @@ test("public plans page publishes the agreed monthly and annual prices transpare
     "¥300", "¥3,600", "20% OFF"
   ]) assert.ok(template.includes(price), price);
   assert.match(template, /年払い割引なし/);
-  assert.match(template, /価格設計は決定済み/);
+  assert.match(template, /料金プラン決定済み · オンライン購入は準備中/);
   assert.match(template, /このサイトから有料プランを購入することはできません/);
 });
