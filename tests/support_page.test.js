@@ -6,6 +6,7 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "..");
 const template = fs.readFileSync(path.join(root, "templates", "index.html"), "utf8");
 const app = fs.readFileSync(path.join(root, "app.py"), "utf8");
+const styles = (template.match(/<style id="support-page-styles">([\s\S]*?)<\/style>/) || [])[1] || "";
 
 test("Plans has a dedicated header button beside the project backup control", () => {
   const backup = template.indexOf('class="project-backup-wrap"');
