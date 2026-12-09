@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const renderingBudget = require('../static/pstudio_rendering_budget.js');
 const renderer = fs.readFileSync(path.join(root, 'static/pstudio_3d_engine.js'), 'utf8');
@@ -1287,6 +1288,99 @@ test('baked SH lightmaps and live materials share bounded trilinear probe interp
   assert.ok(renderer.includes('updateObjectProbeUniforms'));
   assert.ok(renderer.includes('cache.coefficients[offset]+=coefficient.x*base'),
     'live material SH coefficients must use the shared interpolation weights');
+});
+
+
+
+function loadProbeVolumeSampler(probeBlendCount=4){
+  const start=renderer.indexOf('function forEachProbeVolumeSample(');
+  const end=renderer.indexOf('function evaluateProbeSH',start);
+  assert.ok(start>=0&&end>start,'GI probe sampler must exist');
+  const sandbox={worldRenderConfig:{probeBlendCount}};
+  vm.runInNewContext(
+    renderer.slice(start,end)+';this.forEachProbeVolumeSample=forEachProbeVolumeSample;',
+    sandbox,
+    {timeout:1000}
+  );
+  return sandbox.forEachProbeVolumeSample;
+}
+function makeSHProbe(id,x,y,z){
+  return {
+    id,
+    position:{
+      x,y,z,
+      distanceToSquared(point){
+        const dx=this.x-point.x,dy=this.y-point.y,dz=this.z-point.z;
+        return dx*dx+dy*dy+dz*dz;
+      }
+    },
+    light:{sh:{coefficients:Array.from({length:9},()=>({x:0,y:0,z:0}))}}
+  };
+}
+function collectProbeSamples(sampler,position,volume){
+  const samples=[];
+  const ok=sampler(position,volume,(index,item,weight)=>samples.push({index,item,weight}));
+  assert.equal(ok,true);
+  return samples;
+}
+
+test('structured SH probe volumes use bounded trilinear interpolation with normalized spatial weights',()=>{
+  const sampler=loadProbeVolumeSampler();
+  const volume=[];
+  for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++){
+    volume.push(makeSHProbe(volume.length,x,y,z));
+  }
+  volume.pstudioGrid={
+    min:{x:0,y:0,z:0},max:{x:1,y:1,z:1},dims:[2,2,2],layout:'x-fastest'
+  };
+  const samples=collectProbeSamples(sampler,{x:.25,y:.5,z:.75},volume);
+  assert.equal(samples.length,8);
+  assert.ok(Math.abs(samples.reduce((sum,s)=>sum+s.weight,0)-1)<1e-10);
+  const expected=new Map([
+    [0,.75*.5*.25],[1,.25*.5*.25],[2,.75*.5*.25],[3,.25*.5*.25],
+    [4,.75*.5*.75],[5,.25*.5*.75],[6,.75*.5*.75],[7,.25*.5*.75]
+  ]);
+  for(const sample of samples){
+    assert.ok(Math.abs(sample.weight-expected.get(sample.item.id))<1e-10);
+  }
+});
+
+test('structured SH interpolation clamps outside points and resolves exact grid corners',()=>{
+  const sampler=loadProbeVolumeSampler();
+  const volume=[];
+  for(let z=0;z<2;z++)for(let y=0;y<2;y++)for(let x=0;x<2;x++){
+    volume.push(makeSHProbe(volume.length,x,y,z));
+  }
+  volume.pstudioGrid={
+    min:{x:0,y:0,z:0},max:{x:1,y:1,z:1},dims:[2,2,2],layout:'x-fastest'
+  };
+  const corner=collectProbeSamples(sampler,{x:1,y:0,z:1},volume);
+  assert.equal(corner.length,1);
+  assert.equal(corner[0].item.id,5);
+  assert.equal(corner[0].weight,1);
+  const outside=collectProbeSamples(sampler,{x:4,y:-3,z:.5},volume);
+  assert.equal(outside.length,2);
+  assert.ok(outside.every(s=>s.item.id===1||s.item.id===5));
+  assert.ok(outside.every(s=>Math.abs(s.weight-.5)<1e-10));
+});
+
+test('legacy sparse SH probes retain bounded inverse-distance blending and exact-probe behavior',()=>{
+  const sampler=loadProbeVolumeSampler(2);
+  const volume=[
+    makeSHProbe(0,0,0,0),makeSHProbe(1,1,0,0),
+    makeSHProbe(2,0,1,0),makeSHProbe(3,0,0,1)
+  ];
+  const blended=collectProbeSamples(sampler,{x:.25,y:.25,z:.25},volume);
+  assert.equal(blended.length,2);
+  assert.ok(Math.abs(blended.reduce((sum,s)=>sum+s.weight,0)-1)<1e-10);
+  const exact=collectProbeSamples(sampler,{x:1,y:0,z:0},volume);
+  assert.equal(exact.length,1);
+  assert.equal(exact[0].item.id,1);
+  assert.equal(exact[0].weight,1);
+});
+
+test('renderer diagnostics identify the active SH probe interpolation strategy',()=>{
+  assert.match(renderer,/probeInterpolation:!bakedLightProbeVolume\?\.length\?'none':bakedLightProbeVolume\.pstudioGrid\?\.layout==='x-fastest'\?'trilinear-grid-sh':'inverse-distance-fallback'/);
 });
 
 test('high and ultra quality presets activate GTAO automatically and adaptive quality keeps it synchronized',()=>{

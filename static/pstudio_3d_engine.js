@@ -4745,25 +4745,38 @@ transformed.y+=uPStudioWaveAmplitude*pstudioWaveA+uPStudioWaveAmplitude*0.34*pst
         }
       }
     }
-    // Sparse or legacy probe collections retain the bounded nearest-four inverse-distance path.
-    let i0=-1,i1=-1,i2=-1,i3=-1,d0=Infinity,d1=Infinity,d2=Infinity,d3=Infinity;
+    // Sparse or legacy probe collections retain bounded inverse-distance blending.
+    // Keep the historical nearest-probe behavior configurable from 1 to 8 samples.
+    const count=Math.max(1,Math.min(8,Math.floor(Number(worldRenderConfig.probeBlendCount)||4)));
+    const nearestIndices=new Int32Array(count);nearestIndices.fill(-1);
+    const nearestDistances=new Float64Array(count);nearestDistances.fill(Infinity);
     for(let index=0;index<volume.length;index++){
       const item=volume[index];
       if(!item?.position?.distanceToSquared||item?.light?.sh?.coefficients?.length<9)continue;
       const distance=item.position.distanceToSquared(position);
       if(!Number.isFinite(distance))continue;
-      if(distance<d0){i3=i2;d3=d2;i2=i1;d2=d1;i1=i0;d1=d0;i0=index;d0=distance;}
-      else if(distance<d1){i3=i2;d3=d2;i2=i1;d2=d1;i1=index;d1=distance;}
-      else if(distance<d2){i3=i2;d3=d2;i2=index;d2=distance;}
-      else if(distance<d3){i3=index;d3=distance;}
+      if(distance<=1e-8){visit(index,item,1);return true;}
+      if(distance>=nearestDistances[count-1])continue;
+      let slot=count-1;
+      while(slot>0&&distance<nearestDistances[slot-1]){
+        nearestDistances[slot]=nearestDistances[slot-1];
+        nearestIndices[slot]=nearestIndices[slot-1];
+        slot--;
+      }
+      nearestDistances[slot]=distance;
+      nearestIndices[slot]=index;
     }
-    const w0=i0>=0?1/Math.max(.25,d0):0,w1=i1>=0?1/Math.max(.25,d1):0,w2=i2>=0?1/Math.max(.25,d2):0,w3=i3>=0?1/Math.max(.25,d3):0;
-    const sum=w0+w1+w2+w3;
+    let sum=0;
+    const weights=new Float64Array(count);
+    for(let slot=0;slot<count;slot++){
+      if(nearestIndices[slot]<0)continue;
+      weights[slot]=1/Math.max(.25,nearestDistances[slot]);
+      sum+=weights[slot];
+    }
     if(sum<=0)return false;
-    if(i0>=0)visit(i0,volume[i0],w0/sum);
-    if(i1>=0)visit(i1,volume[i1],w1/sum);
-    if(i2>=0)visit(i2,volume[i2],w2/sum);
-    if(i3>=0)visit(i3,volume[i3],w3/sum);
+    for(let slot=0;slot<count;slot++){
+      if(nearestIndices[slot]>=0)visit(nearestIndices[slot],volume[nearestIndices[slot]],weights[slot]/sum);
+    }
     return true;
   }
   function evaluateProbeSH(position,normal,target=new window.THREE.Vector3()){
@@ -8920,7 +8933,7 @@ void main(){
       stagedTextureUploads,
       parallelShaderCompileSupported,
       frustumCulledMeshes:[...modelInstances.values()].reduce((sum,instance)=>sum+instance.meshes.filter(mesh=>mesh.frustumCulled).length,0),
-      renderTimeMs:Number(lastRenderDurationMs.toFixed(2)),gpuRenderTimeMs:lastGpuRenderDurationMs?Number(lastGpuRenderDurationMs.toFixed(2)):null,timingSource:adaptiveMetricSource,gpuTimerQuerySupported:!!gpuTimerExtension,quality:resolveQualityPreset(qualityPreset),adaptive:{enabled:adaptiveQualityEnabled,level:adaptiveQualityLevel,frameEMA:Number(adaptiveFrameEMA.toFixed(2)),source:adaptiveMetricSource,dynamicResolutionScale:Number(dynamicResolutionScale.toFixed(3))},performance:performanceStatsSnapshot(),gi:{probeCount:bakedLightProbeVolume?.length||0,bounces:bakedGIBounces,objectLocalSH:true,probeInterpolationCache:{hits:probeRadianceCacheHits,misses:probeRadianceCacheMisses,recomputes:probeRadianceCacheRecomputes,generation:probeVolumeGeneration},dynamic:{enabled:dynamicGIEnabled,status:dynamicGIStatus,probeCount:dynamicProbeCache.length,validProbes:dynamicProbeCache.filter(item=>item.valid).length,updates:dynamicProbeUpdates,updateIntervalMs:DYNAMIC_PROBE_UPDATE_INTERVAL_MS,kind:'raster-captured-one-bounce-dynamic-light-sh-cache',rayTraced:false},uvLightmappedMeshes:lightmapTargets().filter(({object})=>!!object.userData.pstudioLightmapTexture).length,pendingLightmaps:pendingLightmaps.size,bvhAvailable:!!window.PStudioBVH},csm:{enabled:!!csm,cascades:csm?.cascades||0,shadowDistance:worldRenderConfig.shadowDistance},environmentFX:window.PStudioEnvironmentFX?.getStats?.()||null,memory:{deviceMemoryGiB:deviceMemoryGiB(),modelEstimateBytes:[...modelCache.values()].reduce((sum,asset)=>sum+(Number(asset.memoryEstimateBytes)||0),0),jsHeapUsedBytes:Number(window.performance?.memory?.usedJSHeapSize)||null,jsHeapLimitBytes:Number(window.performance?.memory?.jsHeapSizeLimit)||null,resourceCache:window.PStudioResources?.stats?.()||null,clusteredLightingBytes:clusteredLightingResources?.bytes||0,virtualTextureAtlasBytes:[...virtualTextureAtlases.values()].reduce((sum,atlas)=>sum+atlas.bytes,0)},volumetricClouds:{available:!!volumetricCloudPass,enabled:volumetricCloudsEnabled},waterDepthPrepass:{available:!!waterDepthTarget,failed:waterDepthPrepassFailed},temporalAA:{available:!!taaPass,enabled:!!taaPass?.enabled,accumulating:!!taaPass?.accumulate},volumetricFog:{available:!!volumetricFogPass,enabled:volumetricFogEnabled}
+      renderTimeMs:Number(lastRenderDurationMs.toFixed(2)),gpuRenderTimeMs:lastGpuRenderDurationMs?Number(lastGpuRenderDurationMs.toFixed(2)):null,timingSource:adaptiveMetricSource,gpuTimerQuerySupported:!!gpuTimerExtension,quality:resolveQualityPreset(qualityPreset),adaptive:{enabled:adaptiveQualityEnabled,level:adaptiveQualityLevel,frameEMA:Number(adaptiveFrameEMA.toFixed(2)),source:adaptiveMetricSource,dynamicResolutionScale:Number(dynamicResolutionScale.toFixed(3))},performance:performanceStatsSnapshot(),gi:{probeCount:bakedLightProbeVolume?.length||0,bounces:bakedGIBounces,objectLocalSH:true,probeInterpolation:!bakedLightProbeVolume?.length?'none':bakedLightProbeVolume.pstudioGrid?.layout==='x-fastest'?'trilinear-grid-sh':'inverse-distance-fallback',probeInterpolationCache:{hits:probeRadianceCacheHits,misses:probeRadianceCacheMisses,recomputes:probeRadianceCacheRecomputes,generation:probeVolumeGeneration},dynamic:{enabled:dynamicGIEnabled,status:dynamicGIStatus,probeCount:dynamicProbeCache.length,validProbes:dynamicProbeCache.filter(item=>item.valid).length,updates:dynamicProbeUpdates,updateIntervalMs:DYNAMIC_PROBE_UPDATE_INTERVAL_MS,kind:'raster-captured-one-bounce-dynamic-light-sh-cache',rayTraced:false},uvLightmappedMeshes:lightmapTargets().filter(({object})=>!!object.userData.pstudioLightmapTexture).length,pendingLightmaps:pendingLightmaps.size,bvhAvailable:!!window.PStudioBVH},csm:{enabled:!!csm,cascades:csm?.cascades||0,shadowDistance:worldRenderConfig.shadowDistance},environmentFX:window.PStudioEnvironmentFX?.getStats?.()||null,memory:{deviceMemoryGiB:deviceMemoryGiB(),modelEstimateBytes:[...modelCache.values()].reduce((sum,asset)=>sum+(Number(asset.memoryEstimateBytes)||0),0),jsHeapUsedBytes:Number(window.performance?.memory?.usedJSHeapSize)||null,jsHeapLimitBytes:Number(window.performance?.memory?.jsHeapSizeLimit)||null,resourceCache:window.PStudioResources?.stats?.()||null,clusteredLightingBytes:clusteredLightingResources?.bytes||0,virtualTextureAtlasBytes:[...virtualTextureAtlases.values()].reduce((sum,atlas)=>sum+atlas.bytes,0)},volumetricClouds:{available:!!volumetricCloudPass,enabled:volumetricCloudsEnabled},waterDepthPrepass:{available:!!waterDepthTarget,failed:waterDepthPrepassFailed},temporalAA:{available:!!taaPass,enabled:!!taaPass?.enabled,accumulating:!!taaPass?.accumulate},volumetricFog:{available:!!volumetricFogPass,enabled:volumetricFogEnabled}
     }:null,
     loadEnvironmentHDR,
     bakeLightProbe,
