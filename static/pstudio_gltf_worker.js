@@ -53,6 +53,9 @@ function validateGLBContainer(buffer) {
   if (buffers.some(item => item.uri && !String(item.uri).startsWith('data:'))) {
     throw new Error('GLB worker does not resolve external buffer URIs.');
   }
+  if ((json.images || []).some(item => item.uri && !String(item.uri).startsWith('data:'))) {
+    throw new Error('GLB worker does not resolve external image URIs.');
+  }
   const declaredBufferLength = buffers.length ? Number(buffers[0].byteLength) : 0;
   if (buffers.length && (!Number.isSafeInteger(declaredBufferLength) || declaredBufferLength < 0)) {
     throw new Error('GLB buffer byteLength is invalid.');
@@ -81,7 +84,7 @@ function validateGLBContainer(buffer) {
   }
   for (const [index, image] of (json.images || []).entries()) {
     if (image.bufferView != null &&
-        (!Number.isSafeInteger(Number(image.bufferView)) || !bufferViews[Number(image.bufferView)])) {
+        (!Number.isSafeInteger(image.bufferView) || !bufferViews[image.bufferView])) {
       throw new RangeError('GLB image ' + index + ' references a missing bufferView.');
     }
   }
