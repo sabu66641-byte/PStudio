@@ -37,11 +37,34 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
   let lightingBuffers = null;
   let clusteredBuffers = null;
   let deviceLostResolve;
+  let watchedDevice = null;
+  let deviceLossInfo = null;
   const deviceLost = new Promise(resolve => { deviceLostResolve = resolve; });
 
   function assertDevice() {
     if (disposed) throw new PStudioGraphicsError('WebGPU graphics backend is disposed.', { code: 'PSTUDIO_WEBGPU_BACKEND_DISPOSED' });
-    if (lost || !device) throw new PStudioGraphicsError('WebGPU device is unavailable or lost.', { code: 'PSTUDIO_WEBGPU_DEVICE_LOST' });
+    if (lost || !device) {
+      throw new PStudioGraphicsError('WebGPU device is unavailable or lost; create a new backend and restore resources from CPU-side owners.', {
+        code: 'PSTUDIO_WEBGPU_DEVICE_LOST',
+        details: deviceLossInfo
+      });
+    }
+  }
+  function invalidateDeviceOwnedState() {
+    for (const record of resources.values()) {
+      record.destroyed = true;
+      record.handle = null;
+      record.view = null;
+    }
+    resources.clear();
+    for (const record of shaderModules.values()) record.disposed = true;
+    shaderModules.clear();
+    computePipelines.clear();
+    renderPipelines.clear();
+    computePipelineDescriptors.clear();
+    renderPipelineDescriptors.clear();
+    lightingBuffers = null;
+    clusteredBuffers = null;
   }
   function reportLoss(info = {}) {
     if (lost || disposed) return;
@@ -49,9 +72,26 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
     configured = false;
     commandEncoder = null;
     activePass = null;
-    const detail = Object.freeze({ reason: String(info.reason || 'unknown'), message: String(info.message || 'WebGPU device was lost.') });
+    const detail = Object.freeze({
+      reason: String(info.reason || 'unknown'),
+      message: String(info.message || 'WebGPU device was lost.')
+    });
+    deviceLossInfo = detail;
+    invalidateDeviceOwnedState();
+    try { context?.unconfigure?.(); } catch (_) {}
+    device = null;
+    adapter = null;
     deviceLostResolve(detail);
     try { options.onDeviceLost?.(detail); } catch (_) {}
+  }
+  function watchDeviceLoss(target) {
+    if (!target?.lost?.then || watchedDevice === target) return;
+    watchedDevice = target;
+    target.lost.then(info => {
+      if (device === target) reportLoss(info || {});
+    }).catch(error => {
+      if (device === target) reportLoss({ reason: 'unknown', message: error?.message || String(error) });
+    });
   }
   function resolveBufferUsage(names) {
     const constants = options.GPUBufferUsage || globalThis.GPUBufferUsage || null;
@@ -63,8 +103,14 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
   }
   async function initialize(contextOptions = {}) {
     if (disposed) throw new PStudioGraphicsError('WebGPU graphics backend is disposed.', { code: 'PSTUDIO_WEBGPU_BACKEND_DISPOSED' });
+    if (lost) {
+      throw new PStudioGraphicsError('A lost WebGPU backend cannot be reinitialized. Create a replacement backend and rehydrate resources from their CPU-side owners.', {
+        code: 'PSTUDIO_WEBGPU_DEVICE_LOST',
+        details: deviceLossInfo
+      });
+    }
     canvas = options.canvas || contextOptions.canvas || canvas;
-    if (!device || lost) {
+    if (!device) {
       if (!gpu?.requestAdapter) throw new PStudioGraphicsError('WebGPU is not available in this runtime.', { code: 'PSTUDIO_WEBGPU_UNAVAILABLE' });
       adapter = adapter || await gpu.requestAdapter({ powerPreference: options.powerPreference || 'high-performance' });
       if (!adapter) throw new PStudioGraphicsError('No WebGPU adapter is available.', { code: 'PSTUDIO_WEBGPU_ADAPTER_UNAVAILABLE' });
@@ -83,6 +129,11 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
         .filter(feature => adapter.features?.has?.(feature));
       device = await adapter.requestDevice({ requiredFeatures, requiredLimits: options.requiredLimits || {} });
     }
+    watchDeviceLoss(device);
+    // Give an already-resolved device.lost promise a turn to invalidate the device
+    // before a canvas is configured or any device-owned work is submitted.
+    await Promise.resolve();
+    assertDevice();
     if (!context && canvas?.getContext) context = canvas.getContext('webgpu');
     if (canvas && !context) throw new PStudioGraphicsError('The supplied canvas could not create a WebGPU context.', { code: 'PSTUDIO_WEBGPU_CONTEXT_UNAVAILABLE' });
     if (context && !configured) {
@@ -97,8 +148,7 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
       });
       configured = true;
     }
-    lost = false;
-    if (device.lost?.then) device.lost.then(info => reportLoss(info || {})).catch(error => reportLoss({ reason: 'unknown', message: error?.message }));
+    assertDevice();
     return Object.freeze({ backend: 'webgpu', state: 'ready', device, adapter, format, features: Object.freeze([...(adapter?.features || [])].map(String).sort()) });
   }
   function createResource(descriptor, config = {}) {
@@ -361,7 +411,7 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
     dispatchCompute, uploadLightingSnapshot, uploadClusteredLightingSnapshot, beginGraph, barrier, beginPass, endPass, endGraph, abortGraph,
     executeRenderGraph, getCommandEncoder: () => commandEncoder, getCurrentSurfaceTexture, getCurrentSurfaceView, rehydratePipelines,
     get device() { return device; }, get adapter() { return adapter; }, get context() { return context; }, get canvas() { return canvas; }, get deviceLost() { return deviceLost; }, get lost() { return lost; },
-    stats: () => Object.freeze({ resourceCount: resources.size, shaderCount: shaderModules.size, computePipelineCount: computePipelines.size, renderPipelineCount: renderPipelines.size, clusteredLightingBuffers: clusteredBuffers ? 2 : 0, graph: Object.freeze({ ...graphStats }), lost, disposed })
+    stats: () => Object.freeze({ resourceCount: resources.size, shaderCount: shaderModules.size, computePipelineCount: computePipelines.size, renderPipelineCount: renderPipelines.size, clusteredLightingBuffers: clusteredBuffers ? 2 : 0, graph: Object.freeze({ ...graphStats }), lost, deviceLossInfo, disposed })
   });
   return api;
 }
