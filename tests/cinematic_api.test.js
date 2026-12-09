@@ -150,7 +150,7 @@ test('God Rays uses the active light, precedes OutputPass, and safely falls back
   assert.match(renderer, /const sunDirection=keyLight\?\.position/);
   assert.match(renderer, /godRaysFallbackEnabled=!!bloomPass/);
   assert.match(renderer, /God Rays shader is unsupported; switching to bloom fallback/);
-  assert.match(renderer, /setGodRays:\(enabled,intensity=1\)/);
+  assert.match(renderer, /setGodRays:\(enabled,intensity=1,decay=\.965\)/);
 });
 
 test('the Scene API help and technical docs describe all five cinematic calls', () => {
