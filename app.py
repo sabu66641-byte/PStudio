@@ -118,6 +118,16 @@ def run_process_bounded(args, *, input_text=None, timeout=30,
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 
+@app.after_request
+def apply_default_security_headers(response):
+    """Apply conservative browser security headers to every HTTP response."""
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    return response
+
+
+
 MAX_CONCURRENT_PS_RUNS = 2
 ps_run_semaphore = threading.BoundedSemaphore(MAX_CONCURRENT_PS_RUNS)
 
