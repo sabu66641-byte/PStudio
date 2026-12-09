@@ -308,7 +308,15 @@ def security_txt():
 
 
 @app.route("/")
+@app.route("/plans")
+@app.route("/support")
+@app.route("/privacy-policy")
+@app.route("/terms")
+@app.route("/payment-services-act")
+@app.route("/specified-commercial-transactions-act")
+@app.route("/operator-info")
 def index():
+    """Serve the single-page IDE and its directly addressable information pages."""
     return render_template("index.html")
 
 
