@@ -481,16 +481,17 @@ These are screen-space/art-directed effects, not physically simulated volumetric
 
 ## Rendering Engine 1.5 — HDR, Lighting, Water and GPU Optimization
 
-The 3D renderer uses Three.js r160 with ACES filmic tone mapping, sRGB output, PMREM-filtered image-based lighting and directional shadow mapping. Quality presets are available through the renderer API:
+The default compatibility renderer uses Three.js r187 with ACES filmic tone mapping, sRGB output, PMREM-filtered image-based lighting and directional shadow mapping. PGEI is a separate PStudio-owned graphics path that is being promoted in stages; the default production renderer is not yet fully independent of Three.js. The following are nominal profile targets; actual resolution and shadow-map size are constrained by browser/GPU limits and emergency memory protection:
 
-| Preset | Pixel ratio cap | Directional shadow map | Screen-space effects |
+| Preset | Nominal pixel-ratio scale | Directional shadow map target | Effects enabled by profile |
 |---|---:|---:|---|
-| `mobile` | 1.0 | 1024² PCF | off |
-| `balanced` | 1.5 | 2048² PCF | off |
-| `high` | 2.0 | 3072² VSM | GTAO + SSR |
-| `ultra` | 2.0 | 4096² VSM | GTAO + SSR |
+| `mobile` | 1.0 | 1024² PCF | none |
+| `balanced` | 1.5 | 2048² PCF | none |
+| `high` | 2.0 | 3072² VSM | GTAO, SSR, volumetric clouds/fog, contact shadows |
+| `maximum` | 2.1 | 4096² VSM | GTAO, SSR, volumetric clouds/fog, contact shadows |
+| `ultra` | 4.2 | 8192² VSM | GTAO, SSR, volumetric clouds/fog, contact shadows |
 
-`auto` prefers the mobile profile on touch devices, balanced on narrow non-touch windows, and high on wider desktop layouts. VSM provides soft filtered directional shadows; balanced/mobile use PCF soft shadows. GTAO is preferred when its addon loads, with SSAO as a fallback. Screen-space reflections are optional and enabled by high/ultra presets. Bloom remains opt-in through `set_postprocessing(...)`; it is not forced onto every scene.
+`auto` selects a starting profile from browser-reported device memory, CPU core count and the WebGL maximum texture size; it does not lower the profile solely because the device has touch input. Adaptive frame-budget and memory-safety controls can still reduce resolution or suppress expensive effects at runtime. VSM provides filtered soft directional shadows; mobile/balanced use PCF. GTAO is preferred when its addon loads, with SSAO as a fallback. Screen-space reflections are enabled by high/maximum/ultra profiles. Bloom remains opt-in through `set_postprocessing(...)`; it is not forced onto every scene.
 
 ### HDR environments and diffuse light baking
 
@@ -503,7 +504,7 @@ await PStudio3D.loadEnvironmentHDR("https://your-host.example/studio.hdr", {
 });
 ```
 
-After the scene, environment and lighting are in place, `PStudio3D.bakeLightProbe({ x, y, z, resolution, intensity })` captures the scene with a cube camera and converts the radiance to spherical-harmonic diffuse illumination. This is a **single global irradiance probe**, not a UV lightmap or spatially blended probe volume. The current probe is runtime-only and is not serialized into project files; re-bake it after page reloads and major static-scene or environment changes. It is a practical baked-indirect-light foundation, not full multi-bounce real-time path-traced GI.
+After the scene, environment and lighting are in place, `PStudio3D.bakeLightProbe({ x, y, z, resolution, intensity })` captures one global spherical-harmonic diffuse probe. For spatial lighting, `PStudio3D.bakeEnvironmentGI(options)` captures a bounded 3D probe grid (2–4 samples per axis, up to 32 probes) and supports a bounded bounce approximation; trilinear interpolation blends structured grid samples, while sparse legacy sets retain inverse-distance weighting. These SH probes are baked approximations, not UV lightmaps or path-traced multi-bounce GI. Baked probes are runtime state; re-bake after page reloads and major static-scene/environment changes unless you separately persist and restore the relevant bake data.
 
 ### Water and reflections
 
@@ -525,11 +526,11 @@ The height-aware volumetric fog now uses a variable 6–24 step ray march, low-f
 
 Repeated simple primitives are automatically grouped into `THREE.InstancedMesh` batches when at least three instances share geometry, dimensions and material state. The batch retains an instance-to-Scene-Object mapping, so selection and editor manipulation continue to address the original object. Terrain, water, custom shaders and imported animated models are not merged into these primitive batches.
 
-`PStudio3D.setQualityPreset("auto" | "mobile" | "balanced" | "high" | "ultra")` switches quality settings. `PStudio3D.getStats()` reports renderer calls, triangles, geometry/texture counts, active instances, GPU particle systems and measured render time. Existing model LOD selection and geometry/material caches remain active. The scene toolbar also exposes these five presets. The default `auto` tier selects a starting profile using the browser-reported device memory, CPU core count, touch capability and WebGL maximum texture size, then adapts render scale and screen-space effects using measured frame time. Manual `high` and `ultra` requests are not silently lowered by the memory heuristic; actual WebGL texture limits and runtime emergency memory protection still apply. On constrained touch devices, `maximum` and `ultra` may adapt render resolution and pass sampling, but the touch-resolution budget does not turn off configured AO, SSR, volumetric cloud/fog, or contact-shadow effects. An explicit memory-safety guard can still suppress expensive effects and is exposed through quality/performance diagnostics. The selected preference is stored locally.
+`PStudio3D.setQualityPreset("auto" | "mobile" | "balanced" | "high" | "maximum" | "ultra")` switches quality settings. `PStudio3D.getStats()` reports renderer calls, triangles, geometry/texture counts, active instances, GPU particle systems and measured render time. Existing model LOD selection and geometry/material caches remain active. The scene toolbar also exposes all five manual presets plus auto. The default `auto` tier selects a starting profile using the browser-reported device memory, CPU core count, touch capability and WebGL maximum texture size, then adapts render scale and screen-space effects using measured frame time. Manual `high` and `ultra` requests are not silently lowered by the memory heuristic; actual WebGL texture limits and runtime emergency memory protection still apply. On constrained touch devices, `maximum` and `ultra` may adapt render resolution and pass sampling, but the touch-resolution budget does not turn off configured AO, SSR, volumetric cloud/fog, or contact-shadow effects. An explicit memory-safety guard can still suppress expensive effects and is exposed through quality/performance diagnostics. The selected preference is stored locally.
 
 The rendering core now blends regular baked spherical-harmonic probe volumes with bounded trilinear interpolation (sparse/legacy probe sets retain inverse-distance weighting), adds a procedural height/slope/noise-driven PBR layer to generated terrain, enables GTAO automatically on high/ultra profiles when the optional pass is available, and caps shadow-map dimensions against both `MAX_TEXTURE_SIZE` and device-memory class. These are image-quality and stability improvements; the SH solution remains a baked diffuse approximation rather than dynamic ray-traced GI.
 
-Foliage materials now add a restrained, view/light-side-aware backlight transmission term to Three.js r160 standard/physical shaders. The effect follows existing directional lights and supports GLTF/userData controls (`pstudioFoliageTranslucency`, `pstudioFoliageThickness`, `pstudioFoliageScatteringPower`, `pstudioFoliageTranslucencyColor`). High/ultra profiles also enable a depth-aware short-range screen-space contact-shadow pass; mobile/balanced profiles leave it off by default. Use `PStudio3D.setContactShadows(true, { intensity, maxDistance, thickness })` to override the preset, or pass `null` as the first argument to return to automatic profile behavior. This is a screen-space approximation and cannot shade off-screen occluders.
+Foliage materials now add a restrained, view/light-side-aware backlight transmission term to the Three.js r187 standard/physical shader path. The effect follows existing directional lights and supports GLTF/userData controls (`pstudioFoliageTranslucency`, `pstudioFoliageThickness`, `pstudioFoliageScatteringPower`, `pstudioFoliageTranslucencyColor`). High/ultra profiles also enable a depth-aware short-range screen-space contact-shadow pass; mobile/balanced profiles leave it off by default. Use `PStudio3D.setContactShadows(true, { intensity, maxDistance, thickness })` to override the preset, or pass `null` as the first argument to return to automatic profile behavior. This is a screen-space approximation and cannot shade off-screen occluders.
 
 These features improve image-based indirect lighting, contact shading, reflections and draw-call efficiency. They do **not** yet constitute a full dynamic GI solution such as real-time multi-bounce voxel/ray-traced illumination.
 
