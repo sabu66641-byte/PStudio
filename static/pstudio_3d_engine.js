@@ -4754,7 +4754,9 @@ transformed.y+=uPStudioWaveAmplitude*pstudioWaveA+uPStudioWaveAmplitude*0.34*pst
       const item=volume[index];
       if(!item?.position?.distanceToSquared||item?.light?.sh?.coefficients?.length<9)continue;
       const distance=item.position.distanceToSquared(position);
-      if(!Number.isFinite(distance)||distance>=nearestDistances[count-1])continue;
+      if(!Number.isFinite(distance))continue;
+      if(distance<=1e-8){visit(index,item,1);return true;}
+      if(distance>=nearestDistances[count-1])continue;
       let slot=count-1;
       while(slot>0&&distance<nearestDistances[slot-1]){
         nearestDistances[slot]=nearestDistances[slot-1];
