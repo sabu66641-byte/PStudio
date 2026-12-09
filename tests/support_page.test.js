@@ -54,3 +54,23 @@ test("public plans page publishes the agreed monthly and annual prices transpare
   assert.match(template, /料金プラン決定済み · オンライン購入は準備中/);
   assert.match(template, /購入機能、決済事業者、返金・解約条件、利用規約および法定表示の確認が完了するまでは購入できません/);
 });
+
+
+test("page navigation explicitly synchronizes visibility, accessibility, and inert state", () => {
+  const navigation = template.match(/function showPage\(name\)\{[\s\S]*?\n\}/);
+  assert.ok(navigation, "showPage must exist");
+  assert.match(navigation[0], /document\.querySelectorAll\("main > \.page"\)/);
+  assert.match(navigation[0], /item\.hidden=!active/);
+  assert.match(navigation[0], /item\.style\.display=active\?"block":"none"/);
+  assert.match(navigation[0], /item\.setAttribute\("aria-hidden",String\(!active\)\)/);
+  assert.match(navigation[0], /item\.inert=!active/);
+  assert.match(navigation[0], /if\(!page\|\|!pages\.includes\(page\)\)/);
+});
+
+test("Plans and Support are independent top-level pages", () => {
+  for (const id of ["page-execute", "page-plans", "page-support"]) {
+    assert.match(template, new RegExp('<section[^>]*class="page[^"]*"[^>]*id="' + id + '"'));
+  }
+  assert.match(template, /id="menu-plans"[^>]*showPage\('plans'\)/);
+  assert.match(template, /id="menu-support"[^>]*showPage\('support'\)/);
+});
