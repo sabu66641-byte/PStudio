@@ -55,3 +55,19 @@ test('PGEI rejects invalid HDR radiance vectors while retaining ordinary HDR val
   assert.equal(scene.lighting.lights[0].intensity, 100000);
   assert.equal(scene.lighting.sunIntensity, 100000);
 });
+
+
+test('PGEI rejects frame uniform values that overflow Float32 before queue upload', async () => {
+  const { validatePStudioFrameUniforms } = await import('../static/pstudio_graphics_webgpu_scene_renderer.mjs');
+  assert.equal(validatePStudioFrameUniforms(new Float32Array([0, 1, 10000, 0.5])), true);
+  const overflowing = new Float32Array([1, Number.MAX_VALUE, 0, 1]);
+  assert.equal(Number.isFinite(overflowing[1]), false);
+  assert.throws(
+    () => validatePStudioFrameUniforms(overflowing),
+    /not representable as a finite Float32 value/
+  );
+  assert.throws(
+    () => validatePStudioFrameUniforms([1, 2, 3]),
+    /must be a Float32Array/
+  );
+});
