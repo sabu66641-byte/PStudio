@@ -180,6 +180,18 @@
  .support-credits-word{font-size:26px}
 }
 @media(prefers-reduced-motion:reduce){.support-credits-links a,.ui-chevron{transition:none}}
+/* Keep Support and all legal pages on the original dark workspace canvas. */
+#page-support,.legal-page{background:var(--bg)!important;color:var(--text)!important}
+#page-support .page-title,#page-support .support-contact-title,.legal-page h1,.legal-page h2{color:#f5f7fa!important}
+#page-support .page-description,#page-support .support-contact-copy,#page-support .support-contact-note,.legal-page p,.legal-page li{color:#c4cbd4!important}
+#page-support .support-email-link,.legal-page a{color:#fff!important}
+.header-plan-button{display:inline-flex!important;flex:0 0 auto!important;visibility:visible!important;opacity:1!important}
+.project-backup-wrap{flex:0 0 auto}
+.mobile-menu{display:none;flex:0 0 auto;white-space:nowrap}
+#mobile-nav .header-action{display:block!important;width:100%;text-align:left}
+#mobile-nav.mobile-nav-open{min-width:156px}
+@media(max-width:700px){.mobile-menu{display:inline-flex!important}.header-plan-button{display:inline-flex!important;min-width:50px!important;padding-inline:9px!important;font-size:11px!important}.project-backup-trigger{display:inline-flex!important}.brand-mark{display:grid!important}}
+@media(max-width:420px){.app-header{gap:5px;padding-inline:7px}.brand{min-width:0;flex:0 1 auto}.header-plan-button{min-width:44px!important;padding-inline:6px!important;font-size:10px!important}.project-backup-trigger{padding-inline:6px!important;font-size:10px!important}.mobile-menu{min-width:54px;height:29px;padding-inline:7px;font-size:10px}}
 </style>
 <style id="pricing-page-styles">
 
@@ -327,18 +339,6 @@ body.scene-editor-expanded{overflow:hidden}
 .genesis-loading-cancel:hover{background:#303b49}
 @media(max-width:700px){.genesis-loading-card{padding:21px 17px}.genesis-loading-title{font-size:17px}}
 
-/* Keep Support and all legal pages on the original dark workspace canvas. */
-#page-support,.legal-page{background:var(--bg)!important;color:var(--text)!important}
-#page-support .page-title,#page-support .support-contact-title,.legal-page h1,.legal-page h2{color:#f5f7fa!important}
-#page-support .page-description,#page-support .support-contact-copy,#page-support .support-contact-note,.legal-page p,.legal-page li{color:#c4cbd4!important}
-#page-support .support-email-link,.legal-page a{color:#fff!important}
-.header-plan-button{display:inline-flex!important;flex:0 0 auto!important;visibility:visible!important;opacity:1!important}
-.project-backup-wrap{flex:0 0 auto}
-.mobile-menu{display:none;flex:0 0 auto;white-space:nowrap}
-#mobile-nav .header-action{display:block!important;width:100%;text-align:left}
-#mobile-nav.mobile-nav-open{min-width:156px}
-@media(max-width:700px){.mobile-menu{display:inline-flex!important}.header-plan-button{display:inline-flex!important;min-width:50px!important;padding-inline:9px!important;font-size:11px!important}.project-backup-trigger{display:inline-flex!important}.brand-mark{display:grid!important}}
-@media(max-width:420px){.app-header{gap:5px;padding-inline:7px}.brand{min-width:0;flex:0 1 auto}.header-plan-button{min-width:44px!important;padding-inline:6px!important;font-size:10px!important}.project-backup-trigger{padding-inline:6px!important;font-size:10px!important}.mobile-menu{min-width:54px;height:29px;padding-inline:7px;font-size:10px}}
 </style>
 </head>
 <body>
