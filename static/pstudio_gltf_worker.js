@@ -36,7 +36,7 @@ function validateGLBContainer(buffer) {
       if (chunkCount !== 1 || json !== null) throw new Error('GLB must contain exactly one leading JSON chunk.');
       if (chunkLength > MAX_GLB_JSON_BYTES) throw new RangeError('GLB JSON chunk exceeds the 32 MiB worker limit.');
       const jsonText = new TextDecoder('utf-8', { fatal: true })
-        .decode(new Uint8Array(buffer, dataStart, chunkLength)).replace(/[\\u0000\\s]+$/g, '');
+        .decode(new Uint8Array(buffer, dataStart, chunkLength)).replace(/[\u0000\s]+$/g, '');
       try { json = JSON.parse(jsonText); }
       catch (error) { throw new Error('GLB JSON chunk is invalid: ' + (error?.message || String(error))); }
     } else if (chunkType === 0x004e4942) {
