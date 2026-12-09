@@ -214,7 +214,7 @@ test('GLTF worker rejects mismatched file length, wrong chunk type and truncated
     assert.throws(() => validate(wrongType), /first chunk must be JSON/);
 
     const truncated = buffer.slice(0);
-    new DataView(truncated).setUint32(12, 0xfffffffcu, true);
+    new DataView(truncated).setUint32(12, 0xfffffffc, true);
     assert.throws(() => validate(truncated), /chunk length|boundary/);
   });
 });
