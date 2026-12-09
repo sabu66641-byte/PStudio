@@ -1345,6 +1345,18 @@ function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBat
   }
 }
 
+export function validatePStudioFrameUniforms(data) {
+  if (!(data instanceof Float32Array)) {
+    throw new TypeError('PGEI frame uniforms must be a Float32Array.');
+  }
+  for (let index = 0; index < data.length; index += 1) {
+    if (!Number.isFinite(data[index])) {
+      throw new RangeError('PGEI frame uniform component ' + index + ' is not representable as a finite Float32 value.');
+    }
+  }
+  return true;
+}
+
 function updateFrameUniforms(state, device, frame, scene) {
   const vp = viewProjection(frame.view);
   const camera = vector3(frame.view?.cameraPosition || frame.view?.camera?.position, [0, 0, 3]);
@@ -1377,6 +1389,7 @@ function updateFrameUniforms(state, device, frame, scene) {
     data.set([...(light.color || [1, 1, 1]), Number(light.intensity ?? 1)], offset + 8);
     data.set([Number(light.innerConeCos ?? 0.9), Number(light.outerConeCos ?? 0.8), 0, 0], offset + 12);
   });
+  validatePStudioFrameUniforms(data);
   device.queue.writeBuffer(state.frameBuffer, 0, data);
   updateSHProbeBuffer(state, device, lighting);
 }
