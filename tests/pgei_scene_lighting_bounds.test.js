@@ -85,3 +85,14 @@ test('PGEI rejects Float32 geometry and other typed payloads before GPU buffer a
     /geometry vertices component 1 is not representable as a finite Float32 value/
   );
 });
+
+
+test('PGEI validates spatial probe fields before the dedicated GPU upload', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const renderer = fs.readFileSync(path.join(__dirname, '..', 'static', 'pstudio_graphics_webgpu_scene_renderer.mjs'), 'utf8');
+  const validation = renderer.indexOf("validatePStudioFloat32Payload(floats, 'PGEI spatial SH probe field')");
+  const upload = renderer.indexOf('device.queue.writeBuffer(state.shProbeBuffer, 0, state.shProbeStagingBuffer)');
+  assert.ok(validation >= 0, 'spatial SH field must be validated');
+  assert.ok(upload > validation, 'validation must run before the GPU upload');
+});
