@@ -133,3 +133,33 @@ test("mobile menu is a labeled text button and Plan remains reachable in header 
   assert.ok(header.indexOf('project-backup-wrap') < header.indexOf('header-plan-button'));
   assert.match(mobile, /showPage\('plans'\)[^>]*>Plan<\/button>/);
 });
+
+
+test("Pro and Ultra publish concrete planned feature lists without implying availability", () => {
+  const plans = template.slice(template.indexOf('id="page-plans"'), template.indexOf('id="page-support"'));
+  const proStart = plans.indexOf('<div class="pricing-name">Pro</div>');
+  const ultraStart = plans.indexOf('<div class="pricing-name">Ultra</div>');
+  const creatorStart = plans.indexOf('<div class="pricing-name">Creator Support</div>');
+  const pro = plans.slice(proStart, ultraStart);
+  const ultra = plans.slice(ultraStart, creatorStart);
+  for (const feature of ["5GB", "プロジェクト同期", "バックアップ", "優先キュー", "ロゴを非表示"]) {
+    assert.ok(pro.includes(feature), "Pro must list " + feature);
+  }
+  for (const feature of ["30GB", "バックアップ保持期間", "最上位優先キュー", "シェーダーパック", "テンプレート", "ベータアクセス", "ロードマップ", "サポータークレジット"]) {
+    assert.ok(ultra.includes(feature), "Ultra must list " + feature);
+  }
+  assert.match(pro, /提供予定・現在は利用できません/);
+  assert.match(ultra, /提供予定・現在は利用できません/);
+});
+
+test("one-time support is separate from monthly Creator Support and selects ¥100–¥10,000 in ¥100 steps", () => {
+  const plans = template.slice(template.indexOf('id="page-plans"'), template.indexOf('id="page-support"'));
+  assert.match(plans, /一回限りの任意支援/);
+  assert.match(plans, /¥100〜¥10,000/);
+  assert.match(plans, /¥100単位/);
+  assert.match(plans, /Creator Support（月額¥300／年額¥3,600）とは別の商品/);
+  assert.match(plans, /支援金額/);
+  assert.match(template, /for \(let amount = 100; amount <= 10000; amount \+= 100\)/);
+  assert.match(template, /option\.textContent = "¥" \+ amount\.toLocaleString/);
+  assert.match(plans, /決済機能は準備中/);
+});
