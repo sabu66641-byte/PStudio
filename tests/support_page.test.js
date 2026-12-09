@@ -30,17 +30,19 @@ test("contact form validates locally and prepares a mail draft without posting u
   assert.doesNotMatch(template, /action="\/contact"[^>]*method="post"/i);
 });
 
-test("rights notice separates creator work, PStudio materials, and third-party licenses", () => {
+test("credits footer is unframed, centered, and preserves ownership distinctions", () => {
   const support = template.slice(template.indexOf('id="page-support"'), template.indexOf('</main>'));
-  assert.match(support, /© 2026 PStudio/);
-  assert.match(support, /support-rights-identity/);
-  assert.match(support, /権利とクレジット/);
-  assert.match(support, /利用者自身が制作したゲーム、\.psコード/);
-  assert.match(support, /公開・配布・販売を不必要に制限しない/);
-  assert.match(support, /PStudioのエンジンコード、名称、ロゴ/);
-  assert.match(support, /第三者のソフトウェア・素材/);
-  assert.match(support, /包括的な再配布・改変ライセンスは公開していません/);
-  assert.match(support, /ライセンス一覧・正式な利用条件は整備中/);
+  assert.match(support, /class="support-credits"/);
+  assert.match(support, /PStudioのサイト・権利表記/);
+  assert.match(support, /CREATOR WORKS/);
+  assert.match(support, /利用者が制作したゲーム、\.psコード/);
+  assert.match(support, /エンジンコード、名称、ロゴ、UI/);
+  assert.match(support, /THIRD-PARTY MATERIALS/);
+  assert.match(support, /第三者ソフトウェア・素材のライセンス一覧/);
+  assert.match(support, /support-credits-mark/);
+  assert.match(support, /PStudio/);
+  assert.match(support, /Copyright © 2026 PStudio/);
+  assert.doesNotMatch(support, /support-legal-notice/);
 });
 
 
