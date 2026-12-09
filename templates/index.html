@@ -121,6 +121,13 @@
 <style id="pricing-page-styles">
 
 .pricing-status{display:inline-flex;align-items:center;margin:0 0 15px;padding:7px 10px;border:1px solid #48515e;border-radius:7px;color:#d9e2ed;font-size:12px}
+.pricing-billing-control{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin:0 0 16px}
+.pricing-billing-label{font-size:12px;font-weight:700;color:#d7e0eb}
+.pricing-billing-toggle{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:8px;background:#111820}
+.pricing-billing-toggle button{min-height:32px;padding:5px 13px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font-size:12px}
+.pricing-billing-toggle button.active{background:#303943;border-color:#687586;color:#fff;font-weight:750}
+.pricing-billing-toggle button:focus-visible{outline:2px solid #f4f4f5;outline-offset:2px}
+.pricing-billing-state{font-size:11px;color:var(--muted)}
 .pricing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
 .pricing-card{min-width:0;display:flex;flex-direction:column;gap:10px;padding:18px}
 .pricing-name{font-size:16px;font-weight:800;letter-spacing:.02em}
@@ -909,6 +916,14 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
   <div class="page-title">PStudio Plans</div>
   <div class="page-description">開発の基本はFreeで利用できます。Pro・Ultra・Creator Supportは、購入機能の提供開始前に内容と条件を確定して公開します。</div>
   <div class="pricing-status" role="status">料金プラン決定済み · オンライン購入は準備中</div>
+  <div class="pricing-billing-control">
+    <span class="pricing-billing-label" id="pricing-billing-label">料金表示期間</span>
+    <div class="pricing-billing-toggle" role="group" aria-labelledby="pricing-billing-label">
+      <button type="button" class="active" data-billing-period="monthly" aria-pressed="true">月払い</button>
+      <button type="button" data-billing-period="annual" aria-pressed="false">年払い</button>
+    </div>
+    <span class="pricing-billing-state" data-billing-period-description aria-live="polite">月払いの料金を表示中</span>
+  </div>
   <div class="pricing-grid">
     <article class="about-box pricing-card">
       <div class="pricing-name">Free</div>
@@ -919,23 +934,23 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
     </article>
     <article class="about-box pricing-card">
       <div class="pricing-name">Pro</div>
-      <div class="pricing-price">¥1,000 <span>/月</span></div>
-      <div class="pricing-annual">年払い ¥12,000 / 年</div>
+      <div class="pricing-price" data-monthly-price="¥1,000" data-monthly-suffix="/月" data-annual-price="¥12,000" data-annual-suffix="/年"><span class="pricing-price-value">¥1,000</span> <span class="pricing-price-period">/月</span></div>
+      <div class="pricing-annual" data-pricing-annual-summary>年払い ¥12,000 / 年</div>
       <p>制作・管理を効率化するための追加機能を提供する予定です。</p>
       <div class="pricing-plan-note">年払い割引なし</div>
     </article>
     <article class="about-box pricing-card pricing-card-featured">
       <div class="pricing-name">Ultra</div>
-      <div class="pricing-price">¥1,500 <span>/月</span></div>
-      <div class="pricing-annual">年払い ¥14,400 / 年</div>
-      <div class="pricing-discount">年払い 20% OFF · 年間 ¥3,600 お得</div>
+      <div class="pricing-price" data-monthly-price="¥1,500" data-monthly-suffix="/月" data-annual-price="¥14,400" data-annual-suffix="/年"><span class="pricing-price-value">¥1,500</span> <span class="pricing-price-period">/月</span></div>
+      <div class="pricing-annual" data-pricing-annual-summary>年払い ¥14,400 / 年</div>
+      <div class="pricing-discount" data-pricing-annual-only hidden>年払い 20% OFF · 年間 ¥3,600 お得</div>
       <p>高負荷な制作や高度なワークフロー向けの上位プランとして設計しています。</p>
       <div class="pricing-plan-note">月払い合計 ¥18,000 / 年 → 年払い ¥14,400</div>
     </article>
     <article class="about-box pricing-card">
       <div class="pricing-name">Creator Support</div>
-      <div class="pricing-price">¥300 <span>/月</span></div>
-      <div class="pricing-annual">年払い ¥3,600 / 年</div>
+      <div class="pricing-price" data-monthly-price="¥300" data-monthly-suffix="/月" data-annual-price="¥3,600" data-annual-suffix="/年"><span class="pricing-price-value">¥300</span> <span class="pricing-price-period">/月</span></div>
+      <div class="pricing-annual" data-pricing-annual-summary>年払い ¥3,600 / 年</div>
       <p>PStudioの継続的な開発を支援するためのプランです。</p>
       <div class="pricing-plan-note">年払い割引なし</div>
     </article>
@@ -3733,6 +3748,45 @@ try {
 }
 </script>
 <script src="/static/pstudio_build.js?v=20261207-opfs-standalone-build-v1"></script>
+
+<script>
+(() => {
+  const root = document.getElementById("page-plans");
+  if (!root) return;
+  const buttons = Array.from(root.querySelectorAll("[data-billing-period]"));
+  const prices = Array.from(root.querySelectorAll(".pricing-price[data-annual-price]"));
+  const annualSummaries = Array.from(root.querySelectorAll("[data-pricing-annual-summary]"));
+  const annualOnly = Array.from(root.querySelectorAll("[data-pricing-annual-only]"));
+  const description = root.querySelector("[data-billing-period-description]");
+
+  function setBillingPeriod(period) {
+    const annual = period === "annual";
+    root.dataset.billingPeriod = annual ? "annual" : "monthly";
+    for (const button of buttons) {
+      const selected = button.dataset.billingPeriod === root.dataset.billingPeriod;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-pressed", String(selected));
+    }
+    for (const price of prices) {
+      const value = price.querySelector(".pricing-price-value");
+      const suffix = price.querySelector(".pricing-price-period");
+      if (!value || !suffix) continue;
+      value.textContent = annual ? price.dataset.annualPrice : price.dataset.monthlyPrice;
+      suffix.textContent = annual ? price.dataset.annualSuffix : price.dataset.monthlySuffix;
+    }
+    for (const summary of annualSummaries) summary.hidden = annual;
+    for (const item of annualOnly) item.hidden = !annual;
+    if (description) description.textContent = annual
+      ? "年払いの料金を表示中（12か月分一括）"
+      : "月払いの料金を表示中";
+  }
+
+  for (const button of buttons) {
+    button.addEventListener("click", () => setBillingPeriod(button.dataset.billingPeriod));
+  }
+  setBillingPeriod("monthly");
+})();
+</script>
 
 <script>
 (() => {
