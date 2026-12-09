@@ -327,13 +327,54 @@ body.scene-editor-expanded{overflow:hidden}
 .genesis-loading-cancel:hover{background:#303b49}
 @media(max-width:700px){.genesis-loading-card{padding:21px 17px}.genesis-loading-title{font-size:17px}}
 </style>
+<style id="support-theme-menu-logo-correction">
+/* Keep Support integrated with the original dark PStudio workspace. */
+#page-support{background:transparent!important;color:#f4f5f7!important}
+#page-support .support-main{background:transparent!important;color:#f4f5f7!important}
+#page-support .page-title,#page-support .support-contact-title{color:#f4f5f7!important}
+#page-support .page-description,#page-support .support-contact-copy,#page-support .support-contact-note{color:#c2c8d1!important}
+#page-support .support-email-link{color:#fff!important;text-decoration-color:#929aa5!important}
+#page-support .support-email-link:hover{color:#fff!important;text-decoration-color:#fff!important}
+/* The original PStudio cube mark: a single consistent square icon in header and credits. */
+.brand-mark{width:36px;height:36px;flex:0 0 36px;border-radius:4px!important;background:#252b34!important;border:1px solid #59616d!important;box-shadow:inset 0 1px 0 #ffffff18!important;color:#f4f4f5!important}
+.brand-mark svg{width:25px!important;height:25px!important;fill:none!important;stroke:currentColor!important;stroke-width:3.1!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+.support-credits-mark{width:44px;height:44px;flex:0 0 44px;border-radius:4px!important;background:#050505!important;border:1px solid #f0f0f0!important;color:#fff!important;box-shadow:none!important}
+.support-credits-mark svg{width:27px!important;height:27px!important;fill:none!important;stroke:currentColor!important;stroke-width:3!important;stroke-linecap:round!important;stroke-linejoin:round!important}
+/* Keep the text-labelled Menu control, never replace it with a hamburger glyph. */
+.mobile-menu{display:none;width:auto!important;min-width:48px;height:32px!important;padding:0 10px!important;border:1px solid var(--line)!important;border-radius:6px!important;background:#202733!important;color:#eef2f8!important;font:600 11px/1 var(--font)!important;white-space:nowrap}
+.mobile-menu svg{display:none!important}
+@media(max-width:700px){
+ .app-header{padding-inline:7px!important;gap:5px!important;overflow:visible}
+ .brand{min-width:0!important;flex:0 0 auto;gap:5px!important}
+ .brand-mark{width:28px!important;height:28px!important;flex-basis:28px!important}
+ .brand-mark svg{width:20px!important;height:20px!important}
+ .brand-caption{display:none!important}
+ .brand-name{font-size:13px!important}
+ .project-backup-wrap{display:flex!important;flex:0 0 auto}
+ .project-backup-trigger{display:inline-flex!important;height:30px!important;padding:0 6px!important;font-size:10px!important}
+ .header-plan-button{display:inline-flex!important;flex:0 0 auto;height:30px!important;min-width:42px!important;padding:0 8px!important;font-size:10px!important}
+ .language-picker{flex:0 1 auto;min-width:0}
+ .language-picker-trigger{min-width:0!important;height:30px!important;padding:0 6px!important;font-size:10px!important}
+ .app-header>button[onclick="saveCode(true)"]{display:none!important}
+ .header-action.primary{height:30px!important;padding:0 7px!important;font-size:10px!important}
+ .mobile-menu{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto}
+}
+@media(max-width:420px){
+ .brand-mark{display:grid!important}
+ .brand-name{font-size:12px!important}
+ .project-backup-trigger{font-size:9px!important;padding-inline:5px!important}
+ .header-plan-button{min-width:38px!important;padding-inline:6px!important}
+ .language-picker-trigger{max-width:65px}
+ .mobile-menu{min-width:43px;padding-inline:8px!important}
+}
+</style>
 </head>
 <body>
 <header class="app-header">
   <div class="brand"><div class="brand-mark" aria-hidden="true">
-    <svg viewBox="0 0 48 48" focusable="false">
-      <path d="M13.5 35V13h14a8.5 8.5 0 0 1 0 17H13.5" />
-      <path d="M25 30.5 34 39" />
+    <svg viewBox="0 0 48 48" role="img" focusable="false">
+      <path d="M24 5.5 40 14.7v18.6L24 42.5 8 33.3V14.7L24 5.5Z" />
+      <path d="M8.5 15 24 24l15.5-9M24 24v18" />
     </svg>
   </div><div><div class="brand-name">PStudio</div><div class="brand-caption">PS DEVELOPMENT ENVIRONMENT</div></div></div>
   <nav class="top-nav" aria-label="Main navigation">
@@ -346,7 +387,7 @@ body.scene-editor-expanded{overflow:hidden}
   <span class="project-label"><span class="status-dot"></span>Workspace / main.ps</span><span class="header-spacer"></span><div class="project-backup-wrap"><button type="button" class="header-action project-backup-trigger" id="project-backup-trigger" onclick="toggleProjectBackupMenu()" aria-expanded="false">Backup <svg class="ui-chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="m2 2 4 4 4-4"/></svg></button><div class="project-backup-menu" id="project-backup-menu" hidden><button type="button" onclick="closeProjectBackupMenu();exportProjectBackup()">プロジェクトを書き出す (.pstudio)</button><button type="button" onclick="closeProjectBackupMenu();document.getElementById(&quot;pstudio-import-input&quot;).click()">バックアップを読み込む</button></div></div><button type="button" class="header-action header-plan-button" id="header-plan-button" onclick="showPage('plans')">Plan</button><input id="pstudio-import-input" class="asset-hidden" type="file" accept=".pstudio,application/json" onchange="importProjectBackup(this.files?.[0]);this.value=&quot;&quot;"><label class="visually-hidden" for="global-language">Interface language</label><div class="language-picker"><button type="button" id="language-picker-trigger" class="language-picker-trigger" onclick="toggleLanguagePicker()" aria-expanded="false"><span class="language-picker-globe">◎</span><span id="language-picker-label">日本語</span><span class="language-picker-chevron" aria-hidden="true"><svg class="ui-chevron" viewBox="0 0 12 8"><path d="m2 2 4 4 4-4"/></svg></span></button><div id="language-picker-menu" class="language-picker-menu" hidden><button type="button" data-language="ja" >日本語 <span>Japanese</span></button><button type="button" data-language="en" >English <span>英語</span></button><button type="button" data-language="zh" >中文 <span>Chinese</span></button><button type="button" data-language="es" >Español <span>Spanish</span></button><button type="button" data-language="fr">Français <span>French</span></button><button type="button" data-language="ko">한국어 <span>Korean</span></button></div></div><select id="global-language" class="visually-hidden" aria-hidden="true" tabindex="-1"><option value="ja">日本語</option><option value="en">English</option><option value="zh">中文</option><option value="es">Español</option><option value="fr">Français</option><option value="ko">한국어</option></select>
   <button class="header-action" onclick="saveCode(true)" title="Save locally">Save</button>
   <button class="header-action primary" id="header-run" onclick="runCode()">▶ Run</button>
-  <button class="mobile-menu" type="button" onclick="toggleMobileNav()" aria-label="メニューを開く" aria-expanded="false" aria-controls="mobile-nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  <button class="mobile-menu" type="button" onclick="toggleMobileNav()" aria-expanded="false" aria-controls="mobile-nav">Menu</button>
 </header>
 <div id="mobile-nav" class="visually-hidden" aria-label="Mobile navigation">
  <button class="header-action" onclick="showPage('execute')">Editor</button><button class="header-action" onclick="showPage('samples')">Examples</button><button class="header-action" onclick="showPage('syntax')">Language Guide</button><button class="header-action" onclick="showPage('support')">Support</button><button class="header-action" onclick="showPage('about')">About ps</button>
@@ -1048,9 +1089,9 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
       <p class="support-credits-note">利用者が制作した作品の権利は各制作者に帰属します。PStudio本体と第三者のソフトウェア・素材は、それぞれの権利・ライセンスに従います。</p>
       <div class="support-credits-brand" aria-label="PStudio">
         <span class="support-credits-mark" aria-hidden="true">
-          <svg viewBox="0 0 48 48" focusable="false">
-            <path d="M13.5 35V13h14a8.5 8.5 0 0 1 0 17H13.5" />
-            <path d="M25 30.5 34 39" />
+          <svg viewBox="0 0 48 48" role="img" focusable="false">
+            <path d="M24 5.5 40 14.7v18.6L24 42.5 8 33.3V14.7L24 5.5Z" />
+            <path d="M8.5 15 24 24l15.5-9M24 24v18" />
           </svg>
         </span>
         <span class="support-credits-word">PStudio</span>
