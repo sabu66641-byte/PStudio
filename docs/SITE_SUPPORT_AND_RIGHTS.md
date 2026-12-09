@@ -9,11 +9,15 @@ Updated: 2026-12-09
 
 The public support form is a client-side mailto composer. It validates required fields in the browser and opens the visitor's configured mail application. It does not POST the form body to the PStudio server or persist submissions. The page also exposes the email address as a direct fallback. The service additionally publishes `/.well-known/security.txt` and a repository `SECURITY.md` with a private reporting channel and coordinated-disclosure guidance.
 
-## Rights notice
+## Rights and licensing policy
 
-The site displays a 2026 PStudio copyright notice for original PStudio materials. The notice explicitly avoids claiming ownership of third-party libraries, fonts, models, audio, samples, or other assets. The notice itself does not grant a project-wide redistribution or modification license.
+- Original PStudio code, product name, logos, interface design, official documentation, and bundled assets are distinct from content created or imported by users.
+- PStudio does not claim ownership of games, scripts (including `.ps` source), scenarios, models, images, audio, or other original works created by users merely because they are made with PStudio.
+- The intended product policy is not to impose unnecessary restrictions on publishing, distributing, or commercially exploiting user-created works. This policy does not waive any third-party rights or license conditions that apply to material included in a project.
+- Third-party libraries, fonts, models, textures, audio, shaders, examples, and other assets remain governed by their respective licenses and rights holders. PStudio's copyright notice does not replace those notices or grant permissions on their behalf.
+- As of this update, no single project-wide license granting blanket redistribution or modification rights to the entire PStudio codebase is published. Public repository visibility alone must not be interpreted as such a grant.
 
-The repository's project-wide license and third-party license inventory must be finalized separately before making broader open-source or commercial redistribution claims.
+The project-wide engine license and a complete third-party software / asset notice inventory are not finalized. Before publishing a broad reuse or redistribution grant, the project must identify the exact covered files, exceptions, dependencies, attribution requirements, and treatment of user-created output. Any final commercial terms must match the actual product behavior and be reviewed before paid services are activated.
 
 ## Commercial disclosure
 
@@ -25,4 +29,4 @@ The public Plans page lists the agreed planning prices: Free ¥0; Pro ¥1,000/mo
 - Publish Japanese commercial disclosures where required and confirm payment-provider eligibility and contracting arrangements.
 - Complete the third-party software, font, model, texture, sound, shader, and sample-asset license inventory.
 - Define support response expectations and a private vulnerability disclosure process.
-- Review all legal and payment language with a qualified adult/legal and accounting support before taking payments.
+- Review all legal and payment language with qualified adult/legal and accounting support before taking payments.
