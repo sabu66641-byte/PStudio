@@ -1,32 +1,31 @@
-# PStudio site support and rights notice
+# PStudio サポート・権利・公開情報
 
-Updated: 2026-12-09
+更新日：2026年12月9日
 
-## Public support channels
+## お問い合わせ
 
-- Email: PStudio.support.jp@gmail.com
-- Discord handle: @b5yw
+お問い合わせ窓口は PStudio.support.jp@gmail.com です。サイト上のリンクから利用者のメールアプリを開き、内容を確認して送信できます。お問い合わせフォームの内容をPStudioサーバーへ自動送信する仕組みや、Discord窓口は設けていません。セキュリティに関する報告も同じメールアドレスで受け付けます。
 
-The public support form is a client-side mailto composer. It validates required fields in the browser and opens the visitor's configured mail application. It does not POST the form body to the PStudio server or persist submissions. The page also exposes the email address as a direct fallback. The service additionally publishes `/.well-known/security.txt` and a repository `SECURITY.md` with a private reporting channel and coordinated-disclosure guidance.
+## 利用者が制作した作品
 
-## Rights and licensing policy
+PStudioを使って利用者が制作したゲーム、ソースコード（.psを含む）、シナリオ、モデル、画像、音声などの権利は、原則として各制作者に帰属します。PStudioを利用したことだけを理由に、利用者の作品の権利をPStudioが取得することはありません。公開・配布・販売を不必要に制限しないことを基本方針とします。
 
-- Original PStudio code, product name, logos, interface design, official documentation, and bundled assets are distinct from content created or imported by users.
-- PStudio does not claim ownership of games, scripts (including `.ps` source), scenarios, models, images, audio, or other original works created by users merely because they are made with PStudio.
-- The intended product policy is not to impose unnecessary restrictions on publishing, distributing, or commercially exploiting user-created works. This policy does not waive any third-party rights or license conditions that apply to material included in a project.
-- Third-party libraries, fonts, models, textures, audio, shaders, examples, and other assets remain governed by their respective licenses and rights holders. PStudio's copyright notice does not replace those notices or grant permissions on their behalf.
-- As of this update, no single project-wide license granting blanket redistribution or modification rights to the entire PStudio codebase is published. Public repository visibility alone must not be interpreted as such a grant.
+## PStudio本体
 
-The project-wide engine license and a complete third-party software / asset notice inventory are not finalized. A preliminary, explicitly incomplete dependency / codec inventory is maintained in [docs/THIRD_PARTY_LICENSE_INVENTORY.md](THIRD_PARTY_LICENSE_INVENTORY.md). It is not a substitute for the final shipped third-party notice bundle. Before publishing a broad reuse or redistribution grant, the project must identify the exact covered files, exceptions, dependencies, attribution requirements, and treatment of user-created output. Any final commercial terms must match the actual product behavior and be reviewed before paid services are activated.
+PStudioの名称、ロゴ、エンジンコード、UI、公式ドキュメント、同梱素材は、利用者の作品とは別に扱います。個別のライセンスが示されている場合を除き、公開リポジトリにアクセスできることだけで、プロジェクト全体の再配布・改変許諾が与えられるものではありません。
 
-## Commercial disclosure
+## 第三者のソフトウェア・素材
 
-The public Plans page lists the agreed planning prices: Free ¥0; Pro ¥1,000/month and ¥12,000/year; Ultra ¥1,500/month and ¥14,400/year (20% annual discount); Creator Support ¥300/month and ¥3,600/year. Only Ultra receives the annual discount. These are published price plans, not a statement that checkout is live. The site clearly marks paid purchases as unavailable. The current codebase does not enable live checkout or paid entitlements. Do not expose a purchase CTA until checkout, verified webhooks, idempotent subscription lifecycle handling, refund/cancellation handling, and legal/operational review are implemented. Tax-inclusion status and final billing terms must be settled before accepting payment.
+ライブラリ、フォント、モデル、テクスチャ、音声、サンプル等は、それぞれの権利者とライセンス条件に従います。PStudioの著作権表示は、第三者の利用許諾や著作権表示に代わるものではありません。第三者ソフトウェアの一覧は [THIRD_PARTY_LICENSE_INVENTORY.md](THIRD_PARTY_LICENSE_INVENTORY.md) を参照してください。現在の一覧には確認・整備中の項目が含まれるため、完成した配布用通知一覧として扱わないでください。
 
-## Before enabling paid services
+## プランと決済
 
-- Publish Terms of Service and a Privacy Policy that match actual data collection, processing, storage, retention, and deletion.
-- Publish Japanese commercial disclosures where required and confirm payment-provider eligibility and contracting arrangements.
-- Complete the third-party software, font, model, texture, sound, shader, and sample-asset license inventory.
-- Define support response expectations and a private vulnerability disclosure process.
-- Review all legal and payment language with qualified adult/legal and accounting support before taking payments.
+Free、Pro、Ultra、Creator Supportの料金表示はプラン案内です。現時点でオンライン購入、定期課金、チャージ残高、前払式ポイントの販売は有効化されていません。表示価格は購入を可能にするものではなく、決済機能の提供開始前に、価格、税、支払条件、解約・返金条件、法定表示を確定します。
+
+## 公開する法務情報
+
+サイトには、プライバシーポリシー、利用規約、資金決済法に関する現在の提供状況、特定商取引法に関する販売開始前の案内、運営者情報を掲載しています。販売を開始する場合は、販売主体と必要な法定表示を確定し、申込みを受け付ける前に更新します。
+
+## セキュリティ報告
+
+脆弱性の報告はメールで受け付けます。修正前の脆弱性の詳細や再現手順を公開チャンネルへ投稿せず、影響範囲と再現に必要な最小限の情報を個別にお知らせください。
