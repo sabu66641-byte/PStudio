@@ -17,14 +17,15 @@ const architecture = fs.readFileSync(path.join(root, 'docs', 'ARCHITECTURE.md'),
 test('cinematic APIs are game-only AST built-ins with strict arity', () => {
   for (const [name, arity] of [
     ['camera_shake', 2], ['set_time_scale', 1],
-    ['draw_trail', 4], ['set_god_rays', 2], ['set_color_grading', 6]
+    ['draw_trail', 4], ['set_color_grading', 6]
   ]) assert.match(app, new RegExp('"' + name + '": ' + arity));
   assert.match(app, /game_functions = GAME_FUNCTIONS if allow_game else \{\}/);
   assert.match(app, /known_calls = \(set\(BUILTIN_FUNCTIONS\) - \{"input"\}\) \| set\(functions\) \| set\(game_functions\)/);
   assert.match(runtime, /case 'camera_shake': if\(a\.length===2\)/);
   assert.match(runtime, /case 'set_time_scale': if\(a\.length===1\)/);
   assert.match(runtime, /case 'draw_trail': if\(a\.length===4\)/);
-  assert.match(runtime, /case 'set_god_rays': if\(a\.length===2\)/);
+  assert.match(app, /\"set_god_rays\": \(2, 3\)/);
+  assert.match(runtime, /case 'set_god_rays': if\(a\.length===2\|\|a\.length===3\)/);
   assert.match(runtime, /case 'set_color_grading': if\(a\.length===6\)/);
 });
 
@@ -161,4 +162,14 @@ test('the Scene API help and technical docs describe all five cinematic calls', 
   assert.match(html, /pstudio_engine\.js\?v=20261201-pgei-visual-integration-v1/);
   assert.match(html, /pstudio_3d_engine\.js\?v=20261208-color-grading-tsl-v1/);
   assert.match(html, /pstudio_environment_fx\.js\?v=20261208-color-grading-tsl-v1/);
+});
+
+
+test('God Rays decay is clamped and propagated to both WebGL2 and PGEI TSL renderers', () => {
+  assert.match(runtime, /const decay=a\.length===3\?Math\.max\(\.8,Math\.min\(\.995,finite\(a\[2\]\)\)\):\.965/);
+  assert.match(renderer, /setGodRays:\(enabled,intensity=1,decay=\.965\)/);
+  assert.match(renderer, /godRaysDecay=Math\.max\(\.8,Math\.min\(\.995/);
+  assert.match(renderer, /syncPostFXUniforms\(godRaysPass,\['uLightPosition','uIntensity','uDecay'\]/);
+  assert.match(renderer, /u\.uDecay\.value=godRaysDecay/);
+  assert.match(renderer, /decay:godRaysDecay/);
 });
