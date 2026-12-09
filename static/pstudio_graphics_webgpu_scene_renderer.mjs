@@ -530,7 +530,20 @@ function writeInstanceBatchData(data, entities) {
     data[offset + 28] = entity.skinId ? 1 : 0;
   }
 }
+export function validatePStudioFloat32Payload(data, label = 'PGEI GPU payload') {
+  if (!(data instanceof Float32Array)) {
+    throw new TypeError(label + ' must be a Float32Array.');
+  }
+  for (let index = 0; index < data.length; index += 1) {
+    if (!Number.isFinite(data[index])) {
+      throw new RangeError(label + ' component ' + index + ' is not representable as a finite Float32 value.');
+    }
+  }
+  return true;
+}
+
 function createBuffer(device, data, usage, label) {
+  if (data instanceof Float32Array) validatePStudioFloat32Payload(data, label);
   const size = Math.max(4, Math.ceil(data.byteLength / 4) * 4);
   const padded = new Uint8Array(size);
   padded.set(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
@@ -1346,15 +1359,7 @@ function pruneSceneCaches(state, activeGeometryIds, activeMaterialIds, activeBat
 }
 
 export function validatePStudioFrameUniforms(data) {
-  if (!(data instanceof Float32Array)) {
-    throw new TypeError('PGEI frame uniforms must be a Float32Array.');
-  }
-  for (let index = 0; index < data.length; index += 1) {
-    if (!Number.isFinite(data[index])) {
-      throw new RangeError('PGEI frame uniform component ' + index + ' is not representable as a finite Float32 value.');
-    }
-  }
-  return true;
+  return validatePStudioFloat32Payload(data, 'PGEI frame uniforms');
 }
 
 function updateFrameUniforms(state, device, frame, scene) {
