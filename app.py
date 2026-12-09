@@ -279,6 +279,24 @@ def healthz():
     return response, 200
 
 
+@app.route("/.well-known/security.txt", methods=["GET"])
+def security_txt():
+    """Publish a minimal RFC 9116 vulnerability disclosure contact."""
+    content = "\n".join([
+        "Contact: mailto:PStudio.support.jp@gmail.com",
+        "Canonical: https://pstudio.onrender.com/.well-known/security.txt",
+        "Policy: https://github.com/sabu66641-byte/PStudio/blob/main/SECURITY.md",
+        "Preferred-Languages: ja, en",
+        "Expires: 2027-12-09T00:00:00Z",
+        "",
+    ])
+    return content, 200, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "public, max-age=3600",
+        "X-Content-Type-Options": "nosniff",
+    }
+
+
 @app.route("/")
 def index():
     return render_template("index.html")
