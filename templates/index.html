@@ -100,69 +100,86 @@
 
 </style>
 <style id="support-page-styles">
-.support-hero{margin:0 0 22px}
-.support-eyebrow{display:inline-flex;align-items:center;gap:8px;margin:0 0 10px;color:#9aa9bb;font-size:10px;font-weight:800;letter-spacing:.16em}
-.support-eyebrow:before{content:"";width:18px;height:1px;background:#8492a5}
-.support-hero .page-title{margin-bottom:7px}
-.support-hero .page-description{max-width:760px;margin:0;color:#aeb9c8;line-height:1.8}
-.support-status{display:flex;align-items:flex-start;gap:11px;margin-top:16px;padding:10px 0;border:0;border-radius:0;background:transparent}
-.support-status-mark{width:8px;height:8px;flex:0 0 auto;margin-top:5px;border-radius:50%;background:#9fb0c4;box-shadow:0 0 0 4px #91a2b51c}
-.support-status-copy{display:grid;gap:3px;min-width:0}
-.support-status-copy strong{color:#e4eaf2;font-size:12px}
-.support-status-copy span{color:#a4b0bf;font-size:11px;line-height:1.65}
-.support-grid{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(290px,.88fr);gap:16px;align-items:start}
-.support-card{min-width:0;padding:8px 0 18px;border:0;border-radius:0;background:transparent;box-shadow:none}
-.support-card h2{margin:0;color:#eef2f7;font-size:15px;line-height:1.5}
-.support-card p{color:#bfc9d6;line-height:1.75;overflow-wrap:anywhere}
-.support-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:17px}
-.support-card-kicker{display:block;margin-bottom:5px;color:#8594a7;font-size:9px;font-weight:800;letter-spacing:.14em}
-.support-card-index{flex:0 0 auto;color:#8190a2;font-size:10px;font-variant-numeric:tabular-nums}
-.support-form{display:grid;gap:14px}
-.support-form-intro{margin:-3px 0 2px;color:#aab6c5;font-size:12px;line-height:1.75}
-.support-field{display:grid;gap:7px;min-width:0}
-.support-field label{color:#dce4ed;font-size:11px;font-weight:750}
-.support-field input,.support-field select,.support-field textarea{width:100%;min-width:0;padding:11px 12px;border:1px solid #3b4756;border-radius:8px;background:#111821;color:#edf2f7;font:13px/1.6 var(--font);transition:border-color .15s,box-shadow .15s}
-.support-field input:focus,.support-field select:focus,.support-field textarea:focus{outline:none;border-color:#9aa9bb;box-shadow:0 0 0 3px #9aa9bb20}
-.support-field textarea{resize:vertical;min-height:148px}
-.support-field input::placeholder,.support-field textarea::placeholder{color:#718096}
-.support-field-hint{color:#8190a2;font-size:10px}
-.support-submit{width:100%;min-height:43px;padding:10px 15px;border:1px solid #d8e0e9;border-radius:8px;background:#e2e8f0;color:#17202b;font-size:12px;font-weight:800;cursor:pointer;transition:background .15s,transform .15s}
-.support-submit:hover{background:#fff}
-.support-submit:active{transform:translateY(1px)}
-.support-submit:focus-visible,.support-link:focus-visible{outline:2px solid #f4f4f5;outline-offset:3px}
-.support-note{margin:0;color:#91a0b1;font-size:10px;line-height:1.75}
-.support-side{display:grid;gap:14px;min-width:0}
-.support-channel-list{display:grid;gap:10px}
-.support-channel{display:grid;grid-template-columns:34px minmax(0,1fr);gap:11px;align-items:start;padding:13px 0;border:0;border-bottom:1px solid #303a47;border-radius:0;background:transparent}
-.support-channel-mark{display:grid;place-items:center;width:32px;height:32px;border:0;border-radius:0;background:transparent;color:#d9e2ec;font-size:18px;font-weight:600}
-.support-channel-body{display:grid;gap:3px;min-width:0}
-.support-channel-label{color:#8f9eb0;font-size:10px;font-weight:750;letter-spacing:.04em}
-.support-channel-value{color:#e6edf5;font-size:12px;font-weight:750;overflow-wrap:anywhere}
-.support-link{color:#e6edf5;text-decoration:underline;text-decoration-color:#748397;text-underline-offset:3px;overflow-wrap:anywhere}
-.support-security-note{margin-top:15px;padding:0;border:0;background:transparent;color:#aab6c5;font-size:10px;line-height:1.75}
-.support-credits{position:relative;width:100vw;margin:34px 0 0 calc(50% - 50vw);padding:58px 24px 34px;overflow:hidden;background:#050608;color:#e8e8e8;text-align:center}
-.support-credits:before{content:"";position:absolute;top:0;left:50%;width:min(460px,72vw);height:1px;transform:translateX(-50%);background:linear-gradient(90deg,transparent,#b7a47788,transparent)}
+/* Support, legal pages and credits use one restrained monochrome system. */
+#page-support{width:100%;max-width:none;margin:0;padding:0;background:#fff;color:#17191d;min-height:calc(100dvh - var(--header-h))}
+#page-support .support-main{width:min(100%,900px);margin:0 auto;padding:48px 28px 96px}
+#page-support .page-title{margin:0 0 13px;color:#15171a;font-size:26px;font-weight:700;line-height:1.35;letter-spacing:-.025em}
+#page-support .page-description{max-width:720px;margin:0;color:#646970;font-size:15px;line-height:1.9}
+#page-support .support-contact{margin-top:36px}
+#page-support .support-contact-title{margin:0 0 9px;color:#202328;font-size:16px;font-weight:650;line-height:1.5}
+#page-support .support-contact-copy{max-width:720px;margin:0 0 12px;color:#656a70;font-size:14px;line-height:1.85}
+#page-support .support-email-link{display:inline-block;color:#17191d;font-size:15px;font-weight:600;line-height:1.7;text-decoration:underline;text-decoration-color:#85898f;text-underline-offset:4px;overflow-wrap:anywhere}
+#page-support .support-email-link:hover{color:#555b63;text-decoration-color:#17191d}
+#page-support .support-contact-note{max-width:720px;margin:20px 0 0;color:#777c82;font-size:13px;line-height:1.85}
+.support-credits{position:relative;width:100vw;margin:0 0 0 calc(50% - 50vw);padding:54px 22px 34px;overflow:hidden;background:#050505;color:#f5f5f5;text-align:center}
 .support-credits-inner{width:min(100%,680px);margin:0 auto}
-.support-credits-overline{color:#a99a76;font-size:9px;font-weight:750;letter-spacing:.24em}
-.support-credits-title{margin:12px 0 24px;color:#f3f0e8;font-family:Georgia,"Yu Mincho",serif;font-size:19px;font-weight:500;letter-spacing:.12em}
-.support-credits-links{display:grid;justify-items:center;gap:0;margin:0 auto 28px}
-.support-credits-links a{display:block;padding:11px 8px;color:#c5c5c8;font-size:13px;line-height:1.55;text-decoration:none;transition:color .16s}
-.support-credits-links a:hover{color:#fff}
-.support-credits-links a:focus-visible{outline:1px solid #b7a477;outline-offset:3px}
-.support-credits-ownership{display:grid;gap:15px;max-width:590px;margin:0 auto 25px}
-.support-credits-ownership p{margin:0;color:#9a9ba1;font-size:10px;line-height:1.9}
-.support-credits-ownership strong{display:block;margin-bottom:3px;color:#b9a77d;font-size:8px;letter-spacing:.18em}
-.support-credits-disclaimer{max-width:590px;margin:0 auto 34px;color:#85868c;font-size:10px;line-height:1.95;letter-spacing:.025em}
-.support-credits-brand{display:flex;align-items:center;justify-content:center;gap:11px;margin:0 auto 7px;color:#f3f3f1}
-.support-credits-mark{position:relative;display:grid;place-items:center;width:35px;height:35px;transform:rotate(45deg);border:1px solid #c6b27d;border-radius:9px;background:linear-gradient(145deg,#24272b,#101114);box-shadow:0 0 22px #bba16c20}
-.support-credits-mark:before{content:"";position:absolute;inset:4px;border:1px solid #b7a47766;border-radius:5px}
-.support-credits-mark span{transform:rotate(-45deg);color:#e3d3a8;font-family:Georgia,"Yu Mincho",serif;font-size:19px;font-weight:700;line-height:1}
-.support-credits-word{font-family:Georgia,"Yu Mincho",serif;font-size:31px;font-weight:500;letter-spacing:.025em}
-.support-credits-tagline{color:#777a80;font-size:8px;font-weight:700;letter-spacing:.25em}
-.support-credits-copyright{margin:29px 0 0;color:#b9b9bd;font-family:Georgia,serif;font-size:11px;letter-spacing:.09em}
-.support-footer-note{display:none}
-@media(max-width:420px){.support-credits{margin-top:26px;padding:48px 22px 30px}.support-credits-links a{padding:10px 6px;font-size:13px}.support-credits-disclaimer{font-size:9px}.support-credits-word{font-size:28px}.support-credits-copyright{font-size:9px;letter-spacing:.055em}}
-@media(prefers-reduced-motion:reduce){.support-field input,.support-field select,.support-field textarea,.support-submit{transition:none}}
+.support-credits-links{display:grid;justify-items:center;gap:10px;margin:0 auto 28px}
+.support-credits-links a{display:block;padding:2px 8px;color:#e8e8e8;font-size:15px;font-weight:450;line-height:1.65;text-decoration:none;transition:color .15s ease}
+.support-credits-links a:hover{color:#fff;text-decoration:underline;text-decoration-color:#8d8d8d;text-underline-offset:4px}
+.support-credits-links a:focus-visible{outline:1px solid #f1f1f1;outline-offset:4px}
+.support-credits-note{max-width:580px;margin:0 auto 34px;color:#999da2;font-size:12px;line-height:1.85}
+.support-credits-brand{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 auto 8px;color:#f5f5f5}
+.support-credits-mark,.brand-mark{display:grid;place-items:center;border:1px solid currentColor;border-radius:8px;background:#050505;color:#f8f8f8;box-shadow:inset 0 0 0 1px #ffffff12}
+.support-credits-mark{width:44px;height:44px;flex:0 0 44px}
+.support-credits-mark svg,.brand-mark svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.support-credits-word{font-size:31px;font-weight:620;line-height:1;letter-spacing:.015em}
+.support-credits-tagline{margin-top:11px;color:#a1a1a1;font-size:11px;font-weight:500;letter-spacing:.16em}
+.support-credits-copyright{margin:26px 0 0;color:#c7c7c7;font-size:12px;line-height:1.6;letter-spacing:.035em}
+.legal-page{width:100%;max-width:none!important;margin:0;padding:0!important;background:#fff;color:#17191d;min-height:calc(100dvh - var(--header-h))}
+.legal-page-inner{width:min(100%,900px);margin:0 auto;padding:48px 28px 82px}
+.legal-page h1{margin:0 0 12px;color:#15171a;font-size:26px;font-weight:700;line-height:1.35;letter-spacing:-.025em}
+.legal-page .legal-updated{margin:0 0 25px;color:#777c82;font-size:12px;line-height:1.6}
+.legal-page .legal-lead{margin:0 0 27px;color:#565c63;font-size:14px;line-height:1.95}
+.legal-page h2{margin:27px 0 8px;color:#202328;font-size:16px;font-weight:700;line-height:1.6}
+.legal-page p,.legal-page li{color:#565c63;font-size:14px;line-height:1.95}
+.legal-page p{margin:0 0 12px}
+.legal-page ul{margin:8px 0 16px;padding-left:1.5em}
+.legal-page li+li{margin-top:6px}
+.legal-page a{color:#17191d;text-decoration:underline;text-decoration-color:#999;text-underline-offset:3px;overflow-wrap:anywhere}
+.legal-page-bottom{margin-top:42px}
+.legal-page-bottom a{font-size:14px}
+.ui-chevron{width:12px;height:8px;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s ease}
+[aria-expanded="true"]>.ui-chevron,[aria-expanded="true"] .ui-chevron{transform:rotate(180deg)}
+.ui-flow-arrow{width:18px;height:12px;flex:0 0 18px;fill:none;stroke:#8e98a4;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.brand-mark{width:34px;height:34px;flex:0 0 34px;border-radius:8px}
+.brand-mark svg{width:22px;height:22px}
+.brand-name{font-size:16px;font-weight:720;letter-spacing:.015em}
+.header-plan-button{display:inline-flex;align-items:center;justify-content:center;min-width:54px;height:34px;padding:0 12px;border:1px solid #e4e7eb;border-radius:6px;background:#e8eaed;color:#13161a;font-size:12px;font-weight:700;letter-spacing:.02em}
+.header-plan-button:hover{background:#fff;color:#050608}
+.project-backup-trigger .ui-chevron{margin-left:5px;vertical-align:middle}
+.mobile-menu{width:34px;height:34px;align-items:center;justify-content:center;padding:0;border:1px solid var(--line);border-radius:6px;background:transparent;color:#eef2f8}
+.mobile-menu svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.language-toggle{display:flex;align-items:center;justify-content:space-between;gap:10px}
+@media(max-width:700px){
+ #page-support .support-main{padding:35px 21px 76px}
+ #page-support .page-title,.legal-page h1{font-size:23px}
+ #page-support .page-description,.legal-page .legal-lead{font-size:14px}
+ #page-support .support-contact{margin-top:30px}
+ .support-credits{padding:46px 20px 29px}
+ .support-credits-links{gap:9px}
+ .support-credits-links a{font-size:14px}
+ .support-credits-word{font-size:28px}
+ .support-credits-copyright{font-size:11px}
+ .legal-page-inner{padding:36px 21px 66px}
+ .header-plan-button{height:31px;min-width:48px;padding:0 9px;font-size:11px}
+ .brand-mark{width:30px;height:30px;flex-basis:30px}
+ .brand-name{font-size:14px}
+ .mobile-menu{display:inline-flex}
+}
+@media(max-width:420px){
+ .app-header{gap:5px;padding-inline:7px}
+ .header-plan-button{height:29px;min-width:43px;padding:0 7px;font-size:10px}
+ .project-backup-trigger{display:inline-flex!important;height:29px;padding:0 6px;font-size:10px}
+ .project-backup-trigger .ui-chevron{width:10px;margin-left:3px}
+ .language-picker-trigger{min-width:74px;height:29px;padding:0 6px;gap:4px;font-size:10px}
+ .header-action:not(.primary){display:none}
+ .header-plan-button,.project-backup-trigger{display:inline-flex!important}
+ .brand{gap:5px}
+ .brand-caption{display:none}
+ .brand-name{font-size:13px}
+ .support-credits-word{font-size:26px}
+}
+@media(prefers-reduced-motion:reduce){.support-credits-links a,.ui-chevron{transition:none}}
 </style>
 <style id="pricing-page-styles">
 
@@ -314,26 +331,25 @@ body.scene-editor-expanded{overflow:hidden}
 <body>
 <header class="app-header">
   <div class="brand"><div class="brand-mark" aria-hidden="true">
-    <svg viewBox="0 0 48 48" role="img" focusable="false">
-      <path d="M24 5.5 40 14.7v18.6L24 42.5 8 33.3V14.7L24 5.5Z" />
-      <path d="M8.5 15 24 24l15.5-9M24 24v18" />
+    <svg viewBox="0 0 48 48" focusable="false">
+      <path d="M13.5 35V13h14a8.5 8.5 0 0 1 0 17H13.5" />
+      <path d="M25 30.5 34 39" />
     </svg>
   </div><div><div class="brand-name">PStudio</div><div class="brand-caption">PS DEVELOPMENT ENVIRONMENT</div></div></div>
   <nav class="top-nav" aria-label="Main navigation">
     <button class="active" id="menu-execute" onclick="showPage('execute')">Editor</button>
     <button id="menu-samples" onclick="showPage('samples')">Examples</button>
     <button id="menu-syntax" onclick="showPage('syntax')">Language Guide</button>
-    <button id="menu-plans" onclick="showPage('plans')">Plans</button>
     <button id="menu-support" onclick="showPage('support')">Support</button>
     <button id="menu-about" onclick="showPage('about')">About ps</button>
   </nav>
-  <span class="project-label"><span class="status-dot"></span>Workspace / main.ps</span><span class="header-spacer"></span><div class="project-backup-wrap"><button type="button" class="header-action project-backup-trigger" id="project-backup-trigger" onclick="toggleProjectBackupMenu()" aria-expanded="false">Backup <span aria-hidden="true">⌄</span></button><div class="project-backup-menu" id="project-backup-menu" hidden><button type="button" onclick="closeProjectBackupMenu();exportProjectBackup()">プロジェクトを書き出す (.pstudio)</button><button type="button" onclick="closeProjectBackupMenu();document.getElementById(&quot;pstudio-import-input&quot;).click()">バックアップを読み込む</button></div></div><input id="pstudio-import-input" class="asset-hidden" type="file" accept=".pstudio,application/json" onchange="importProjectBackup(this.files?.[0]);this.value=&quot;&quot;"><label class="visually-hidden" for="global-language">Interface language</label><div class="language-picker"><button type="button" id="language-picker-trigger" class="language-picker-trigger" onclick="toggleLanguagePicker()" aria-expanded="false"><span class="language-picker-globe">◎</span><span id="language-picker-label">日本語</span><span class="language-picker-chevron">⌄</span></button><div id="language-picker-menu" class="language-picker-menu" hidden><button type="button" data-language="ja" >日本語 <span>Japanese</span></button><button type="button" data-language="en" >English <span>英語</span></button><button type="button" data-language="zh" >中文 <span>Chinese</span></button><button type="button" data-language="es" >Español <span>Spanish</span></button><button type="button" data-language="fr">Français <span>French</span></button><button type="button" data-language="ko">한국어 <span>Korean</span></button></div></div><select id="global-language" class="visually-hidden" aria-hidden="true" tabindex="-1"><option value="ja">日本語</option><option value="en">English</option><option value="zh">中文</option><option value="es">Español</option><option value="fr">Français</option><option value="ko">한국어</option></select>
+  <span class="project-label"><span class="status-dot"></span>Workspace / main.ps</span><span class="header-spacer"></span><div class="project-backup-wrap"><button type="button" class="header-action project-backup-trigger" id="project-backup-trigger" onclick="toggleProjectBackupMenu()" aria-expanded="false">Backup <svg class="ui-chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="m2 2 4 4 4-4"/></svg></button><div class="project-backup-menu" id="project-backup-menu" hidden><button type="button" onclick="closeProjectBackupMenu();exportProjectBackup()">プロジェクトを書き出す (.pstudio)</button><button type="button" onclick="closeProjectBackupMenu();document.getElementById(&quot;pstudio-import-input&quot;).click()">バックアップを読み込む</button></div></div><button type="button" class="header-action header-plan-button" id="header-plan-button" onclick="showPage('plans')">Plan</button><input id="pstudio-import-input" class="asset-hidden" type="file" accept=".pstudio,application/json" onchange="importProjectBackup(this.files?.[0]);this.value=&quot;&quot;"><label class="visually-hidden" for="global-language">Interface language</label><div class="language-picker"><button type="button" id="language-picker-trigger" class="language-picker-trigger" onclick="toggleLanguagePicker()" aria-expanded="false"><span class="language-picker-globe">◎</span><span id="language-picker-label">日本語</span><span class="language-picker-chevron" aria-hidden="true"><svg class="ui-chevron" viewBox="0 0 12 8"><path d="m2 2 4 4 4-4"/></svg></span></button><div id="language-picker-menu" class="language-picker-menu" hidden><button type="button" data-language="ja" >日本語 <span>Japanese</span></button><button type="button" data-language="en" >English <span>英語</span></button><button type="button" data-language="zh" >中文 <span>Chinese</span></button><button type="button" data-language="es" >Español <span>Spanish</span></button><button type="button" data-language="fr">Français <span>French</span></button><button type="button" data-language="ko">한국어 <span>Korean</span></button></div></div><select id="global-language" class="visually-hidden" aria-hidden="true" tabindex="-1"><option value="ja">日本語</option><option value="en">English</option><option value="zh">中文</option><option value="es">Español</option><option value="fr">Français</option><option value="ko">한국어</option></select>
   <button class="header-action" onclick="saveCode(true)" title="Save locally">Save</button>
   <button class="header-action primary" id="header-run" onclick="runCode()">▶ Run</button>
-  <button class="mobile-menu" onclick="toggleMobileNav()" aria-expanded="false" aria-controls="mobile-nav">Menu</button>
+  <button class="mobile-menu" type="button" onclick="toggleMobileNav()" aria-label="メニューを開く" aria-expanded="false" aria-controls="mobile-nav"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
 </header>
 <div id="mobile-nav" class="visually-hidden" aria-label="Mobile navigation">
- <button class="header-action" onclick="showPage('execute')">Editor</button><button class="header-action" onclick="showPage('samples')">Examples</button><button class="header-action" onclick="showPage('syntax')">Language Guide</button><button class="header-action" onclick="showPage('plans')">Plans</button><button class="header-action" onclick="showPage('support')">Support</button><button class="header-action" onclick="showPage('about')">About ps</button>
+ <button class="header-action" onclick="showPage('execute')">Editor</button><button class="header-action" onclick="showPage('samples')">Examples</button><button class="header-action" onclick="showPage('syntax')">Language Guide</button><button class="header-action" onclick="showPage('support')">Support</button><button class="header-action" onclick="showPage('about')">About ps</button>
 </div>
 <main>
 <section class="page active" id="page-execute" aria-label="PStudio editor">
@@ -342,7 +358,7 @@ body.scene-editor-expanded{overflow:hidden}
   <section class="panel editor-panel" aria-label="Code and game workspace"><div class="workspace-tabs"><button class="workspace-tab active" id="view-editor" onclick="switchWorkspaceView('editor')">EDITOR</button><button class="workspace-tab" id="view-game" onclick="switchWorkspaceView('game')">GAME / SCENE</button><button type="button" class="workspace-panel-toggle" data-workspace-panel="explorer" onclick="toggleWorkspacePanel('explorer')" aria-controls="project-explorer" aria-expanded="false">PROJECT</button><button type="button" class="workspace-panel-toggle" data-workspace-panel="inspector" onclick="toggleWorkspacePanel('inspector')" aria-controls="workspace-inspector" aria-expanded="false">INSPECTOR</button><span class="toolbar-spacer"></span><span class="editor-meta" id="active-file-label">main.ps</span></div><div class="editor-surface" id="editor-surface"><div class="editor-toolbar"><div class="tab"><span class="file-icon">PS</span>main.ps<span class="tab-dot" id="dirty-dot"></span></div><span class="toolbar-spacer"></span><span class="editor-meta" id="save-state">Saved locally</span><button class="tool-btn" onclick="clearEditor()" title="Clear editor">Clear</button><button class="tool-btn" onclick="requestEditorDefinition()" title="F12 · Go to definition">Definition</button><button class="tool-btn" onclick="requestEditorReferences()" title="Shift+F12 · Find references">References</button><button class="tool-btn" onclick="renameEditorSymbol()" title="Ctrl+Shift+R · Rename symbol">Rename</button><button class="tool-btn" onclick="compileCode()" id="compile-button">Compile</button><button class="tool-btn run" onclick="runCode()" id="editor-run">▶ Run</button></div>
    <div class="editor-wrap"><pre class="line-numbers" id="line-numbers" aria-hidden="true">1</pre><label class="visually-hidden" for="code">ps source code editor</label><textarea class="code-editor" id="code" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off" placeholder='ps "Hello, PStudio"' aria-describedby="editor-help"></textarea></div>
    <div class="editor-footer"><span id="editor-help">ps source · UTF-8 · Spaces: 4</span><span id="cursor-position">Ln 1, Col 1</span></div><div id="editor-diagnostics" class="editor-diagnostics" aria-live="polite" aria-label="PS diagnostics"></div><div id="editor-navigation-results" class="editor-navigation-results" aria-live="polite" hidden></div><div id="editor-completions" class="editor-completions" role="listbox" aria-label="Language completions" hidden></div></div>
-   <div class="game-surface" id="game-surface"><div class="game-toolbar"><span>SCENE VIEW</span><span id="scene-name-label">main.scene</span><span class="toolbar-spacer"></span><span class="view-mode-label">VIEW</span><button class="tool-btn view-mode-btn active" id="view-mode-auto" data-mode="auto" aria-pressed="true" aria-label="AUTO view mode active" onclick="setPStudioViewMode(this.dataset.mode)">AUTO</button><button class="tool-btn view-mode-btn" id="view-mode-2d" data-mode="2d" aria-pressed="false" aria-label="2D view mode inactive" onclick="setPStudioViewMode(this.dataset.mode)">2D</button><button class="tool-btn view-mode-btn" id="view-mode-3d" data-mode="3d" aria-pressed="false" aria-label="3D view mode inactive" onclick="setPStudioViewMode(this.dataset.mode)">3D</button><label class="render-quality-control"><span class="render-quality-label">QUALITY</span><select id="render-quality-select" class="tool-btn render-quality-select" aria-label="Rendering quality" title="Rendering quality" onchange="setPStudioQualityPreset(this.value)"><option value="auto">AUTO</option><option value="mobile">LIGHT</option><option value="balanced">STANDARD</option><option value="high">HIGH QUALITY</option><option value="maximum">MAXIMUM QUALITY</option><option value="ultra">ULTRA</option></select><output id="render-quality-active" class="render-quality-active" aria-live="polite">→ HIGH QUALITY</output></label><button class="tool-btn overlay-toggle" type="button" data-scene-overlay="grid" aria-pressed="true" title="グリッド表示" onclick="toggleSceneOverlay('grid')">Grid</button><button class="tool-btn overlay-toggle" type="button" data-scene-overlay="axes" aria-pressed="false" title="座標軸表示" onclick="toggleSceneOverlay('axes')">Axes</button><button class="tool-btn overlay-toggle" type="button" data-scene-overlay="origin" aria-pressed="true" title="原点マーカー表示" onclick="toggleSceneOverlay('origin')">Origin</button><select class="tool-btn scene-object-add-select" id="scene-object-add-select" aria-label="オブジェクトを追加" title="オブジェクトを追加" onchange="addSceneObjectFromMenu(this.value)"><option value="" selected>＋ オブジェクト</option><option value="basic">基本オブジェクト</option><option value="mirror-water">水鏡（平面）</option></select><button class="tool-btn mobile-scene-inspector" type="button" onclick="toggleWorkspacePanel('inspector')" aria-label="Inspectorを開く">Inspector</button><button class="tool-btn" type="button" id="scene-editor-expand" aria-pressed="false" onclick="toggleSceneEditorExpanded()">拡大</button><button class="tool-btn" type="button" onclick="frameSelectedModel()">Frame</button><button class="tool-btn" onclick="window.PStudioEngine?.refreshSceneView?.()">Refresh</button><button class="tool-btn" type="button" id="gi-bake-button" title="Bake static diffuse SH probes" onclick="window.PStudio3D?.bakeEnvironmentGI?.()?.catch?.(error=>console.error(&quot;GI bake failed&quot;,error))">Bake GI</button><output class="gi-bake-status" id="gi-bake-status" aria-live="polite">GI: not baked</output><button class="tool-btn" type="button" id="pvcs-analysis-toggle" aria-pressed="false" title="PVCS Analysis Mode" disabled onclick="togglePStudioPVCSAnalysis()">PVCS</button><button class="tool-btn" type="button" id="render-stats-toggle" aria-pressed="false" title="Performance metrics" onclick="window.PStudio3D?.togglePerformanceMonitor?.()">Stats</button><button class="tool-btn" type="button" id="dynamic-gi-toggle" aria-pressed="false" title="Toggle dynamic SH probe cache" onclick="window.PStudio3D?.toggleDynamicGI?.()">Live GI</button><button class="tool-btn run" id="engine-play" onclick="startPStudioGame()">▶ Play</button><button class="tool-btn" id="engine-stop" onclick="stopPStudioGame()" disabled>■ Stop</button><button class="tool-btn" id="standalone-export-button" type="button" title="Build a standalone Web game ZIP" onclick="window.PStudioBuild?.exportStandalone?.()">Export Web</button></div><div class="game-stage"><pre class="render-stats-overlay" id="render-stats-overlay" hidden aria-live="polite"></pre><div class="genesis-loading-overlay" id="genesis-loading-overlay" hidden role="status" aria-live="polite" aria-label="GENESIS シーンを生成中"><div class="genesis-loading-card"><div class="genesis-loading-kicker">PSTUDIO / GENESIS</div><div class="genesis-loading-title" id="genesis-loading-title">世界を構築しています</div><p class="genesis-loading-copy" id="genesis-loading-copy">川、街並み、五重塔、桜の螺旋を順番に生成しています。<br>処理を小分けにして、画面が固まらないようにしています。</p><div class="genesis-loading-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="genesis-loading-progress"><div class="genesis-loading-fill" id="genesis-loading-fill"></div></div><div class="genesis-loading-meta"><span id="genesis-loading-label">準備中</span><span class="genesis-loading-percent" id="genesis-loading-percent">0%</span></div><button class="genesis-loading-cancel" id="genesis-loading-action" type="button" onclick="cancelGenesisDemoLoading()">キャンセル</button></div></div><div class="camera-zoom-controls" id="camera-zoom-controls" aria-label="Camera zoom controls"><button type="button" class="camera-zoom-button" aria-label="Zoom out" title="Zoom out" onclick="window.PStudio3D?.adjustZoom?.(1.25)">−</button><output id="camera-zoom-level" aria-live="polite">100%</output><button type="button" class="camera-zoom-button" aria-label="Zoom in" title="Zoom in" onclick="window.PStudio3D?.adjustZoom?.(0.8)">＋</button></div><canvas class="game-canvas" id="game-canvas" width="960" height="540" aria-label="Game preview canvas"></canvas><canvas class="game-canvas game-canvas-3d" id="game-3d-canvas" width="960" height="540" aria-label="3D game preview canvas" style="display:none"></canvas><canvas id="game-hud-canvas" width="960" height="540" aria-hidden="true" style="position:absolute;inset:0;margin:auto;width:min(100%,800px);height:auto;aspect-ratio:16/9;pointer-events:none;z-index:4"></canvas><div id="game-ui-overlay" aria-live="polite"></div><div class="touch-controls" id="touch-controls" aria-hidden="true"><div class="touch-joystick" id="touch-joystick" aria-label="Movement joystick"><div class="touch-joystick-knob" id="touch-joystick-knob"></div></div><button class="touch-jump" id="touch-jump" type="button">JUMP</button></div></div><div class="game-status" id="game-status">Ready · 960 × 540</div></div>
+   <div class="game-surface" id="game-surface"><div class="game-toolbar"><span>SCENE VIEW</span><span id="scene-name-label">main.scene</span><span class="toolbar-spacer"></span><span class="view-mode-label">VIEW</span><button class="tool-btn view-mode-btn active" id="view-mode-auto" data-mode="auto" aria-pressed="true" aria-label="AUTO view mode active" onclick="setPStudioViewMode(this.dataset.mode)">AUTO</button><button class="tool-btn view-mode-btn" id="view-mode-2d" data-mode="2d" aria-pressed="false" aria-label="2D view mode inactive" onclick="setPStudioViewMode(this.dataset.mode)">2D</button><button class="tool-btn view-mode-btn" id="view-mode-3d" data-mode="3d" aria-pressed="false" aria-label="3D view mode inactive" onclick="setPStudioViewMode(this.dataset.mode)">3D</button><label class="render-quality-control"><span class="render-quality-label">QUALITY</span><select id="render-quality-select" class="tool-btn render-quality-select" aria-label="Rendering quality" title="Rendering quality" onchange="setPStudioQualityPreset(this.value)"><option value="auto">AUTO</option><option value="mobile">LIGHT</option><option value="balanced">STANDARD</option><option value="high">HIGH QUALITY</option><option value="maximum">MAXIMUM QUALITY</option><option value="ultra">ULTRA</option></select><output id="render-quality-active" class="render-quality-active" aria-live="polite">適用中: HIGH QUALITY</output></label><button class="tool-btn overlay-toggle" type="button" data-scene-overlay="grid" aria-pressed="true" title="グリッド表示" onclick="toggleSceneOverlay('grid')">Grid</button><button class="tool-btn overlay-toggle" type="button" data-scene-overlay="axes" aria-pressed="false" title="座標軸表示" onclick="toggleSceneOverlay('axes')">Axes</button><button class="tool-btn overlay-toggle" type="button" data-scene-overlay="origin" aria-pressed="true" title="原点マーカー表示" onclick="toggleSceneOverlay('origin')">Origin</button><select class="tool-btn scene-object-add-select" id="scene-object-add-select" aria-label="オブジェクトを追加" title="オブジェクトを追加" onchange="addSceneObjectFromMenu(this.value)"><option value="" selected>＋ オブジェクト</option><option value="basic">基本オブジェクト</option><option value="mirror-water">水鏡（平面）</option></select><button class="tool-btn mobile-scene-inspector" type="button" onclick="toggleWorkspacePanel('inspector')" aria-label="Inspectorを開く">Inspector</button><button class="tool-btn" type="button" id="scene-editor-expand" aria-pressed="false" onclick="toggleSceneEditorExpanded()">拡大</button><button class="tool-btn" type="button" onclick="frameSelectedModel()">Frame</button><button class="tool-btn" onclick="window.PStudioEngine?.refreshSceneView?.()">Refresh</button><button class="tool-btn" type="button" id="gi-bake-button" title="Bake static diffuse SH probes" onclick="window.PStudio3D?.bakeEnvironmentGI?.()?.catch?.(error=>console.error(&quot;GI bake failed&quot;,error))">Bake GI</button><output class="gi-bake-status" id="gi-bake-status" aria-live="polite">GI: not baked</output><button class="tool-btn" type="button" id="pvcs-analysis-toggle" aria-pressed="false" title="PVCS Analysis Mode" disabled onclick="togglePStudioPVCSAnalysis()">PVCS</button><button class="tool-btn" type="button" id="render-stats-toggle" aria-pressed="false" title="Performance metrics" onclick="window.PStudio3D?.togglePerformanceMonitor?.()">Stats</button><button class="tool-btn" type="button" id="dynamic-gi-toggle" aria-pressed="false" title="Toggle dynamic SH probe cache" onclick="window.PStudio3D?.toggleDynamicGI?.()">Live GI</button><button class="tool-btn run" id="engine-play" onclick="startPStudioGame()">▶ Play</button><button class="tool-btn" id="engine-stop" onclick="stopPStudioGame()" disabled>■ Stop</button><button class="tool-btn" id="standalone-export-button" type="button" title="Build a standalone Web game ZIP" onclick="window.PStudioBuild?.exportStandalone?.()">Export Web</button></div><div class="game-stage"><pre class="render-stats-overlay" id="render-stats-overlay" hidden aria-live="polite"></pre><div class="genesis-loading-overlay" id="genesis-loading-overlay" hidden role="status" aria-live="polite" aria-label="GENESIS シーンを生成中"><div class="genesis-loading-card"><div class="genesis-loading-kicker">PSTUDIO / GENESIS</div><div class="genesis-loading-title" id="genesis-loading-title">世界を構築しています</div><p class="genesis-loading-copy" id="genesis-loading-copy">川、街並み、五重塔、桜の螺旋を順番に生成しています。<br>処理を小分けにして、画面が固まらないようにしています。</p><div class="genesis-loading-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="genesis-loading-progress"><div class="genesis-loading-fill" id="genesis-loading-fill"></div></div><div class="genesis-loading-meta"><span id="genesis-loading-label">準備中</span><span class="genesis-loading-percent" id="genesis-loading-percent">0%</span></div><button class="genesis-loading-cancel" id="genesis-loading-action" type="button" onclick="cancelGenesisDemoLoading()">キャンセル</button></div></div><div class="camera-zoom-controls" id="camera-zoom-controls" aria-label="Camera zoom controls"><button type="button" class="camera-zoom-button" aria-label="Zoom out" title="Zoom out" onclick="window.PStudio3D?.adjustZoom?.(1.25)">−</button><output id="camera-zoom-level" aria-live="polite">100%</output><button type="button" class="camera-zoom-button" aria-label="Zoom in" title="Zoom in" onclick="window.PStudio3D?.adjustZoom?.(0.8)">＋</button></div><canvas class="game-canvas" id="game-canvas" width="960" height="540" aria-label="Game preview canvas"></canvas><canvas class="game-canvas game-canvas-3d" id="game-3d-canvas" width="960" height="540" aria-label="3D game preview canvas" style="display:none"></canvas><canvas id="game-hud-canvas" width="960" height="540" aria-hidden="true" style="position:absolute;inset:0;margin:auto;width:min(100%,800px);height:auto;aspect-ratio:16/9;pointer-events:none;z-index:4"></canvas><div id="game-ui-overlay" aria-live="polite"></div><div class="touch-controls" id="touch-controls" aria-hidden="true"><div class="touch-joystick" id="touch-joystick" aria-label="Movement joystick"><div class="touch-joystick-knob" id="touch-joystick-knob"></div></div><button class="touch-jump" id="touch-jump" type="button">JUMP</button></div></div><div class="game-status" id="game-status">Ready · 960 × 540</div></div>
   </section>
   <aside class="panel inspector" id="workspace-inspector" aria-label="Editor settings"><div class="panel-heading"><span>INSPECTOR</span><span class="muted">SETTINGS</span></div><div class="inspector-content"><div class="inspector-section" id="scene-environment-inspector"><div class="inspector-title">SCENE ENVIRONMENT</div><div class="environment-preset-grid"><button type="button" class="tool-btn environment-preset-btn active" id="scene-environment-day" data-label="昼" aria-pressed="true" onclick="setSceneEnvironmentPreset('day')">昼</button><button type="button" class="tool-btn environment-preset-btn" id="scene-environment-dusk" data-label="夕方" aria-pressed="false" onclick="setSceneEnvironmentPreset('dusk')">夕方</button><button type="button" class="tool-btn environment-preset-btn" id="scene-environment-night" data-label="夜" aria-pressed="false" onclick="setSceneEnvironmentPreset('night')">夜</button><button type="button" class="tool-btn environment-preset-btn" id="scene-environment-studio" data-label="スタジオ" aria-pressed="false" onclick="setSceneEnvironmentPreset('studio')">スタジオ</button></div><div class="object-grid" style="margin-top:10px">
 <div class="object-field full"><label for="genesis-weather">天候</label><select id="genesis-weather" onchange="setGenesisEnvironmentWeather(this.value)"><option value="clear">快晴</option><option value="cloudy">薄曇り</option><option value="overcast">曇天</option><option value="rain">雨</option><option value="storm">嵐</option></select></div>
@@ -373,7 +389,7 @@ body.scene-editor-expanded{overflow:hidden}
 <label for="obj-mirror-depth">水鏡の奥行き (m)</label><input id="obj-mirror-depth" type="number" min="1" step="1" value="500" oninput="updateSelectedObject('mirrorDepth',this.value)">
 <label for="obj-mirror-reflectivity">反射率</label><input id="obj-mirror-reflectivity" type="range" min="0" max="1" step="0.01" value="1" oninput="updateSelectedObject('mirrorReflectivity',this.value)">
 <label for="obj-mirror-wave-strength">波紋の強さ</label><input id="obj-mirror-wave-strength" type="range" min="0" max="1" step="0.01" value="0.05" oninput="updateSelectedObject('waveStrength',this.value)">
-</div><div class="object-field"><label for="obj-x">Position X</label><input id="obj-x" type="number" step="1" oninput="updateSelectedObject('x',this.value)"></div><div class="object-field"><label for="obj-y">Position Y</label><input id="obj-y" type="number" step="1" oninput="updateSelectedObject('y',this.value)"></div><div class="object-field"><label for="obj-z">Position Z</label><input id="obj-z" type="number" step="1" oninput="updateSelectedObject('z',this.value)"></div><div class="object-field"><label for="obj-rotation-x">Rotation X (°)</label><input id="obj-rotation-x" type="number" step="1" oninput="updateSelectedObject('rotationX',this.value)"></div><div class="object-field"><label for="obj-rotation-y">Rotation Y (°)</label><input id="obj-rotation-y" type="number" step="1" oninput="updateSelectedObject('rotationY',this.value)"></div><div class="object-field"><label for="obj-rotation-z">Rotation Z (°)</label><input id="obj-rotation-z" type="number" step="1" oninput="updateSelectedObject('rotationZ',this.value)"></div><div class="object-field"><label for="obj-w">Width</label><input id="obj-w" type="number" min="1" oninput="updateSelectedObject('w',this.value)"></div><div class="object-field"><label for="obj-h">Height</label><input id="obj-h" type="number" min="1" oninput="updateSelectedObject('h',this.value)"></div><div class="object-field full"><label for="obj-sprite">Sprite asset</label><select id="obj-sprite" onchange="updateSelectedObject('sprite',this.value)"><option value="">None</option></select></div><div class="object-field"><label for="obj-layer">Sorting Layer</label><input id="obj-layer" type="number" min="-32768" max="32767" step="1" value="0" oninput="updateSelectedObject('layer',this.value)"></div><div class="object-field"><label for="obj-sort-order">Sort Order</label><input id="obj-sort-order" type="number" min="-1000000" max="1000000" step="1" value="0" oninput="updateSelectedObject('sortOrder',this.value)"></div><div class="object-field full"><label for="obj-script">Attached ps script</label><select id="obj-script" onchange="updateSelectedObject('script',this.value)"></select></div><div class="object-field full"><label class="check-row"><input type="checkbox" id="obj-collider" onchange="updateSelectedObject('collider',this.checked)"> <span>Enable Collider (GLB mesh)</span><span class="toggle-state" id="obj-collider-state">OFF</span></label></div><div class="object-field full"><button type="button" class="state-toggle" id="obj-manipulation-toggle" aria-pressed="true" onclick="toggleSelectedManipulation()">Object manipulation: ON</button></div><div class="object-field full"><label class="check-row"><input type="checkbox" id="obj-bloom" onchange="updateSelectedPostFX()"> <span>Bloom</span><span class="toggle-state" id="obj-bloom-state">OFF</span></label><label class="check-row"><input type="checkbox" id="obj-ssao" onchange="updateSelectedPostFX()"> <span>SSAO</span><span class="toggle-state" id="obj-ssao-state">OFF</span></label><label for="obj-postfx-strength">Bloom strength</label><input id="obj-postfx-strength" type="range" min="0" max="2" step="0.05" value="0.45" oninput="updateSelectedPostFX()"></div><div class="object-field full"><label class="check-row"><input type="checkbox" id="obj-particle-enabled" onchange="updateSelectedParticleEmitter()"> <span>Enable Particle Emitter</span><span class="toggle-state" id="obj-particle-enabled-state">OFF</span></label><label for="obj-particle-rate">Particles / second</label><input id="obj-particle-rate" type="number" min="0" max="1000" value="12" oninput="updateSelectedParticleEmitter()"><label for="obj-particle-color">Particle color</label><input id="obj-particle-color" type="color" value="#ffffff" oninput="updateSelectedParticleEmitter()"><label for="obj-particle-speed">Particle speed</label><input id="obj-particle-speed" type="number" min="0" max="50" step="0.1" value="2" oninput="updateSelectedParticleEmitter()"><label for="obj-particle-lifetime">Lifetime (seconds)</label><input id="obj-particle-lifetime" type="number" min="0.05" max="20" step="0.1" value="1" oninput="updateSelectedParticleEmitter()"><label for="obj-particle-max">Max particles</label><input id="obj-particle-max" type="number" min="1" max="1200" value="200" oninput="updateSelectedParticleEmitter()"></div></div><button type="button" class="object-delete-btn" onclick="deleteSelectedObject()">Delete Object</button></div></div><div class="inspector-section" id="shader-editor-section" hidden><div class="inspector-title">SHADER EDITOR · GLSL</div><div class="info-card">Connect a color input, UV pattern and output node. This compact node graph generates a GLSL fragment shader.</div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0"><div style="border:1px solid #526071;border-radius:7px;padding:8px;background:#202b3a">Color Input<br><code>uColor</code></div><span>→</span><div style="border:1px solid #526071;border-radius:7px;padding:8px;background:#202b3a">UV Pattern<br><select id="shader-node-mode"><option value="solid">Solid</option><option value="stripes">Stripes</option><option value="checker">Checker</option><option value="radial">Radial</option><option value="glow">Glow</option></select></div><span>→</span><div style="border:1px solid #526071;border-radius:7px;padding:8px;background:#202b3a">Output<br><code>Fragment</code></div></div><button class="tool-btn" type="button" onclick="applySelectedShaderGraph()">Apply Node Graph</button><details style="margin:8px 0"><summary>Edit GLSL directly</summary><textarea id="shader-fragment" rows="8" spellcheck="false" style="width:100%;min-height:140px;background:#111820;color:#d7e1ee;border:1px solid var(--line);border-radius:6px;padding:8px;font:11px monospace" placeholder="Write GLSL fragment shader..."></textarea><button class="tool-btn" type="button" onclick="applySelectedShader()">Apply Shader</button><button class="tool-btn" type="button" onclick="resetSelectedShader()">Reset</button></details></div><div class="inspector-section"><div class="inspector-title">EDITOR</div><label class="setting-row">Font size <select id="font-size"><option value="12">12 px</option><option value="13" selected>13 px</option><option value="14">14 px</option><option value="16">16 px</option><option value="18">18 px</option></select></label><label class="setting-row">Tab size <select id="tab-size"><option value="2">2 spaces</option><option value="4" selected>4 spaces</option></select></label><label class="check-row"><input type="checkbox" id="soft-wrap"> Soft wrap</label><label class="check-row"><input type="checkbox" id="line-wrap" checked> Show line numbers</label></div><div class="inspector-section"><div class="inspector-title">EXECUTION</div><label class="setting-row">Input mode <select id="input-mode"><option value="none">No stdin</option><option value="stdin">Use stdin</option></select></label><div class="info-card">Run sends your source to the PStudio server. Compile returns generated C++ without executing it.</div></div><div class="inspector-section"><div class="inspector-title">LANGUAGE</div><div class="info-card">ps → C++17<br>Indentation-based syntax<br>Compiler: g++</div><div class="inspector-section"><div class="inspector-title">GAME SCRIPT API</div><div class="info-card"><b>Lifecycle</b><br>func start() — called once<br>func update(dt) — every frame; dt is seconds<br>func on_collision(other) — collision enter<br><br><b>Transform</b><br>get_x() / get_y() / get_z()<br>set_x(value) / set_y(value) / set_z(value)<br>rotate_x(degrees) / rotate_y(degrees) / rotate_z(degrees)<br><br><b>Input</b><br>is_key_down("right")<br>is_touched()<br><br><b>Drawing</b><br>draw_rect(x, y, w, h)<br>draw_circle(x, y, radius)<br>draw_sprite(name, x, y)<br>draw_cube(x, y, z, size)<br>draw_box(x, y, z, width, height, depth)<br>draw_sphere(x, y, z, radius)<br>draw_plane(x, y, z, width, depth)<br>draw_cylinder(x, y, z, radius, height)<br>draw_cone(x, y, z, radius, height)<br>draw_capsule(x, y, z, radius, height)<br>draw_grid(size, divisions)<br>set_camera(x, y, z, targetX, targetY, targetZ)<br>set_camera_follow(x, y, z, targetX, targetY, targetZ, smoothing)<br>set_background(color)<br>set_fog(color, near, far)<br>set_light(x, y, z, intensity)<br>set_material(roughness, metalness)<br>set_shader("standard"|"toon"|"unlit"|"normal"|"wireframe")<br>set_point_light(x, y, z, intensity, color, range)<br>set_spot_light(x, y, z, tx, ty, tz, intensity, color, angle)<br>set_environment(sky, ground, intensity)<br>draw_terrain(x, y, z, w, d, segments, height)<br>draw_water(x, y, z, w, d, color, opacity)<br>draw_mirror_water(x, y, z, width, depth, reflectivity?, wave_strength?)<br><br><b>Physics / Character</b><br>physics_body(x, y, z, radius, height, mass)<br>set_gravity(x, y, z)<br>apply_force(x, y, z) / apply_impulse(x, y, z)<br>get_velocity_x() / get_velocity_y() / get_velocity_z()<br>set_velocity_x(value) / set_velocity_y(value) / set_velocity_z(value)<br>character_controller(max_speed, acceleration, air_control)<br>move_character(x, z) / jump(speed) / is_grounded()<br>set_step_height(height) / set_max_slope(degrees)<br>add_triangle_collider(ax, ay, az, bx, by, bz, cx, cy, cz)<br>character_animation(idle, walk, run, jump, fall, land)<br>Camera-relative movement / smooth character turning / camera obstacle avoidance<br>get_axis("horizontal" or "vertical")<br>was_key_pressed("space")<br><br><b>Models / Animation</b><br>load_model(name, x, y, z, scale)<br>play_animation(name) / play_animation_once(name)<br>stop_animation() / set_animation_speed(speed)<br>Import .glb models in ASSETS<br>blend_animations(clip_a, clip_b, weight)<br>animation_layer(clip, weight, additive)<br>solve_ik(root_bone, end_bone, x, y, z, iterations, weight)<br>set_model_material(name, roughness, metalness, color)<br>set_postprocessing(bloom, ssao, strength)<br>particle_emitter(id, rate, color, speed, lifetime, max_count)<br>stop_particle_emitter(id)<br><br><b>Gameplay</b><br>set_max_hp(value) / set_hp(value)<br>get_hp() / get_max_hp() / damage(amount) / heal(amount)<br>is_alive() / apply_damage(target, amount)<br>attack_hitbox(radius, damage) / use_skill(radius, damage, cooldown)<br>enemy_attack(target, range, damage, cooldown)<br>enemy_follow(target, speed, stop_distance)<br>inventory_add(item, count) / inventory_remove(item, count)<br>inventory_count(item)<br>quest_start(id) / quest_complete(id) / quest_is_complete(id)<br>quest_set_progress(id, value, target) / quest_get_progress(id)<br>quest_define(id, prerequisite, reward_item, reward_count)<br>show_dialogue(speaker, text, choice1, choice2, choice3) / dialogue_choice()<br>open_inventory() / open_quest_log() / close_game_ui()<br>define_item(item, kind, slot, value) / equip_item(item) / use_item(item)<br>weapon_define(name, range, arc_degrees, damage_multiplier) / weapon_attack(weapon, element, radius, damage, combo_window_ms)<br>combo_count() / enemy_ai(target, sight_range, attack_range, speed) / ai_state()<br>nav_add_node(id, x, y, z) / nav_connect(a, b)<br>nav_build_grid(x, z, width, depth, cell) / nav_build_from_terrain(...)<br>nav_build_from_triangles(vertices, max_slope) / nav_build_from_model(...)<br>nav_build_from_terrain(x, y, z, width, depth, segments, height, slope)<br>nav_block_node(id, blocked) / nav_next_node(start, goal) / nav_clear()<br>draw_hud_text(text, x, y, size, color)<br>draw_hud_bar(value, max, x, y, w, h, color)<br>camera_shake(intensity, duration)<br>set_time_scale(scale)<br>draw_trail(target_id, color, width, duration)<br>set_god_rays(enabled, intensity)<br>set_color_grading(exposure, contrast, saturation, temperature, vignette, film_grain)<br>emit_particles(x, y, z, count, color, speed, lifetime)<br>set_point_light(x, y, z, intensity, color, range)<br>set_spot_light(x, y, z, tx, ty, tz, intensity, color, angle)<br>set_environment(sky, ground, intensity)<br>draw_terrain(x, y, z, w, d, segments, height)<br>draw_water(x, y, z, w, d, color, opacity)<br><br>get_delta_time(), get_width(), get_height()</div></div></div><div class="inspector-section"><div class="inspector-title">LANGUAGE / 言語</div><button class="language-toggle" id="language-toggle" onclick="toggleLanguageMenu()"><span data-i18n="言語">Language</span>　⌄</button><div class="language-options" id="language-options"><button class="language-option active" id="lang-ja" onclick="setLanguage('ja')">日本語</button><button class="language-option" id="lang-en" onclick="setLanguage('en')">English</button><button class="language-option" id="lang-zh" onclick="setLanguage('zh')">中文</button><button class="language-option" id="lang-es" onclick="setLanguage('es')">Español</button><button class="language-option" id="lang-fr" onclick="setLanguage('fr')">Français</button><button class="language-option" id="lang-ko" onclick="setLanguage('ko')">한국어</button></div></div></div></aside>
+</div><div class="object-field"><label for="obj-x">Position X</label><input id="obj-x" type="number" step="1" oninput="updateSelectedObject('x',this.value)"></div><div class="object-field"><label for="obj-y">Position Y</label><input id="obj-y" type="number" step="1" oninput="updateSelectedObject('y',this.value)"></div><div class="object-field"><label for="obj-z">Position Z</label><input id="obj-z" type="number" step="1" oninput="updateSelectedObject('z',this.value)"></div><div class="object-field"><label for="obj-rotation-x">Rotation X (°)</label><input id="obj-rotation-x" type="number" step="1" oninput="updateSelectedObject('rotationX',this.value)"></div><div class="object-field"><label for="obj-rotation-y">Rotation Y (°)</label><input id="obj-rotation-y" type="number" step="1" oninput="updateSelectedObject('rotationY',this.value)"></div><div class="object-field"><label for="obj-rotation-z">Rotation Z (°)</label><input id="obj-rotation-z" type="number" step="1" oninput="updateSelectedObject('rotationZ',this.value)"></div><div class="object-field"><label for="obj-w">Width</label><input id="obj-w" type="number" min="1" oninput="updateSelectedObject('w',this.value)"></div><div class="object-field"><label for="obj-h">Height</label><input id="obj-h" type="number" min="1" oninput="updateSelectedObject('h',this.value)"></div><div class="object-field full"><label for="obj-sprite">Sprite asset</label><select id="obj-sprite" onchange="updateSelectedObject('sprite',this.value)"><option value="">None</option></select></div><div class="object-field"><label for="obj-layer">Sorting Layer</label><input id="obj-layer" type="number" min="-32768" max="32767" step="1" value="0" oninput="updateSelectedObject('layer',this.value)"></div><div class="object-field"><label for="obj-sort-order">Sort Order</label><input id="obj-sort-order" type="number" min="-1000000" max="1000000" step="1" value="0" oninput="updateSelectedObject('sortOrder',this.value)"></div><div class="object-field full"><label for="obj-script">Attached ps script</label><select id="obj-script" onchange="updateSelectedObject('script',this.value)"></select></div><div class="object-field full"><label class="check-row"><input type="checkbox" id="obj-collider" onchange="updateSelectedObject('collider',this.checked)"> <span>Enable Collider (GLB mesh)</span><span class="toggle-state" id="obj-collider-state">OFF</span></label></div><div class="object-field full"><button type="button" class="state-toggle" id="obj-manipulation-toggle" aria-pressed="true" onclick="toggleSelectedManipulation()">Object manipulation: ON</button></div><div class="object-field full"><label class="check-row"><input type="checkbox" id="obj-bloom" onchange="updateSelectedPostFX()"> <span>Bloom</span><span class="toggle-state" id="obj-bloom-state">OFF</span></label><label class="check-row"><input type="checkbox" id="obj-ssao" onchange="updateSelectedPostFX()"> <span>SSAO</span><span class="toggle-state" id="obj-ssao-state">OFF</span></label><label for="obj-postfx-strength">Bloom strength</label><input id="obj-postfx-strength" type="range" min="0" max="2" step="0.05" value="0.45" oninput="updateSelectedPostFX()"></div><div class="object-field full"><label class="check-row"><input type="checkbox" id="obj-particle-enabled" onchange="updateSelectedParticleEmitter()"> <span>Enable Particle Emitter</span><span class="toggle-state" id="obj-particle-enabled-state">OFF</span></label><label for="obj-particle-rate">Particles / second</label><input id="obj-particle-rate" type="number" min="0" max="1000" value="12" oninput="updateSelectedParticleEmitter()"><label for="obj-particle-color">Particle color</label><input id="obj-particle-color" type="color" value="#ffffff" oninput="updateSelectedParticleEmitter()"><label for="obj-particle-speed">Particle speed</label><input id="obj-particle-speed" type="number" min="0" max="50" step="0.1" value="2" oninput="updateSelectedParticleEmitter()"><label for="obj-particle-lifetime">Lifetime (seconds)</label><input id="obj-particle-lifetime" type="number" min="0.05" max="20" step="0.1" value="1" oninput="updateSelectedParticleEmitter()"><label for="obj-particle-max">Max particles</label><input id="obj-particle-max" type="number" min="1" max="1200" value="200" oninput="updateSelectedParticleEmitter()"></div></div><button type="button" class="object-delete-btn" onclick="deleteSelectedObject()">Delete Object</button></div></div><div class="inspector-section" id="shader-editor-section" hidden><div class="inspector-title">SHADER EDITOR · GLSL</div><div class="info-card">Connect a color input, UV pattern and output node. This compact node graph generates a GLSL fragment shader.</div><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0"><div style="border:1px solid #526071;border-radius:7px;padding:8px;background:#202b3a">Color Input<br><code>uColor</code></div><svg class="ui-flow-arrow" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6h14m-5-4 5 4-5 4"/></svg><div style="border:1px solid #526071;border-radius:7px;padding:8px;background:#202b3a">UV Pattern<br><select id="shader-node-mode"><option value="solid">Solid</option><option value="stripes">Stripes</option><option value="checker">Checker</option><option value="radial">Radial</option><option value="glow">Glow</option></select></div><svg class="ui-flow-arrow" viewBox="0 0 18 12" aria-hidden="true"><path d="M1 6h14m-5-4 5 4-5 4"/></svg><div style="border:1px solid #526071;border-radius:7px;padding:8px;background:#202b3a">Output<br><code>Fragment</code></div></div><button class="tool-btn" type="button" onclick="applySelectedShaderGraph()">Apply Node Graph</button><details style="margin:8px 0"><summary>Edit GLSL directly</summary><textarea id="shader-fragment" rows="8" spellcheck="false" style="width:100%;min-height:140px;background:#111820;color:#d7e1ee;border:1px solid var(--line);border-radius:6px;padding:8px;font:11px monospace" placeholder="Write GLSL fragment shader..."></textarea><button class="tool-btn" type="button" onclick="applySelectedShader()">Apply Shader</button><button class="tool-btn" type="button" onclick="resetSelectedShader()">Reset</button></details></div><div class="inspector-section"><div class="inspector-title">EDITOR</div><label class="setting-row">Font size <select id="font-size"><option value="12">12 px</option><option value="13" selected>13 px</option><option value="14">14 px</option><option value="16">16 px</option><option value="18">18 px</option></select></label><label class="setting-row">Tab size <select id="tab-size"><option value="2">2 spaces</option><option value="4" selected>4 spaces</option></select></label><label class="check-row"><input type="checkbox" id="soft-wrap"> Soft wrap</label><label class="check-row"><input type="checkbox" id="line-wrap" checked> Show line numbers</label></div><div class="inspector-section"><div class="inspector-title">EXECUTION</div><label class="setting-row">Input mode <select id="input-mode"><option value="none">No stdin</option><option value="stdin">Use stdin</option></select></label><div class="info-card">Run sends your source to the PStudio server. Compile returns generated C++ without executing it.</div></div><div class="inspector-section"><div class="inspector-title">LANGUAGE</div><div class="info-card">ps → C++17<br>Indentation-based syntax<br>Compiler: g++</div><div class="inspector-section"><div class="inspector-title">GAME SCRIPT API</div><div class="info-card"><b>Lifecycle</b><br>func start() — called once<br>func update(dt) — every frame; dt is seconds<br>func on_collision(other) — collision enter<br><br><b>Transform</b><br>get_x() / get_y() / get_z()<br>set_x(value) / set_y(value) / set_z(value)<br>rotate_x(degrees) / rotate_y(degrees) / rotate_z(degrees)<br><br><b>Input</b><br>is_key_down("right")<br>is_touched()<br><br><b>Drawing</b><br>draw_rect(x, y, w, h)<br>draw_circle(x, y, radius)<br>draw_sprite(name, x, y)<br>draw_cube(x, y, z, size)<br>draw_box(x, y, z, width, height, depth)<br>draw_sphere(x, y, z, radius)<br>draw_plane(x, y, z, width, depth)<br>draw_cylinder(x, y, z, radius, height)<br>draw_cone(x, y, z, radius, height)<br>draw_capsule(x, y, z, radius, height)<br>draw_grid(size, divisions)<br>set_camera(x, y, z, targetX, targetY, targetZ)<br>set_camera_follow(x, y, z, targetX, targetY, targetZ, smoothing)<br>set_background(color)<br>set_fog(color, near, far)<br>set_light(x, y, z, intensity)<br>set_material(roughness, metalness)<br>set_shader("standard"|"toon"|"unlit"|"normal"|"wireframe")<br>set_point_light(x, y, z, intensity, color, range)<br>set_spot_light(x, y, z, tx, ty, tz, intensity, color, angle)<br>set_environment(sky, ground, intensity)<br>draw_terrain(x, y, z, w, d, segments, height)<br>draw_water(x, y, z, w, d, color, opacity)<br>draw_mirror_water(x, y, z, width, depth, reflectivity?, wave_strength?)<br><br><b>Physics / Character</b><br>physics_body(x, y, z, radius, height, mass)<br>set_gravity(x, y, z)<br>apply_force(x, y, z) / apply_impulse(x, y, z)<br>get_velocity_x() / get_velocity_y() / get_velocity_z()<br>set_velocity_x(value) / set_velocity_y(value) / set_velocity_z(value)<br>character_controller(max_speed, acceleration, air_control)<br>move_character(x, z) / jump(speed) / is_grounded()<br>set_step_height(height) / set_max_slope(degrees)<br>add_triangle_collider(ax, ay, az, bx, by, bz, cx, cy, cz)<br>character_animation(idle, walk, run, jump, fall, land)<br>Camera-relative movement / smooth character turning / camera obstacle avoidance<br>get_axis("horizontal" or "vertical")<br>was_key_pressed("space")<br><br><b>Models / Animation</b><br>load_model(name, x, y, z, scale)<br>play_animation(name) / play_animation_once(name)<br>stop_animation() / set_animation_speed(speed)<br>Import .glb models in ASSETS<br>blend_animations(clip_a, clip_b, weight)<br>animation_layer(clip, weight, additive)<br>solve_ik(root_bone, end_bone, x, y, z, iterations, weight)<br>set_model_material(name, roughness, metalness, color)<br>set_postprocessing(bloom, ssao, strength)<br>particle_emitter(id, rate, color, speed, lifetime, max_count)<br>stop_particle_emitter(id)<br><br><b>Gameplay</b><br>set_max_hp(value) / set_hp(value)<br>get_hp() / get_max_hp() / damage(amount) / heal(amount)<br>is_alive() / apply_damage(target, amount)<br>attack_hitbox(radius, damage) / use_skill(radius, damage, cooldown)<br>enemy_attack(target, range, damage, cooldown)<br>enemy_follow(target, speed, stop_distance)<br>inventory_add(item, count) / inventory_remove(item, count)<br>inventory_count(item)<br>quest_start(id) / quest_complete(id) / quest_is_complete(id)<br>quest_set_progress(id, value, target) / quest_get_progress(id)<br>quest_define(id, prerequisite, reward_item, reward_count)<br>show_dialogue(speaker, text, choice1, choice2, choice3) / dialogue_choice()<br>open_inventory() / open_quest_log() / close_game_ui()<br>define_item(item, kind, slot, value) / equip_item(item) / use_item(item)<br>weapon_define(name, range, arc_degrees, damage_multiplier) / weapon_attack(weapon, element, radius, damage, combo_window_ms)<br>combo_count() / enemy_ai(target, sight_range, attack_range, speed) / ai_state()<br>nav_add_node(id, x, y, z) / nav_connect(a, b)<br>nav_build_grid(x, z, width, depth, cell) / nav_build_from_terrain(...)<br>nav_build_from_triangles(vertices, max_slope) / nav_build_from_model(...)<br>nav_build_from_terrain(x, y, z, width, depth, segments, height, slope)<br>nav_block_node(id, blocked) / nav_next_node(start, goal) / nav_clear()<br>draw_hud_text(text, x, y, size, color)<br>draw_hud_bar(value, max, x, y, w, h, color)<br>camera_shake(intensity, duration)<br>set_time_scale(scale)<br>draw_trail(target_id, color, width, duration)<br>set_god_rays(enabled, intensity)<br>set_color_grading(exposure, contrast, saturation, temperature, vignette, film_grain)<br>emit_particles(x, y, z, count, color, speed, lifetime)<br>set_point_light(x, y, z, intensity, color, range)<br>set_spot_light(x, y, z, tx, ty, tz, intensity, color, angle)<br>set_environment(sky, ground, intensity)<br>draw_terrain(x, y, z, w, d, segments, height)<br>draw_water(x, y, z, w, d, color, opacity)<br><br>get_delta_time(), get_width(), get_height()</div></div></div><div class="inspector-section"><div class="inspector-title">LANGUAGE / 言語</div><button class="language-toggle" id="language-toggle" onclick="toggleLanguageMenu()"><span data-i18n="言語">Language</span><svg class="ui-chevron" viewBox="0 0 12 8" aria-hidden="true"><path d="m2 2 4 4 4-4"/></svg></button><div class="language-options" id="language-options"><button class="language-option active" id="lang-ja" onclick="setLanguage('ja')">日本語</button><button class="language-option" id="lang-en" onclick="setLanguage('en')">English</button><button class="language-option" id="lang-zh" onclick="setLanguage('zh')">中文</button><button class="language-option" id="lang-es" onclick="setLanguage('es')">Español</button><button class="language-option" id="lang-fr" onclick="setLanguage('fr')">Français</button><button class="language-option" id="lang-ko" onclick="setLanguage('ko')">한국어</button></div></div></div></aside>
   <section class="panel bottom-panel" aria-label="Output panel"><div class="bottom-tabs"><button class="bottom-tab active" id="tab-output" onclick="showBottomTab('output')">OUTPUT</button><button class="bottom-tab" id="tab-input" onclick="showBottomTab('input')">STDIN</button><div class="bottom-actions"><button class="small-action" onclick="copyOutput()">Copy</button><button class="small-action" onclick="clearOutput()">Clear</button></div></div><div class="console-body" id="output" role="log" aria-live="polite" aria-relevant="additions text"><span class="console-placeholder">PStudio is ready. Press Run to execute your ps program.</span></div><div class="input-body" id="stdin-panel"><label class="visually-hidden" for="stdin-input">Program standard input</label><textarea class="stdin-input" id="stdin-input" placeholder="Optional standard input, one line at a time..."></textarea></div></section>
  </div>
 </section>
@@ -992,7 +1008,7 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
       <div class="pricing-annual" data-pricing-annual-summary>年払い ¥14,400 / 年</div>
       <div class="pricing-discount" data-pricing-annual-only hidden>年払い 20% OFF · 年間 ¥3,600 お得</div>
       <p>高負荷な制作や高度なワークフロー向けの上位プランとして設計しています。</p>
-      <div class="pricing-plan-note">月払い合計 ¥18,000 / 年 → 年払い ¥14,400</div>
+      <div class="pricing-plan-note">月払い合計 ¥18,000 / 年。年払い ¥14,400</div>
     </article>
     <article class="about-box pricing-card">
       <div class="pricing-name">Creator Support</div>
@@ -1005,107 +1021,38 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
   <p class="pricing-footer-note">表示価格は税込・税別の確定表示ではありません。購入機能、決済事業者、返金・解約条件、利用規約および法定表示の確認が完了するまでは購入できません。年払いの金額は12か月分を一括で支払う想定です。</p>
 </section>
 
-<section class="page docs-container" id="page-support" aria-label="PStudio support and legal information">
-  <header class="support-hero">
-    <div class="support-eyebrow">PSTUDIO / SUPPORT</div>
-    <div class="page-title">サポートセンター</div>
-    <div class="page-description">ご質問、不具合の報告、改善提案、セキュリティに関する連絡を受け付けています。内容に合った窓口を選んでご連絡ください。</div>
-    <div class="support-status" role="status">
-      <span class="support-status-mark" aria-hidden="true"></span>
-      <div class="support-status-copy">
-        <strong>お問い合わせはメールアプリから送信できます</strong>
-        <span>フォームは送信内容の下書きを作成します。送信前に内容と宛先を確認でき、フォームの内容がPStudioのサーバーへ自動送信・保存されることはありません。</span>
-      </div>
-    </div>
-  </header>
-  <div class="support-grid">
-    <section class="about-box support-card" aria-labelledby="support-contact-title">
-      <div class="support-card-heading">
-        <div>
-          <span class="support-card-kicker">01 / CONTACT FORM</span>
-          <h2 id="support-contact-title">お問い合わせフォーム</h2>
-        </div>
-        <span class="support-card-index">MAIL</span>
-      </div>
-      <form class="support-form" id="support-contact-form">
-        <p class="support-form-intro">必要事項を入力すると、お使いのメールアプリに送信内容が作成されます。個人情報や作品データなど、問い合わせに不要な情報は記入しないでください。</p>
-        <div class="support-field">
-          <label for="support-name">お名前 <span class="support-field-hint">任意</span></label>
-          <input id="support-name" name="name" type="text" maxlength="80" autocomplete="name" placeholder="お名前">
-        </div>
-        <div class="support-field">
-          <label for="support-email">返信先メールアドレス <span aria-hidden="true">必須</span></label>
-          <input id="support-email" name="replyEmail" type="email" maxlength="254" autocomplete="email" required placeholder="you@example.com">
-        </div>
-        <div class="support-field">
-          <label for="support-category">お問い合わせの種類 <span aria-hidden="true">必須</span></label>
-          <select id="support-category" name="category" required>
-            <option value="一般的なお問い合わせ">一般的なお問い合わせ</option>
-            <option value="不具合・バグ報告">不具合・バグ報告</option>
-            <option value="機能・使いやすさの提案">機能・使いやすさの提案</option>
-            <option value="セキュリティに関する報告">セキュリティに関する報告</option>
-            <option value="その他">その他</option>
-          </select>
-        </div>
-        <div class="support-field">
-          <label for="support-message">お問い合わせ内容 <span aria-hidden="true">必須</span></label>
-          <textarea id="support-message" name="message" rows="7" maxlength="5000" required placeholder="発生したこと、再現手順、利用環境などをご記入ください。"></textarea>
-          <span class="support-field-hint">最大5,000文字</span>
-        </div>
-        <button class="support-submit" type="submit">メールアプリで送信内容を作成</button>
-        <p class="support-note" id="support-form-note">ボタンを押した後、メールアプリ側で送信を確定してください。ブラウザーを閉じても送信されません。メールアプリが設定されていない場合は、右側のメールアドレスから直接ご連絡ください。</p>
-      </form>
-    </section>
-    <div class="support-side">
-      <section class="about-box support-card" aria-labelledby="support-direct-title">
-        <div class="support-card-heading">
-          <div>
-            <span class="support-card-kicker">02 / DIRECT CHANNELS</span>
-            <h2 id="support-direct-title">連絡先</h2>
-          </div>
-          <span class="support-card-index">CONTACT</span>
-        </div>
-        <div class="support-channel-list">
-          <div class="support-channel">
-            <span class="support-channel-mark" aria-hidden="true">@</span>
-            <div class="support-channel-body">
-              <span class="support-channel-label">EMAIL</span>
-              <a class="support-channel-value support-link" href="mailto:PStudio.support.jp@gmail.com">PStudio.support.jp@gmail.com</a>
-            </div>
-          </div>
-          <div class="support-channel">
-            <span class="support-channel-mark" aria-hidden="true">D</span>
-            <div class="support-channel-body">
-              <span class="support-channel-label">DISCORD</span>
-              <span class="support-channel-value">@b5yw</span>
-              <span class="support-note">Discordでは、このハンドルを検索してご連絡ください。</span>
-            </div>
-          </div>
-        </div>
-        <div class="support-security-note">セキュリティ上の問題を報告する場合、再現に必要な最小限の情報をメールでお送りください。脆弱性の詳細や悪用可能な手順を公開チャンネルへ投稿しないでください。</div>
-      </section>
-
+<section class="page" id="page-support" aria-label="お問い合わせ">
+  <div class="support-main">
+    <header class="support-hero">
+      <h1 class="page-title">お問い合わせ</h1>
+      <p class="page-description">PStudioに関するご質問や不具合のご報告は、メールでお寄せください。内容を確認のうえ、必要に応じて返信します。</p>
+    </header>
+    <div class="support-contact" id="support-contact">
+      <h2 class="support-contact-title">メールでのお問い合わせ</h2>
+      <p class="support-contact-copy">お問い合わせの際は、利用している端末や発生した状況を添えていただくと、確認がスムーズです。</p>
+      <a class="support-email-link" href="mailto:PStudio.support.jp@gmail.com">PStudio.support.jp@gmail.com</a>
+      <p class="support-contact-note">セキュリティに関するご報告も、こちらのメールアドレスで受け付けています。公開の場には、悪用につながる情報を掲載しないようお願いします。</p>
     </div>
   </div>
-  <footer class="support-credits" aria-labelledby="support-rights-title">
+  <footer class="support-credits" aria-label="PStudioの情報">
     <div class="support-credits-inner">
-      <div class="support-credits-overline">PSTUDIO / OFFICIAL INFORMATION</div>
-      <h2 id="support-rights-title" class="support-credits-title">権利とクレジット</h2>
-      <nav class="support-credits-links" aria-label="権利・ライセンス情報">
-        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">PStudioのサイト・権利表記</a>
-        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">利用者が制作した作品について</a>
-        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">PStudio本体・ブランドについて</a>
-        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/THIRD_PARTY_LICENSE_INVENTORY.md" target="_blank" rel="noopener noreferrer">第三者ソフトウェア・素材のライセンス一覧</a>
-        <a href="https://github.com/sabu66641-byte/PStudio/blob/main/docs/SITE_SUPPORT_AND_RIGHTS.md" target="_blank" rel="noopener noreferrer">お問い合わせ・サポート</a>
+      <nav class="support-credits-links" aria-label="各種情報">
+        <a href="/privacy-policy" onclick="event.preventDefault();showPage('privacy')">プライバシーポリシー</a>
+        <a href="/terms" onclick="event.preventDefault();showPage('terms')">利用規約</a>
+        <a href="/payment-services-act" onclick="event.preventDefault();showPage('payment')">資金決済法に基づく表示</a>
+        <a href="/specified-commercial-transactions-act" onclick="event.preventDefault();showPage('commerce')">特定商取引法に基づく表示</a>
+        <a href="/operator-info" onclick="event.preventDefault();showPage('company')">運営者情報</a>
+        <a href="mailto:PStudio.support.jp@gmail.com">お問い合わせ</a>
+        <a href="/support" onclick="event.preventDefault();showPage('support')">カスタマーサポート</a>
       </nav>
-      <div class="support-credits-ownership">
-        <p><strong>CREATOR WORKS</strong>利用者が制作したゲーム、.psコード、シナリオ、モデル、画像、音声などの権利は、各制作者に帰属します。作品の公開・配布・販売を不必要に制限しないことを基本方針とします。</p>
-        <p><strong>PSTUDIO</strong>PStudioの名称・ロゴ・エンジン本体（エンジンコード、名称、ロゴ、UI、公式ドキュメント、同梱素材）は、利用者の作品とは別に扱います。現時点では包括的な再配布・改変ライセンスは公開していません。</p>
-        <p><strong>THIRD-PARTY MATERIALS</strong>第三者のソフトウェア・素材（ライブラリ、フォント、モデル、テクスチャ、音声など）は、それぞれの権利者とライセンス条件に従います。</p>
-      </div>
-      <p class="support-credits-disclaimer">第三者ライセンス一覧・正式な利用条件は整備中です。PStudioの著作権表示は第三者の利用許諾を代替しません。再配布・改変条件は各ライセンス文書をご確認ください。</p>
+      <p class="support-credits-note">利用者が制作した作品の権利は各制作者に帰属します。PStudio本体と第三者のソフトウェア・素材は、それぞれの権利・ライセンスに従います。</p>
       <div class="support-credits-brand" aria-label="PStudio">
-        <span class="support-credits-mark" aria-hidden="true"><span>Ｐ</span></span>
+        <span class="support-credits-mark" aria-hidden="true">
+          <svg viewBox="0 0 48 48" focusable="false">
+            <path d="M13.5 35V13h14a8.5 8.5 0 0 1 0 17H13.5" />
+            <path d="M25 30.5 34 39" />
+          </svg>
+        </span>
         <span class="support-credits-word">PStudio</span>
       </div>
       <div class="support-credits-tagline">PS DEVELOPMENT ENVIRONMENT</div>
@@ -1145,7 +1092,106 @@ let activePStudioDialogResolve=null;
 function closePStudioDialog(value){const root=document.getElementById("pstudio-dialog-root");if(!root||root.hidden)return;root.hidden=true;document.body.style.overflow="";const resolve=activePStudioDialogResolve;activePStudioDialogResolve=null;if(resolve)resolve(value)}
 function openPStudioDialog(options){const root=document.getElementById("pstudio-dialog-root");if(activePStudioDialogResolve)closePStudioDialog(null);const inputWrap=document.getElementById("pstudio-dialog-input-wrap"),input=document.getElementById("pstudio-dialog-input"),confirm=document.getElementById("pstudio-dialog-confirm");document.getElementById("pstudio-dialog-title").textContent=options.title;document.getElementById("pstudio-dialog-message").textContent=options.message||"";document.getElementById("pstudio-dialog-cancel").textContent=options.cancelText||"戻る";confirm.textContent=options.confirmText||"OK";confirm.className=options.danger?"danger":"primary";document.getElementById("pstudio-dialog-mark").textContent=options.danger?"!":"✎";inputWrap.hidden=options.inputValue===undefined;input.value=options.inputValue===undefined?"":String(options.inputValue);input.placeholder=options.placeholder||"";root.hidden=false;document.body.style.overflow="hidden";return new Promise(resolve=>{activePStudioDialogResolve=resolve;requestAnimationFrame(()=>{if(options.inputValue!==undefined)input.focus();else confirm.focus()})})}
 function showPStudioConfirm(title,message,confirmText="削除"){return openPStudioDialog({title,message,confirmText,cancelText:"戻る",danger:true})}
-function showPStudioInput(title,message,value,confirmText="変更"){return openPStudioDialog({title,message,inputValue:value,confirmText,cancelText:"戻る",placeholder:"名前を入力"})}
+function showPStudioInput(title,message,value,confirmText="変更"){re<section class="page legal-page" id="page-privacy" aria-label="プライバシーポリシー">
+  <div class="legal-page-inner">
+    <h1>プライバシーポリシー</h1>
+    <p class="legal-updated">制定日：2026年12月9日</p>
+    <p class="legal-lead">PStudio（以下「本サービス」といいます）は、利用者のプライバシーを尊重し、サービスの提供に必要な範囲で情報を取り扱います。このポリシーでは、本サービスが扱う情報と、その利用方法について説明します。</p>
+    <h2>1. 取り扱う情報</h2>
+    <ul>
+      <li><strong>入力されたソースコード等：</strong>コード解析、入力補完、定義・参照の検索、コンパイルなど、サーバー処理を伴う機能を利用した場合、入力内容が処理のためにサーバーへ送信されます。現在の公開環境では、サーバー上でPSプログラムを実行する機能は停止しています。</li>
+      <li><strong>通信に関する情報：</strong>不正利用の防止やアクセス制限のため、接続元IPアドレス、リクエスト先などを一時的に処理します。ホスティング事業者側で、通信日時やブラウザー情報などの運用ログが記録される場合があります。</li>
+      <li><strong>端末内に保存される情報：</strong>プロジェクト、ソースコード、設定、読み込んだ素材、バックアップなどは、ブラウザーのローカルストレージやIndexedDB、Origin Private File System（OPFS）など、利用者の端末内に保存される場合があります。</li>
+      <li><strong>お問い合わせ：</strong>お問い合わせリンクを押すと、利用者の端末に設定されたメールアプリが開きます。メール本文と送信先は利用者が確認して送信します。メールが本サービスのサーバーへフォーム送信される仕組みではありません。</li>
+    </ul>
+    <h2>2. 利用目的</h2>
+    <p>取得した情報は、コード処理など本サービスの機能提供、障害の調査、品質と安全性の維持、不正利用や過度なアクセスの防止、お問い合わせへの対応に必要な範囲で利用します。</p>
+    <h2>3. 保存と外部サービス</h2>
+    <p>本サービスは、利用者のプロジェクトやソースコードを本サービス側のアカウント領域に保管する機能を提供していません。サーバー処理が必要な入力は処理のために一時的に扱い、処理用の一時ファイルは処理終了後に削除する設計です。利用者の端末内に保存されたデータは、ブラウザーのデータ削除や端末の設定によって失われることがあります。</p>
+    <p>本サービスはRenderのホスティング基盤を利用しています。サービスの提供・保護に必要な通信情報は、インフラ提供者のシステムを経由して処理される場合があります。各事業者のログ管理や保存期間は、それぞれの方針に従います。</p>
+    <h2>4. Cookie等について</h2>
+    <p>本サービスは、広告配信や行動追跡を目的としたトラッキング機能を設けていません。ブラウザーやホスティング基盤の標準的な通信処理については、利用環境に応じて各事業者の仕組みが働く場合があります。</p>
+    <h2>5. 安全管理</h2>
+    <p>本サービスは、通信制限や入力サイズの制限など、サービスの規模に応じた安全対策を行います。ただし、インターネット通信や利用者の端末における完全な安全性を保証するものではありません。大切なプロジェクトや素材は、利用者自身でもバックアップを保管してください。</p>
+    <h2>6. 未成年の利用</h2>
+    <p>未成年の方は、本サービスの利用や個人情報を含む連絡を行う前に、必要に応じて保護者と相談してください。お問い合わせには、回答に必要な情報だけを記載し、住所や学校名など不要な個人情報は送らないでください。</p>
+    <h2>7. 改定とお問い合わせ</h2>
+    <p>サービスの内容や法令の変更に応じて、このポリシーを改定することがあります。重要な変更は本ページでお知らせします。ご質問は <a href="mailto:PStudio.support.jp@gmail.com">PStudio.support.jp@gmail.com</a> までご連絡ください。</p>
+    <div class="legal-page-bottom"><a href="/support" onclick="event.preventDefault();showPage('support')">PStudioサポート</a></div>
+  </div>
+</section>
+<section class="page legal-page" id="page-terms" aria-label="利用規約">
+  <div class="legal-page-inner">
+    <h1>利用規約</h1>
+    <p class="legal-updated">制定日：2026年12月9日</p>
+    <p class="legal-lead">この利用規約は、PStudioが提供するPS言語の開発環境、ゲーム制作機能および関連ページ（以下「本サービス」といいます）の利用条件を定めるものです。本サービスを利用する方は、この内容を確認したうえでご利用ください。</p>
+    <h2>1. 本サービスについて</h2>
+    <p>PStudioは、PS（.ps）言語を中心に、プログラムの作成、解析、ゲーム制作、プロジェクト管理などを支援する開発環境です。提供する機能や利用条件は、開発状況に応じて変更される場合があります。</p>
+    <h2>2. 利用者の作品と権利</h2>
+    <p>利用者が自ら制作したソースコード、ゲーム、シナリオ、画像、モデル、音声その他の成果物に関する権利は、原則として各制作者に帰属します。本規約によって、PStudioが利用者の作品の著作権を取得することはありません。</p>
+    <p>利用者は、自分が作成・読み込み・公開する素材について、必要な権利や許諾を得ていることを確認してください。第三者のライブラリ、フォント、モデル、テクスチャ、音声などには、それぞれのライセンスや利用条件が適用されます。</p>
+    <h2>3. PStudioの名称・機能・素材</h2>
+    <p>PStudioの名称、ロゴ、エンジン本体、ユーザーインターフェース、公式ドキュメント、同梱素材などは、利用者の作品とは別のものとして扱います。本サービスの利用だけで、これらを自由に再配布・販売・改変する権利が付与されるわけではありません。個別のライセンスが示されている場合は、その条件に従ってください。</p>
+    <h2>4. 禁止事項</h2>
+    <p>利用者は、法令に違反する行為、第三者の権利やプライバシーを侵害する行為、本サービスや他の利用者への不正アクセス、サービス運営を妨げる過度なアクセス、マルウェア等の配布、提供者が想定しない方法でのサーバー資源の利用を行わないでください。</p>
+    <h2>5. データの管理</h2>
+    <p>プロジェクトや素材は、利用者の端末内に保存される場合があります。端末の故障、ブラウザーのデータ削除、利用環境の変更などによりデータが失われる可能性があるため、利用者自身で定期的にバックアップを作成してください。</p>
+    <h2>6. 提供内容の変更・停止</h2>
+    <p>保守、障害、セキュリティ上の理由、法令への対応などにより、機能の変更、停止または提供終了を行う場合があります。継続的な提供に努めますが、常時利用できることを保証するものではありません。</p>
+    <h2>7. 有料プランについて</h2>
+    <p>現在、PStudioのプランページは料金案内のみを掲載しており、オンライン購入や有料機能の決済は提供していません。料金の表示だけで契約や請求が発生することはありません。有料サービスを開始する場合は、内容、料金、支払条件、解約・返金条件などを事前に案内し、必要な規約を改めて整備します。</p>
+    <h2>8. 免責</h2>
+    <p>本サービスは開発中の機能を含みます。提供者は、特定の目的への適合性、正確性、完全性、継続性、すべての環境での動作を保証しません。本サービスの利用または利用できなかったことによって生じた損害については、法令上免責が認められない場合を除き、提供者に故意または重過失がある場合を除いて責任を負いません。</p>
+    <h2>9. 未成年の利用</h2>
+    <p>未成年の方は、保護者の同意や助言を得たうえで利用してください。有料サービスを開始する場合、未成年の方による申込みには、別途定める条件に従って保護者の同意が必要となることがあります。</p>
+    <h2>10. 規約の変更・準拠法</h2>
+    <p>本規約は、必要に応じて改定します。変更後の規約は、本ページに掲載した時点から適用します。本規約は日本法に準拠し、本サービスに関して紛争が生じた場合は、法令に従って解決を図ります。</p>
+    <p>ご質問は <a href="mailto:PStudio.support.jp@gmail.com">PStudio.support.jp@gmail.com</a> までご連絡ください。</p>
+    <div class="legal-page-bottom"><a href="/support" onclick="event.preventDefault();showPage('support')">PStudioサポート</a></div>
+  </div>
+</section>
+<section class="page legal-page" id="page-payment" aria-label="資金決済法に基づく表示">
+  <div class="legal-page-inner">
+    <h1>資金決済法に基づく表示</h1>
+    <p class="legal-updated">2026年12月9日現在</p>
+    <p class="legal-lead">PStudioでは、現在、チャージ残高、購入済みポイント、プリペイド型の有償残高など、前払式支払手段に該当するサービスを発行・販売していません。オンライン決済機能も提供していません。</p>
+    <h2>現在の提供状況</h2>
+    <p>プランページに掲載している金額は、今後の提供を想定した料金案内です。現在、購入、チャージ、残高の保有、対価を支払って利用する有料機能の提供は行っていません。</p>
+    <h2>今後について</h2>
+    <p>前払式支払手段に該当するサービスを提供する場合は、適用される法令を確認し、発行者、利用可能な範囲、有効期限、未使用残高の確認方法、払戻しに関する事項など、必要な情報を提供開始前に掲載します。</p>
+    <div class="legal-page-bottom"><a href="/support" onclick="event.preventDefault();showPage('support')">PStudioサポート</a></div>
+  </div>
+</section>
+<section class="page legal-page" id="page-commerce" aria-label="特定商取引法に基づく表示">
+  <div class="legal-page-inner">
+    <h1>特定商取引法に基づく表示</h1>
+    <p class="legal-updated">2026年12月9日現在</p>
+    <p class="legal-lead">現在、PStudioでは有料プランの申込み、商品の販売、オンライン決済を受け付けていません。このページは販売開始前の案内であり、現時点での販売条件を示すものではありません。</p>
+    <h2>販売開始前のご案内</h2>
+    <p>有料サービスを提供する場合は、申込みを受け付ける前に、販売事業者・運営者の名称、所在地、連絡先、サービスの価格、追加で必要となる費用、支払方法と支払時期、サービスの提供時期、解約・返金条件など、適用法令で必要となる事項をこのページに掲載します。</p>
+    <h2>現在の料金表示について</h2>
+    <p>プランページの料金は計画上の表示です。決済機能は有効になっておらず、表示された料金の請求や契約は発生しません。</p>
+    <div class="legal-page-bottom"><a href="/support" onclick="event.preventDefault();showPage('support')">PStudioサポート</a></div>
+  </div>
+</section>
+<section class="page legal-page" id="page-company" aria-label="運営者情報">
+  <div class="legal-page-inner">
+    <h1>運営者情報</h1>
+    <p class="legal-updated">2026年12月9日現在</p>
+    <h2>プロジェクトについて</h2>
+    <p>PStudioは、PS言語を核にしたプログラミング・ゲーム制作環境を開発する独立したプロジェクトです。</p>
+    <h2>基本情報</h2>
+    <ul>
+      <li>サービス名：PStudio</li>
+      <li>公式サイト：<a href="https://pstudio.onrender.com/">https://pstudio.onrender.com/</a></li>
+      <li>お問い合わせ：<a href="mailto:PStudio.support.jp@gmail.com">PStudio.support.jp@gmail.com</a></li>
+      <li>有料サービス：現在、申込み・決済は受け付けていません。</li>
+    </ul>
+    <p>有料サービスを開始する場合は、契約主体を明確にしたうえで、必要な運営者情報および法定表示を事前に掲載します。個人の安全とプライバシーに関わる情報は、このページに掲載していません。</p>
+    <div class="legal-page-bottom"><a href="/support" onclick="event.preventDefault();showPage('support')">PStudioサポート</a></div>
+  </div>
+</section>
+turn openPStudioDialog({title,message,inputValue:value,confirmText,cancelText:"戻る",placeholder:"名前を入力"})}
 document.getElementById("pstudio-dialog-cancel").addEventListener("click",()=>closePStudioDialog(false));
 document.getElementById("pstudio-dialog-confirm").addEventListener("click",()=>{const wrap=document.getElementById("pstudio-dialog-input-wrap");closePStudioDialog(wrap.hidden?true:document.getElementById("pstudio-dialog-input").value)});
 document.getElementById("pstudio-dialog-input").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();document.getElementById("pstudio-dialog-confirm").click()}});
@@ -1189,7 +1235,12 @@ function toggleSceneEditorExpanded(force){
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&document.getElementById('game-surface')?.classList.contains('is-expanded'))toggleSceneEditorExpanded(false);
 });
-function showPage(name){
+const PSTUDIO_PAGE_PATHS=Object.freeze({
+ execute:"/",plans:"/plans",support:"/support",privacy:"/privacy-policy",terms:"/terms",
+ payment:"/payment-services-act",commerce:"/specified-commercial-transactions-act",company:"/operator-info"
+});
+const PSTUDIO_PATH_PAGES=Object.freeze(Object.fromEntries(Object.entries(PSTUDIO_PAGE_PATHS).map(([name,path])=>[path,name])));
+function showPage(name,options={}){
  const pages=Array.from(document.querySelectorAll("main > .page"));
  const page=document.getElementById("page-"+name);
  if(!page||!pages.includes(page)){
@@ -1210,13 +1261,21 @@ function showPage(name){
   if(button.closest("#mobile-nav"))button.setAttribute("aria-current",active?"page":"false");
  });
  const mobileNav=document.getElementById("mobile-nav");
- mobileNav.classList.add("visually-hidden");
- mobileNav.style.cssText="";
+ mobileNav?.classList.add("visually-hidden");
+ if(mobileNav)mobileNav.style.cssText="";
  document.querySelector(".mobile-menu")?.setAttribute("aria-expanded","false");
+ if(options.updateUrl!==false){
+  const target=PSTUDIO_PAGE_PATHS[name]||"/";
+  if(window.location.pathname!==target)history.pushState({pstudioPage:name},"",target);
+ }
  if(name==="execute")setTimeout(()=>codeEditor.focus({preventScroll:true}),30);
  window.scrollTo(0,0);
  return true;
 }
+window.addEventListener("popstate",()=>{
+ const name=PSTUDIO_PATH_PAGES[window.location.pathname]||"execute";
+ showPage(name,{updateUrl:false});
+});
 function closeMenu(){}
 function toggleLanguageMenu(){const el=document.getElementById("language-options");el.classList.toggle("open");document.getElementById("language-toggle").setAttribute("aria-expanded",String(el.classList.contains("open")))}
 function setOutput(text,kind="normal"){outputBox.textContent=text;outputBox.className="console-body"+(kind==="success"?" console-success":kind==="error"?" console-error":kind==="info"?" console-info":"")}
@@ -3914,34 +3973,13 @@ try {
 })();
 </script>
 
+
+
 <script>
 (() => {
-  const form = document.getElementById("support-contact-form");
-  if (!form) return;
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    if (!form.reportValidity()) return;
-    const data = new FormData(form);
-    const name = String(data.get("name") || "").trim();
-    const replyEmail = String(data.get("replyEmail") || "").trim();
-    const category = String(data.get("category") || "").trim();
-    const message = String(data.get("message") || "").trim();
-    const body = [
-      "PStudio お問い合わせ",
-      "",
-      "お名前: " + (name || "未記入"),
-      "返信先: " + replyEmail,
-      "種類: " + category,
-      "",
-      "内容:",
-      message
-    ].join("\n");
-    const subject = "[PStudio] " + category;
-    window.location.href = "mailto:PStudio.support.jp@gmail.com?subject="
-      + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
-  });
+  const initialPage = PSTUDIO_PATH_PAGES[window.location.pathname] || "execute";
+  showPage(initialPage, { updateUrl: false });
 })();
 </script>
-
 </body>
 </html>
