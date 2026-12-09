@@ -52,5 +52,5 @@ test("public plans page publishes the agreed monthly and annual prices transpare
   ]) assert.ok(template.includes(price), price);
   assert.match(template, /年払い割引なし/);
   assert.match(template, /料金プラン決定済み · オンライン購入は準備中/);
-  assert.match(template, /このサイトから有料プランを購入することはできません/);
+  assert.match(template, /購入機能、決済事業者、返金・解約条件、利用規約および法定表示の確認が完了するまでは購入できません/);
 });
