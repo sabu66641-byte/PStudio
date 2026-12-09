@@ -77,14 +77,14 @@ test("Plans and Support are independent top-level pages in the actual section tr
   const stack = [];
   const targetPages = new Set(["page-execute", "page-plans", "page-support"]);
   const seen = new Set();
-  for (const match of main.matchAll(/<\\/?section\\b[^>]*>/gi)) {
+  for (const match of main.matchAll(/<\/?section\b[^>]*>/gi)) {
     const tag = match[0];
     if (tag.startsWith("</")) {
       assert.ok(stack.length > 0, "section closing tag must have a matching opening tag");
       stack.pop();
       continue;
     }
-    const id = tag.match(/\\bid="([^"]+)"/i)?.[1];
+    const id = tag.match(/\bid="([^"]+)"/i)?.[1];
     if (targetPages.has(id)) {
       assert.equal(stack.length, 0, id + " must be a direct child of main");
       seen.add(id);
@@ -93,6 +93,6 @@ test("Plans and Support are independent top-level pages in the actual section tr
   }
   assert.deepEqual([...seen].sort(), [...targetPages].sort(), "all main pages must be present");
   assert.deepEqual(stack, [], "all section elements inside main must be properly closed");
-  assert.match(template, /id="menu-plans"[^>]*showPage\\('plans'\\)/);
-  assert.match(template, /id="menu-support"[^>]*showPage\\('support'\\)/);
+  assert.match(template, /id="menu-plans"[^>]*showPage\('plans'\)/);
+  assert.match(template, /id="menu-support"[^>]*showPage\('support'\)/);
 });
