@@ -189,3 +189,8 @@ The current Draft PR adds the following bounded implementation slices without ch
 A WebGPU backend instance is terminal after its `GPUDevice.lost` promise resolves. The backend invalidates all GPU-owned resource handles, views, shader modules, pipelines, transient lighting buffers, and command state; subsequent operations and calls to `initialize()` fail with `PSTUDIO_WEBGPU_DEVICE_LOST` rather than silently reusing stale handles.
 
 Recovery is performed by creating a new backend / production session and asking the CPU-side Graphics Resource, Shader, Lighting, Scene, Geometry, and Material owners to rehydrate their records. `PStudioGraphicsCore.recoverGPUBackend()` is the explicit replacement path. The existing production renderer continues to use the preserved WebGL2 canvas as its fail-safe fallback. Device-loss regression coverage verifies invalidated handles and rejects same-instance reinitialization. This contract does not claim automatic WebGPU re-promotion or complete restoration of every application-level asset until the live editor is wired to the replacement-session flow.
+
+
+## Direct PGEI water activation (2026-12-09)
+
+The independent WebGPU PS command renderer now enables the previously implemented water Render Graph for one horizontal planar surface. The path draws a separate water mask, derives scene depth, renders a reflected camera view, and composites refraction / Fresnel reflection / Beer-Lambert absorption / foam. It does not yet cover multiple reflectors or tilted surfaces; those remain preflight blockers. This does not change the default editor renderer or remove the existing GENESIS environment parity gate.
