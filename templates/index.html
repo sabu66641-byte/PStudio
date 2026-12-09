@@ -125,7 +125,7 @@
 .pricing-billing-label{font-size:12px;font-weight:700;color:#d7e0eb}
 .pricing-billing-toggle{display:inline-flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:8px;background:#111820}
 .pricing-billing-toggle button{min-height:32px;padding:5px 13px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--muted);font-size:12px}
-.pricing-billing-toggle button.active{background:#303943;border-color:#687586;color:#fff;font-weight:750}
+.pricing-billing-toggle button.active,.pricing-billing-toggle button[aria-pressed="true"]{background:#303943;border-color:#687586;color:#fff;font-weight:750}
 .pricing-billing-toggle button:focus-visible{outline:2px solid #f4f4f5;outline-offset:2px}
 .pricing-billing-state{font-size:11px;color:var(--muted)}
 .pricing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
@@ -919,7 +919,7 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
   <div class="pricing-billing-control">
     <span class="pricing-billing-label" id="pricing-billing-label">料金表示期間</span>
     <div class="pricing-billing-toggle" role="group" aria-labelledby="pricing-billing-label">
-      <button type="button" class="active" data-billing-period="monthly" aria-pressed="true">月払い</button>
+      <button type="button" data-billing-period="monthly" aria-pressed="true">月払い</button>
       <button type="button" data-billing-period="annual" aria-pressed="false">年払い</button>
     </div>
     <span class="pricing-billing-state" data-billing-period-description aria-live="polite">月払いの料金を表示中</span>
