@@ -2,8 +2,91 @@
 // document import map, so use a self-contained ESM bundle for the parser.
 import { GLTFLoader } from 'https://esm.sh/three@0.187.0/examples/jsm/loaders/GLTFLoader.js?bundle';
 import { MeshoptDecoder } from 'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/meshopt_decoder.module.js';
+const MAX_GLB_BYTES = 1024 * 1024 * 1024;
+const MAX_GLB_JSON_BYTES = 32 * 1024 * 1024;
 const TRANSFERS = new Set();
 const VIRTUAL_IMAGES = new Map();
+
+function validateGLBContainer(buffer) {
+  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 20) throw new Error('Invalid GLB buffer.');
+  if (buffer.byteLength > MAX_GLB_BYTES) throw new RangeError('GLB exceeds the 1 GiB worker limit.');
+  const view = new DataView(buffer);
+  if (view.getUint32(0, true) !== 0x46546c67 || view.getUint32(4, true) !== 2) {
+    throw new Error('GLB 2.0 header validation failed.');
+  }
+  const totalLength = view.getUint32(8, true);
+  if (totalLength !== buffer.byteLength) throw new Error('GLB declared total length does not match the supplied buffer.');
+  let offset = 12;
+  let chunkCount = 0;
+  let json = null;
+  let binLength = null;
+  while (offset < totalLength) {
+    if (totalLength - offset < 8) throw new Error('GLB chunk header is truncated.');
+    const chunkLength = view.getUint32(offset, true);
+    const chunkType = view.getUint32(offset + 4, true);
+    const dataStart = offset + 8;
+    const end = dataStart + chunkLength;
+    chunkCount += 1;
+    if (chunkCount > 4096) throw new RangeError('GLB exceeds the 4096-chunk worker limit.');
+    if (chunkLength === 0 || chunkLength % 4 !== 0 || end > totalLength) {
+      throw new Error('GLB chunk length, alignment, or boundary is invalid.');
+    }
+    if (chunkCount === 1 && chunkType !== 0x4e4f534a) throw new Error('GLB first chunk must be JSON.');
+    if (chunkType === 0x4e4f534a) {
+      if (chunkCount !== 1 || json !== null) throw new Error('GLB must contain exactly one leading JSON chunk.');
+      if (chunkLength > MAX_GLB_JSON_BYTES) throw new RangeError('GLB JSON chunk exceeds the 32 MiB worker limit.');
+      const jsonText = new TextDecoder('utf-8', { fatal: true })
+        .decode(new Uint8Array(buffer, dataStart, chunkLength)).replace(/[\\u0000\\s]+$/g, '');
+      try { json = JSON.parse(jsonText); }
+      catch (error) { throw new Error('GLB JSON chunk is invalid: ' + (error?.message || String(error))); }
+    } else if (chunkType === 0x004e4942) {
+      if (chunkCount !== 2 || binLength !== null) throw new Error('GLB BIN chunk must be the optional second chunk and may appear only once.');
+      binLength = chunkLength;
+    }
+    offset = end;
+  }
+  if (offset !== totalLength || !json || json.asset?.version !== '2.0') {
+    throw new Error('GLB container is incomplete or does not contain a glTF 2.0 asset.');
+  }
+  const buffers = Array.isArray(json.buffers) ? json.buffers : [];
+  if (buffers.length > 1) throw new Error('GLB worker accepts one internal binary buffer.');
+  if (buffers.some(item => item.uri && !String(item.uri).startsWith('data:'))) {
+    throw new Error('GLB worker does not resolve external buffer URIs.');
+  }
+  const declaredBufferLength = buffers.length ? Number(buffers[0].byteLength) : 0;
+  if (buffers.length && (!Number.isSafeInteger(declaredBufferLength) || declaredBufferLength < 0)) {
+    throw new Error('GLB buffer byteLength is invalid.');
+  }
+  if (binLength !== null) {
+    if (!buffers.length || buffers[0].uri) throw new Error('GLB BIN chunk has no matching internal buffer descriptor.');
+    if (declaredBufferLength > binLength || binLength - declaredBufferLength > 3) {
+      throw new Error('GLB BIN chunk length does not match buffers[0].byteLength.');
+    }
+  } else if (buffers.length && !buffers[0].uri) {
+    throw new Error('GLB internal buffer descriptor has no BIN chunk.');
+  }
+  const bufferViews = Array.isArray(json.bufferViews) ? json.bufferViews : [];
+  for (let index = 0; index < bufferViews.length; index += 1) {
+    const item = bufferViews[index] || {};
+    const bufferIndex = item.buffer == null ? 0 : Number(item.buffer);
+    const byteOffset = item.byteOffset == null ? 0 : Number(item.byteOffset);
+    const byteLength = Number(item.byteLength);
+    const bufferLength = bufferIndex === 0 ? declaredBufferLength : -1;
+    if (!Number.isSafeInteger(bufferIndex) || bufferIndex !== 0 ||
+        !Number.isSafeInteger(byteOffset) || byteOffset < 0 ||
+        !Number.isSafeInteger(byteLength) || byteLength < 0 ||
+        byteOffset + byteLength > bufferLength) {
+      throw new RangeError('GLB bufferView ' + index + ' is outside the declared BIN buffer.');
+    }
+  }
+  for (const [index, image] of (json.images || []).entries()) {
+    if (image.bufferView != null &&
+        (!Number.isSafeInteger(Number(image.bufferView)) || !bufferViews[Number(image.bufferView)])) {
+      throw new RangeError('GLB image ' + index + ' references a missing bufferView.');
+    }
+  }
+  return Object.freeze({ json, binLength: binLength || 0, chunkCount });
+}
 
 function safeJSON(value) {
   if (value === undefined || value === null) return null;
@@ -420,16 +503,9 @@ async function serializeGLTF(gltf,assetKey='') {
 }
 
 async function parseGLB(message) {
+  if (message.blob?.size > MAX_GLB_BYTES) throw new RangeError('GLB exceeds the 1 GiB worker limit.');
   const buffer = message.buffer || (message.blob?.arrayBuffer ? await message.blob.arrayBuffer() : null);
-  if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 20) throw new Error('Invalid GLB buffer.');
-  const jsonLengthView = new DataView(buffer);
-  if (jsonLengthView.getUint32(0, true) !== 0x46546c67 || jsonLengthView.getUint32(4, true) !== 2) {
-    throw new Error('GLB 2.0 header validation failed.');
-  }
-  const jsonChunkLength = jsonLengthView.getUint32(12, true);
-  if (jsonChunkLength < 2 || 20 + jsonChunkLength > buffer.byteLength) throw new Error('GLB JSON chunk is invalid.');
-  const jsonText = new TextDecoder().decode(new Uint8Array(buffer, 20, jsonChunkLength)).replace(/[\u0000\s]+$/g, '');
-  const json = JSON.parse(jsonText);
+  const { json } = validateGLBContainer(buffer);
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   let ktx2Loader=null;
