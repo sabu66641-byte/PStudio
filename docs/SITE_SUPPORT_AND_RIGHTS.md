@@ -17,7 +17,7 @@ The repository's project-wide license and third-party license inventory must be 
 
 ## Commercial disclosure
 
-The site states that Pro, Ultra, and Creator Support cannot currently be purchased through the site. This matches the current codebase: live checkout and paid entitlements are not enabled. Do not expose a purchase CTA until checkout, verified webhooks, idempotent subscription lifecycle handling, refund/cancellation handling, and legal/operational review are implemented.
+The public Plans page lists the agreed planning prices: Free ¥0; Pro ¥1,000/month and ¥12,000/year; Ultra ¥1,500/month and ¥14,400/year (20% annual discount); Creator Support ¥300/month and ¥3,600/year. Only Ultra receives the annual discount. These are published price plans, not a statement that checkout is live. The site clearly marks paid purchases as unavailable. The current codebase does not enable live checkout or paid entitlements. Do not expose a purchase CTA until checkout, verified webhooks, idempotent subscription lifecycle handling, refund/cancellation handling, and legal/operational review are implemented. Tax-inclusion status and final billing terms must be settled before accepting payment.
 
 ## Before enabling paid services
 
