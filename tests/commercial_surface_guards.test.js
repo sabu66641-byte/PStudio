@@ -61,28 +61,39 @@ test('published plan labels and annual prices match the approved price schedule'
   assert.match(plans, /年払い割引なし/);
 });
 
-test('support form is an explicit user-initiated mail draft, not silent server collection', () => {
-  const support = sectionBetween(template, 'id="page-support"', '</main>');
-  assert.match(support, /id="support-contact-form"/);
-  assert.match(support, /name="replyEmail" type="email"[^>]*required/);
-  assert.match(support, /name="message"[^>]*required/);
-  assert.match(support, /メールアプリで送信内容を作成/);
-  assert.match(support, /フォームの内容がPStudioのサーバーへ自動送信・保存されることはありません/);
+test('support page is minimal, monochrome and uses only the public email channel', () => {
+  const support = sectionBetween(template, 'id="page-support"', 'id="page-privacy"');
+  assert.match(support, /お問い合わせ/);
+  assert.match(support, /内容を確認のうえ、必要に応じて返信します/);
   assert.match(support, /mailto:PStudio\.support\.jp@gmail\.com/);
-  assert.match(support, /@b5yw/);
-  assert.match(support, /© 2026 PStudio/);
-  assert.match(support, /第三者のソフトウェア・素材/);
-  assert.match(support, /利用者が制作したゲーム、\.psコード/);
-  assert.match(support, /公開・配布・販売を不必要に制限しない/);
-  assert.match(support, /包括的な再配布・改変ライセンスは公開していません/);
-  assert.match(support, /第三者のソフトウェア・素材/);
-  assert.match(support, /ライセンス一覧・正式な利用条件は整備中/);
-  assert.match(support, /PStudioのサーバーへ自動送信・保存されることはありません/);
+  assert.doesNotMatch(support, /Discord|@b5yw|support-contact-form|support-channel/);
+  assert.match(support, /class="support-credits"/);
+  assert.match(support, /プライバシーポリシー/);
+  assert.match(support, /利用規約/);
+  assert.match(support, /資金決済法に基づく表示/);
+  assert.match(support, /特定商取引法に基づく表示/);
+  assert.match(support, /運営者情報/);
+  assert.match(support, /Copyright © 2026 PStudio/);
+  assert.doesNotMatch(support, /#b7a477|#b99e67|support-legal-notice/);
+});
 
-  const handler = sectionBetween(template, 'const form = document.getElementById("support-contact-form")', '</script>');
-  assert.match(handler, /event\.preventDefault\(\)/);
-  assert.match(handler, /window\.location\.href = "mailto:PStudio\.support\.jp@gmail\.com/);
-  assert.doesNotMatch(handler, /fetch\(|XMLHttpRequest|navigator\.sendBeacon/);
+test('privacy, terms and commercial information are substantive direct-addressable pages', () => {
+  for (const [id, title, required] of [
+    ['page-privacy', 'プライバシーポリシー', '端末内に保存される情報'],
+    ['page-terms', '利用規約', '利用者が自ら制作したソースコード'],
+    ['page-payment', '資金決済法に基づく表示', '前払式支払手段'],
+    ['page-commerce', '特定商取引法に基づく表示', 'オンライン決済を受け付けていません'],
+    ['page-company', '運営者情報', 'PStudio']
+  ]) {
+    const page = sectionBetween(template, 'id="' + id + '"', '</section>');
+    assert.ok(page.includes(title), id + ' title missing');
+    assert.ok(page.includes(required), id + ' required content missing');
+  }
+  for (const route of ['/privacy-policy','/terms','/payment-services-act','/specified-commercial-transactions-act','/operator-info','/plans','/support']) {
+    assert.ok(app.includes('@app.route("' + route + '")'), 'missing direct route ' + route);
+  }
+  assert.match(template, /PSTUDIO_PAGE_PATHS/);
+  assert.match(template, /window\.addEventListener\("popstate"/);
 });
 
 test('security disclosure points to the current private reporting mailbox', () => {
