@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
 const template = fs.readFileSync(path.join(root, 'templates', 'index.html'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
 
 function sectionBetween(source, startMarker, endMarker) {
   const start = source.indexOf(startMarker);
@@ -19,7 +20,7 @@ function sectionBetween(source, startMarker, endMarker) {
 test('commercial pages never replace the editor or open a purchase surface on startup', () => {
   const activePages = [...template.matchAll(/<section class="page active" id="([^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(activePages, ['page-execute']);
-  assert.match(template, /id="menu-plans" onclick="showPage\('plans'\)"/);
+  assert.match(template, /id="header-plan-button" onclick="showPage\('plans'\)"/);
   assert.match(template, /id="menu-support" onclick="showPage\('support'\)"/);
 
   const plans = sectionBetween(template, 'id="page-plans"', 'id="page-support"');
