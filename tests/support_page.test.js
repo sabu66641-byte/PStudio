@@ -154,12 +154,12 @@ test("Pro and Ultra publish concrete planned feature lists without implying avai
 
 test("one-time support is separate from monthly Creator Support and selects ¥100–¥10,000 in ¥100 steps", () => {
   const plans = template.slice(template.indexOf('id="page-plans"'), template.indexOf('id="page-support"'));
-  assert.match(plans, /一回限りの任意支援/);
-  assert.match(plans, /¥100〜¥10,000/);
-  assert.match(plans, /¥100単位/);
-  assert.match(plans, /Creator Support（月額¥300／年額¥3,600）とは別の商品/);
-  assert.match(plans, /支援金額/);
+  assert.match(plans, /One-Time Support/);
+  assert.match(plans, /¥100 to ¥10,000/);
+  assert.match(plans, /¥100 increments/);
+  assert.match(plans, /Creator Support（月額¥300／年額¥3,600）is a separate option/);
+  assert.match(plans, /Contribution amount/);
   assert.match(template, /for \(let amount = 100; amount <= 10000; amount \+= 100\)/);
   assert.match(template, /option\.textContent = "¥" \+ amount\.toLocaleString/);
-  assert.match(plans, /決済機能は準備中/);
+  assert.match(plans, /Payments coming soon/);
 });
