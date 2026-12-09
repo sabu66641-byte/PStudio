@@ -1,0 +1,68 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const root = path.resolve(__dirname, '..');
+const template = fs.readFileSync(path.join(root, 'templates', 'index.html'), 'utf8');
+
+function sectionBetween(source, startMarker, endMarker) {
+  const start = source.indexOf(startMarker);
+  assert.ok(start >= 0, 'missing section start: ' + startMarker);
+  const end = source.indexOf(endMarker, start + startMarker.length);
+  assert.ok(end > start, 'missing section end: ' + endMarker);
+  return source.slice(start, end);
+}
+
+test('commercial pages never replace the editor or open a purchase surface on startup', () => {
+  const activePages = [...template.matchAll(/<section class="page active" id="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(activePages, ['page-execute']);
+  assert.match(template, /id="menu-plans" onclick="showPage\('plans'\)"/);
+  assert.match(template, /id="menu-support" onclick="showPage\('support'\)"/);
+
+  const plans = sectionBetween(template, 'id="page-plans"', 'id="page-support"');
+  assert.doesNotMatch(plans, /class="[^"]*(?:active|modal|overlay)[^"]*"/i);
+  assert.doesNotMatch(plans, /(?:stripe|checkout\.session|payment-intent|subscribe-now|purchase-now)/i);
+  assert.doesNotMatch(plans, /<button\b|<a\b[^>]*href=/i);
+  assert.match(plans, /オンライン購入は準備中/);
+  assert.match(plans, /購入機能、決済事業者、返金・解約条件/);
+});
+
+test('published plan labels and annual prices match the approved price schedule', () => {
+  const plans = sectionBetween(template, 'id="page-plans"', 'id="page-support"');
+  for (const value of [
+    '¥0', '¥1,000', '年払い ¥12,000 / 年',
+    '¥1,500', '年払い ¥14,400 / 年',
+    '年払い 20% OFF', '年間 ¥3,600 お得',
+    '¥300', '年払い ¥3,600 / 年'
+  ]) assert.ok(plans.includes(value), 'missing approved price text: ' + value);
+  assert.match(plans, /年払い割引なし/);
+});
+
+test('support form is an explicit user-initiated mail draft, not silent server collection', () => {
+  const support = sectionBetween(template, 'id="page-support"', '</main>');
+  assert.match(support, /id="support-contact-form"/);
+  assert.match(support, /name="replyEmail" type="email"[^>]*required/);
+  assert.match(support, /name="message"[^>]*required/);
+  assert.match(support, /メールアプリで送信内容を作成/);
+  assert.match(support, /PStudioのサーバーにフォーム内容は送信・保存されません/);
+  assert.match(support, /mailto:PStudio\.support\.jp@gmail\.com/);
+  assert.match(support, /@b5yw/);
+  assert.match(support, /© 2026 PStudio/);
+  assert.match(support, /第三者のライブラリ、フォント、モデル、音声、サンプル素材/);
+
+  const handler = sectionBetween(template, 'const form = document.getElementById("support-contact-form")', '</script>');
+  assert.match(handler, /event\.preventDefault\(\)/);
+  assert.match(handler, /window\.location\.href = "mailto:PStudio\.support\.jp@gmail\.com/);
+  assert.doesNotMatch(handler, /fetch\(|XMLHttpRequest|navigator\.sendBeacon/);
+});
+
+test('security disclosure points to the current private reporting mailbox', () => {
+  const app = fs.readFileSync(path.join(root, 'app.py'), 'utf8');
+  const policy = fs.readFileSync(path.join(root, 'SECURITY.md'), 'utf8');
+  assert.match(app, /\.well-known\/security\.txt/);
+  assert.match(app, /Contact: mailto:PStudio\.support\.jp@gmail\.com/);
+  assert.match(policy, /PStudio\.support\.jp@gmail\.com/);
+});
