@@ -118,6 +118,24 @@
 .support-footer-note{padding:12px 2px 26px;color:var(--subtle);font-size:11px}
 @media(max-width:700px){.support-grid{grid-template-columns:1fr}.support-card{padding:15px}}
 </style>
+<style id="pricing-page-styles">
+
+.pricing-status{display:inline-flex;align-items:center;margin:0 0 15px;padding:7px 10px;border:1px solid #48515e;border-radius:7px;color:#d9e2ed;font-size:12px}
+.pricing-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
+.pricing-card{min-width:0;display:flex;flex-direction:column;gap:10px;padding:18px}
+.pricing-name{font-size:16px;font-weight:800;letter-spacing:.02em}
+.pricing-price{font-size:30px;font-weight:800;letter-spacing:-.035em;line-height:1.2}
+.pricing-price span{font-size:12px;font-weight:500;color:var(--muted);letter-spacing:0}
+.pricing-annual{font-size:13px;color:#e4e4e7;font-weight:700}
+.pricing-card p{margin:0;color:#c5cfdb;line-height:1.65}
+.pricing-card ul{margin:0;padding-left:19px;color:#c5cfdb;line-height:1.9}
+.pricing-plan-note{margin-top:auto;padding-top:9px;border-top:1px solid var(--line);font-size:11px;color:var(--muted)}
+.pricing-card-featured{border-color:#a1a1aa;box-shadow:inset 0 0 0 1px #a1a1aa22}
+.pricing-discount{color:#f4f4f5;font-size:12px;font-weight:800}
+.pricing-footer-note{margin:14px 0 24px;color:var(--muted);font-size:11px;line-height:1.75}
+@media(max-width:700px){.pricing-grid{grid-template-columns:1fr}.pricing-card{padding:15px}.pricing-price{font-size:27px}}
+
+</style>
 <style id="render-quality-control-styles">
 .render-quality-control{display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;min-width:0}
 .render-quality-label{font-size:9px;color:var(--subtle);white-space:nowrap}
@@ -252,6 +270,7 @@ body.scene-editor-expanded{overflow:hidden}
     <button class="active" id="menu-execute" onclick="showPage('execute')">Editor</button>
     <button id="menu-samples" onclick="showPage('samples')">Examples</button>
     <button id="menu-syntax" onclick="showPage('syntax')">Language Guide</button>
+    <button id="menu-plans" onclick="showPage('plans')">Plans</button>
     <button id="menu-support" onclick="showPage('support')">Support</button>
     <button id="menu-about" onclick="showPage('about')">About ps</button>
   </nav>
@@ -261,7 +280,7 @@ body.scene-editor-expanded{overflow:hidden}
   <button class="mobile-menu" onclick="toggleMobileNav()" aria-expanded="false" aria-controls="mobile-nav">Menu</button>
 </header>
 <div id="mobile-nav" class="visually-hidden" aria-label="Mobile navigation">
- <button class="header-action" onclick="showPage('execute')">Editor</button><button class="header-action" onclick="showPage('samples')">Examples</button><button class="header-action" onclick="showPage('syntax')">Language Guide</button><button class="header-action" onclick="showPage('support')">Support</button><button class="header-action" onclick="showPage('about')">About ps</button>
+ <button class="header-action" onclick="showPage('execute')">Editor</button><button class="header-action" onclick="showPage('samples')">Examples</button><button class="header-action" onclick="showPage('syntax')">Language Guide</button><button class="header-action" onclick="showPage('plans')">Plans</button><button class="header-action" onclick="showPage('support')">Support</button><button class="header-action" onclick="showPage('about')">About ps</button>
 </div>
 <main>
 <section class="page active" id="page-execute" aria-label="PStudio editor">
@@ -885,6 +904,45 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
 
         </section>
 
+
+<section class="page docs-container" id="page-plans" aria-label="PStudio pricing plans">
+  <div class="page-title">PStudio Plans</div>
+  <div class="page-description">開発の基本はFreeで利用できます。Pro・Ultra・Creator Supportは、購入機能の提供開始前に内容と条件を確定して公開します。</div>
+  <div class="pricing-status" role="status">料金プラン決定済み · オンライン購入は準備中</div>
+  <div class="pricing-grid">
+    <article class="about-box pricing-card">
+      <div class="pricing-name">Free</div>
+      <div class="pricing-price">¥0 <span>無料</span></div>
+      <p>PS言語を中心に、PStudioの基本的なゲーム開発機能を利用するためのプランです。</p>
+      <ul><li>基本的な2D・3D制作機能</li><li>PS（.ps）開発環境</li><li>ローカルプロジェクト・アセット管理</li><li>Web向けビルド・基本デバッグ</li></ul>
+      <div class="pricing-plan-note">年払いなし</div>
+    </article>
+    <article class="about-box pricing-card">
+      <div class="pricing-name">Pro</div>
+      <div class="pricing-price">¥1,000 <span>/月</span></div>
+      <div class="pricing-annual">年払い ¥12,000 / 年</div>
+      <p>制作・管理を効率化するための追加機能を提供する予定です。</p>
+      <div class="pricing-plan-note">年払い割引なし</div>
+    </article>
+    <article class="about-box pricing-card pricing-card-featured">
+      <div class="pricing-name">Ultra</div>
+      <div class="pricing-price">¥1,500 <span>/月</span></div>
+      <div class="pricing-annual">年払い ¥14,400 / 年</div>
+      <div class="pricing-discount">年払い 20% OFF · 年間 ¥3,600 お得</div>
+      <p>高負荷な制作や高度なワークフロー向けの上位プランとして設計しています。</p>
+      <div class="pricing-plan-note">月払い合計 ¥18,000 / 年 → 年払い ¥14,400</div>
+    </article>
+    <article class="about-box pricing-card">
+      <div class="pricing-name">Creator Support</div>
+      <div class="pricing-price">¥300 <span>/月</span></div>
+      <div class="pricing-annual">年払い ¥3,600 / 年</div>
+      <p>PStudioの継続的な開発を支援するためのプランです。</p>
+      <div class="pricing-plan-note">年払い割引なし</div>
+    </article>
+  </div>
+  <p class="pricing-footer-note">表示価格は税込・税別の確定表示ではありません。購入機能、決済事業者、返金・解約条件、利用規約および法定表示の確認が完了するまでは購入できません。年払いの金額は12か月分を一括で支払う想定です。</p>
+</section>
+
 <section class="page docs-container" id="page-support" aria-label="PStudio support and legal information">
   <div class="page-title">サポート・お問い合わせ</div>
   <div class="page-description">PStudioについての質問、不具合報告、セキュリティに関する連絡はこちらからお送りください。</div>
@@ -933,7 +991,7 @@ set_2d_light(480, 270, 180, "#ffe2b0", 1.2)</pre>
         <p><strong>© 2026 PStudio. All rights reserved.</strong></p>
         <p>PStudioのオリジナルコード、名称、ロゴ、文章およびデザインに関する権利は、それぞれの権利者に帰属します。</p>
         <p>この表記だけで、PStudio全体に対する再配布・改変などの包括的な利用許諾が付与されるものではありません。第三者のライブラリ、フォント、モデル、音声、サンプル素材は、それぞれの権利者が定めるライセンス条件に従います。</p>
-        <p>Pro・Ultra・Creator Supportの料金プランは検討中であり、現時点でこのサイトから有料プランを購入することはできません。</p>
+        <p>料金プランは「Plans」ページに掲載しています。価格設計は決定済みですが、現時点でこのサイトから有料プランを購入することはできません。</p>
         <p class="support-note">正式な利用規約、プライバシーポリシー、データ保存・削除方針、第三者ライセンス一覧は、有料機能を提供する前に実際の運用内容と照合して公開する必要があります。</p>
       </section>
     </div>
