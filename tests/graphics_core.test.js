@@ -481,6 +481,10 @@ test('Resource Core freezes resource mutations while an asynchronous restore sou
     { initialData: new Uint8Array([1, 2, 3, 4]), getRecoveryData: () => new Promise(resolve => { resolveSource = resolve; }) }
   );
   const resource = core.get('resource.locked');
+  await assert.rejects(
+    resource.prepareRehydrate(replacement),
+    error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNMANAGED'
+  );
   const pending = core.prepareRehydrateGPU(replacement);
   await Promise.resolve();
   await assert.throws(
