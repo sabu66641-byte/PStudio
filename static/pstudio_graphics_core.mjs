@@ -155,6 +155,24 @@ export function createPStudioGraphicsCore(options={}) {
     if (!nextRuntime || typeof nextRuntime.createResource !== 'function') throw new TypeError('A replacement GPU runtime with createResource() is required.');
     if (nextRuntime === gpuRuntime) throw new TypeError('GPU recovery requires a fresh replacement runtime; the active runtime cannot be staged transactionally.');
 
+    if (compute.stats().inFlight > 0) {
+      throw new PStudioGraphicsError('Cannot recover the GPU backend while compute dispatches are in flight.', { code: 'PSTUDIO_GRAPHICS_COMPUTE_IN_FLIGHT' });
+    }
+    const acquiredLocks = [];
+    try {
+      compute.setPaused(true);
+      acquiredLocks.push(() => compute.setPaused(false));
+      lighting.setRecoveryLocked(true);
+      acquiredLocks.push(() => lighting.setRecoveryLocked(false));
+      clusteredLighting.setRecoveryLocked(true);
+      acquiredLocks.push(() => clusteredLighting.setRecoveryLocked(false));
+    } catch (error) {
+      for (const unlock of acquiredLocks.reverse()) {
+        try { unlock(); } catch (_) {}
+      }
+      throw error;
+    }
+
     recoveryInProgress = true;
     const previousRuntime = gpuRuntime;
     let shaderTransaction = null;
@@ -273,6 +291,9 @@ export function createPStudioGraphicsCore(options={}) {
       });
     } finally {
       recoveryInProgress = false;
+      for (const unlock of acquiredLocks.reverse()) {
+        try { unlock(); } catch (_) {}
+      }
     }
   }
   function buildSceneDrawList(sceneId, drawOptions={}) {
@@ -281,6 +302,7 @@ export function createPStudioGraphicsCore(options={}) {
   }
   function submitScene(sceneId, frameInput={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
+    if (recoveryInProgress) throw new PStudioGraphicsError('Scene submission is paused during GPU backend recovery.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_BUSY' });
     return submitPStudioScene(api, sceneId, frameInput);
   }
   function assertSceneAssetImportSupported(result) {
