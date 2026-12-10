@@ -814,6 +814,8 @@ test('TSL CSM refreshes shadow cascades when camera position or orientation chan
   camera.position.set(0, 3, 8);
   camera.lookAt(0, 0, 0);
   const legacyLight = new THREE.DirectionalLight(0xffffff, 2);
+  legacyLight.position.set(0, 4, 0);
+  legacyLight.target.position.set(0, 0, 0);
   legacyLight.castShadow = true;
   scene.add(legacyLight, legacyLight.target);
 
