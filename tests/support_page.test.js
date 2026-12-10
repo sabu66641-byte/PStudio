@@ -172,7 +172,7 @@ test("one-time support is a separate compact section, not a fifth pricing-grid c
 });
 
 test("pricing selectors use the Backup and language picker chevron geometry", () => {
-  const backup = template.match(/class="project-backup-trigger"[\s\S]{0,300}?<svg class="ui-chevron"[\s\S]{0,160}?<\/svg>/);
+  const backup = template.match(/class="[^"]*\bproject-backup-trigger\b[^"]*"[\s\S]{0,300}?<svg class="ui-chevron"[\s\S]{0,160}?<\/svg>/);
   const language = template.match(/class="language-picker-trigger"[\s\S]{0,300}?<svg class="ui-chevron"[\s\S]{0,160}?<\/svg>/);
   const donation = template.match(/class="pricing-donation-select-wrap"[\s\S]{0,300}?<svg class="ui-chevron"[\s\S]{0,160}?<\/svg>/);
   assert.ok(backup && language && donation, "all three controls must use the shared UI chevron");
