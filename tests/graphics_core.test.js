@@ -8,6 +8,7 @@ const {createPStudioGraphicsResourceCore}=require('../static/pstudio_graphics_re
 const {createPStudioGraphicsShaderCore}=require('../static/pstudio_graphics_shader_core.mjs');
 const {createPStudioGraphicsComputeCore}=require('../static/pstudio_graphics_compute_core.mjs');
 const {createPStudioGraphicsLightingCore}=require('../static/pstudio_graphics_lighting_core.mjs');
+const {createPStudioGraphicsClusteredLightingCore}=require('../static/pstudio_graphics_clustered_lighting_core.mjs');
 const {createPStudioGraphicsCore}=require('../static/pstudio_graphics_core.mjs');
 
 test('Scene/View/Material/Resource and command contracts validate PStudio-owned data',()=>{
@@ -628,4 +629,52 @@ test('Graphics Core rolls back on a replacement clustered-lighting upload refusa
   assert.equal(candidate.state.disposed, 1);
   assert.equal(core.clusteredLighting.stats().configured, true);
   core.dispose();
+});
+
+
+test('Lighting Core and Clustered Lighting Core reject recovery locks while uploads are in flight', async () => {
+  let finishLighting;
+  const lighting = createPStudioGraphicsLightingCore({
+    uploadSnapshot: () => new Promise(resolve => { finishLighting = resolve; })
+  });
+  lighting.set({ id: 'sun', type: 'directional', direction: [0, -1, 0] });
+  const lightingUpload = lighting.upload();
+  await Promise.resolve();
+  assert.equal(lighting.stats().uploadsInFlight, 1);
+  assert.throws(
+    () => lighting.setRecoveryLocked(true),
+    error => error.code === 'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_IN_FLIGHT'
+  );
+  finishLighting(true);
+  await lightingUpload;
+  lighting.setRecoveryLocked(true);
+  await assert.rejects(
+    lighting.upload(),
+    error => error.code === 'PSTUDIO_GRAPHICS_LIGHTING_RECOVERY_BUSY'
+  );
+  lighting.setRecoveryLocked(false);
+  lighting.dispose();
+
+  let finishCluster;
+  const clustered = createPStudioGraphicsClusteredLightingCore({
+    uploadSnapshot: () => new Promise(resolve => { finishCluster = resolve; })
+  });
+  clustered.configure({ tilesX: 1, tilesY: 1, tilesZ: 1 });
+  clustered.setCluster(0, [0]);
+  const clusterUpload = clustered.upload();
+  await Promise.resolve();
+  assert.equal(clustered.stats().uploadsInFlight, 1);
+  assert.throws(
+    () => clustered.setRecoveryLocked(true),
+    error => error.code === 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_UPLOAD_IN_FLIGHT'
+  );
+  finishCluster(true);
+  await clusterUpload;
+  clustered.setRecoveryLocked(true);
+  await assert.rejects(
+    clustered.upload(),
+    error => error.code === 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY'
+  );
+  clustered.setRecoveryLocked(false);
+  clustered.dispose();
 });
