@@ -130,6 +130,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
 
       const initialDataShadow = keepCpuCopy ? copyBytes(inputData) : null;
       const writeHistory = keepCpuCopy ? [] : null;
+      const recoveryDataIncludesWrites = config.recoveryDataIncludesWrites === true;
       let retainedCpuBytes = initialDataShadow?.byteLength || 0;
       let hasUnretainedWrites = false;
       let resourceBackend = creationBackend;
@@ -161,6 +162,12 @@ export function createPStudioGraphicsResourceCore(options = {}) {
       const resolveRecoveryInitialData = async () => {
         if (keepCpuCopy) return initialDataShadow ? new Uint8Array(initialDataShadow) : undefined;
         if (recoveryDataProvider) {
+          if (hasUnretainedWrites && !recoveryDataIncludesWrites) {
+            throw new PStudioGraphicsError('GPU resource has post-creation writes that its recovery-data provider does not declare as authoritative.', {
+              code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_RECOVERY_WRITES_UNTRACKED',
+              details: { id: resourceDescriptor.id }
+            });
+          }
           const data = await recoveryDataProvider(resourceDescriptor);
           if (initialDataWasProvided && data == null) {
             throw new PStudioGraphicsError('GPU recovery data provider returned no data for an initialized resource.', {
