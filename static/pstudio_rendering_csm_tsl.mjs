@@ -12,13 +12,21 @@ function copyColor(source, fallback = 0xffffff) {
 }
 
 function readProjection(camera) {
+  // CSM split frustums depend on both the projection and the camera world
+  // transform. Updating only when lens parameters change leaves cascades
+  // behind when the player moves or turns the camera.
+  camera.updateMatrixWorld?.(true);
+  const projectionMatrix = camera.projectionMatrix?.elements || [];
+  const worldMatrix = camera.matrixWorld?.elements || [];
   return [
     camera.near, camera.far, camera.zoom,
     camera.fov, camera.aspect,
     camera.left, camera.right, camera.top, camera.bottom,
     camera.view?.enabled ? 1 : 0,
     camera.view?.offsetX, camera.view?.offsetY,
-    camera.view?.width, camera.view?.height
+    camera.view?.width, camera.view?.height,
+    ...projectionMatrix,
+    ...worldMatrix
   ].map(value => Number.isFinite(Number(value)) ? Number(value) : null);
 }
 
