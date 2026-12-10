@@ -55,11 +55,12 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
         }, {
           initialData: bytes,
           getRecoveryData: () => {
-            const current = geometry.get(geometryId);
-            if (!current || current.descriptor.revision !== descriptor.revision || !current.attributes[semantic]) {
+            if (geometry.describe(geometryId)?.revision !== descriptor.revision) {
               throw new Error("Geometry source changed before GPU buffer recovery: " + geometryId + "/" + semantic);
             }
-            return alignedBytes(current.attributes[semantic].data);
+            const currentAttribute = geometryLease.getAttribute(semantic);
+            if (!currentAttribute) throw new Error("Geometry recovery attribute is unavailable: " + semantic);
+            return alignedBytes(currentAttribute);
           }
         });
         createdIds.push(id);
@@ -80,11 +81,12 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
         }, {
           initialData: bytes,
           getRecoveryData: () => {
-            const current = geometry.get(geometryId);
-            if (!current || current.descriptor.revision !== descriptor.revision || !current.indices) {
+            if (geometry.describe(geometryId)?.revision !== descriptor.revision) {
               throw new Error("Geometry index source changed before GPU buffer recovery: " + geometryId);
             }
-            return alignedBytes(current.indices);
+            const currentIndices = geometryLease.getIndices();
+            if (!currentIndices) throw new Error("Geometry index recovery data is unavailable: " + geometryId);
+            return alignedBytes(currentIndices);
           }
         });
         createdIds.push(id);
@@ -109,11 +111,11 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
           }, {
             initialData: bytes,
             getRecoveryData: () => {
-              const current = geometry.get(geometryId);
-              const currentData = current?.morphTargets?.[targetIndex]?.attributes?.[semantic];
-              if (!current || current.descriptor.revision !== descriptor.revision || !currentData) {
+              if (geometry.describe(geometryId)?.revision !== descriptor.revision) {
                 throw new Error("Geometry morph source changed before GPU buffer recovery: " + geometryId + "/" + targetIndex + "/" + semantic);
               }
+              const currentData = geometryLease.getMorphAttribute(targetIndex, semantic);
+              if (!currentData) throw new Error("Geometry morph recovery data is unavailable: " + targetIndex + "/" + semantic);
               return alignedBytes(currentData);
             }
           });
