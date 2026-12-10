@@ -219,3 +219,25 @@ test('persistent rendering uniform updates survive staged GPU resource recovery'
   uniforms.dispose();
   resources.dispose({ force: true });
 });
+
+
+test('rendering uniform-set disposal remains retryable when the Resource Core is recovery-locked', async () => {
+  const backend = name => ({
+    createResource(descriptor, config) {
+      return { handle: { id: descriptor.id, owner: name, bytes: new Uint8Array(config.initialData) }, dispose() { return true; } };
+    },
+    destroyResource() { return true; }
+  });
+  const resources = createPStudioGraphicsResourceCore({ backend: backend('old'), cpuBudgetBytes: 1024 * 1024, gpuBudgetBytes: 1024 * 1024 });
+  const uniforms = await rendering.createPStudioRenderingUniformSet({ resources }, { prefix: 'test.uniforms.dispose-lock' });
+  const transaction = await resources.prepareRehydrateGPU(backend('replacement'));
+  assert.throws(
+    () => uniforms.dispose(),
+    error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
+  );
+  assert.equal(uniforms.disposed, false);
+  assert.equal(transaction.rollback(), true);
+  assert.equal(uniforms.dispose(), true);
+  assert.equal(resources.stats().resourceCount, 0);
+  resources.dispose();
+});
