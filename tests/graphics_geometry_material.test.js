@@ -71,11 +71,18 @@ test("Geometry Core rejects malformed vertex streams, out-of-range indices and o
 test("Geometry Uploader creates aligned GPU buffers and releases them transactionally", async () => {
   const geometry = createPStudioGraphicsGeometryCore();
   geometry.register(triangleGeometry());
-  let created = 0, destroyed = 0;
+  let created = 0, destroyed = 0, recoverySources = 0;
   const backend = {
     createResource: async (descriptor, config) => {
       created += 1;
       assert.equal(config.initialData.byteLength % 4, 0);
+      assert.equal(typeof config.getRecoveryData, "function");
+      assert.deepEqual(
+        Array.from(config.getRecoveryData()),
+        Array.from(config.initialData),
+        "each uploaded GPU buffer must be restorable from Geometry Core CPU ownership"
+      );
+      recoverySources += 1;
       return {
         handle: { id: descriptor.id, byteLength: config.initialData.byteLength },
         dispose: () => { destroyed += 1; }
@@ -95,6 +102,7 @@ test("Geometry Uploader creates aligned GPU buffers and releases them transactio
   assert.ok(first.morphTargets[0].attributes.position.buffer);
   assert.equal(uploader.stats().uploadCount, 1);
   assert.equal(created, 5);
+  assert.equal(recoverySources, 5);
   const uploadLease = uploader.retain("geo.triangle");
   assert.ok(uploadLease);
   assert.throws(() => uploader.release("geo.triangle"), /draw list retains/);
