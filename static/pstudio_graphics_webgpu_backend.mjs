@@ -244,6 +244,22 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
     renderPipelineDescriptors.set(String(id), { ...descriptor, vertex: { ...vertex }, ...(fragment ? { fragment: { ...fragment } } : {}) });
     return pipeline;
   }
+  function destroyComputePipeline(id, expected = null) {
+    const key = String(id);
+    const current = computePipelines.get(key);
+    if (!current || (expected && current !== expected)) return false;
+    computePipelines.delete(key);
+    computePipelineDescriptors.delete(key);
+    return true;
+  }
+  function destroyRenderPipeline(id, expected = null) {
+    const key = String(id);
+    const current = renderPipelines.get(key);
+    if (!current || (expected && current !== expected)) return false;
+    renderPipelines.delete(key);
+    renderPipelineDescriptors.delete(key);
+    return true;
+  }
   function dispatchCompute({ kernel, groups, resources: bindings = {}, parameters = {} }) {
     assertDevice();
     const id = String(kernel.shaderId || kernel.id);
@@ -408,7 +424,7 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
   const api = Object.freeze({
     kind: 'pstudio-webgpu-graphics-backend', backend: 'webgpu', initialize, render, resize, dispose, waitIdle, getCapabilities,
     createResource, destroyResource, writeResource, recreateResource, compileShader, createComputePipeline, createRenderPipeline,
-    dispatchCompute, uploadLightingSnapshot, uploadClusteredLightingSnapshot, beginGraph, barrier, beginPass, endPass, endGraph, abortGraph,
+    destroyComputePipeline, destroyRenderPipeline, dispatchCompute, uploadLightingSnapshot, uploadClusteredLightingSnapshot, beginGraph, barrier, beginPass, endPass, endGraph, abortGraph,
     executeRenderGraph, getCommandEncoder: () => commandEncoder, getCurrentSurfaceTexture, getCurrentSurfaceView, rehydratePipelines,
     get device() { return device; }, get adapter() { return adapter; }, get context() { return context; }, get canvas() { return canvas; }, get deviceLost() { return deviceLost; }, get lost() { return lost; },
     stats: () => Object.freeze({ resourceCount: resources.size, shaderCount: shaderModules.size, computePipelineCount: computePipelines.size, renderPipelineCount: renderPipelines.size, clusteredLightingBuffers: clusteredBuffers ? 2 : 0, graph: Object.freeze({ ...graphStats }), lost, deviceLossInfo, disposed })
