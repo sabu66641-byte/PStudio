@@ -405,6 +405,7 @@ test('GPU Resource Core refuses to claim recovery when mutable buffer data has n
     error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_RECOVERY_DATA_UNAVAILABLE'
   );
   assert.strictEqual(initialized.handle, initializedHandle);
+  assert.equal(core.remove('buffer.initialized'), true);
 
   const mutable = await core.createGPU(
     { id: 'buffer.mutable', type: 'buffer', estimatedBytes: 4 },
@@ -491,8 +492,8 @@ test('Resource Core freezes resource mutations while an asynchronous restore sou
     () => core.remove('resource.locked'),
     error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
   );
-  await assert.throws(
-    () => core.createGPU({ id: 'resource.racing', type: 'buffer', estimatedBytes: 4 }, {}),
+  await assert.rejects(
+    core.createGPU({ id: 'resource.racing', type: 'buffer', estimatedBytes: 4 }, {}),
     error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
   );
   await assert.throws(
@@ -574,8 +575,8 @@ test('Graphics Core quiesces compute, lighting, clustered lighting and scene sub
   assert.equal(core.compute.stats().paused, true);
   assert.equal(core.lighting.stats().recoveryLocked, true);
   assert.equal(core.clusteredLighting.stats().recoveryLocked, true);
-  assert.throws(
-    () => core.compute.dispatch('kernel.paused'),
+  await assert.rejects(
+    core.compute.dispatch('kernel.paused'),
     error => error.code === 'PSTUDIO_GRAPHICS_COMPUTE_RECOVERY_BUSY'
   );
   assert.throws(
