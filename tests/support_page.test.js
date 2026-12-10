@@ -183,7 +183,7 @@ test("pricing selectors use the Backup and language picker chevron geometry", ()
 });
 
 test("native select controls share the global keyboard-visible focus treatment", () => {
-  const baseStyle = template.match(/<style>([\\s\\S]*?)<\\/style>/)?.[1] || "";
+  const baseStyle = template.match(/<style>([\s\S]*?)<\/style>/)?.[1] || "";
   assert.match(baseStyle, /button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible/);
   assert.match(baseStyle, /outline:2px solid #f4f4f5;outline-offset:2px/);
 });
