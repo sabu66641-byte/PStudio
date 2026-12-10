@@ -66,7 +66,7 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
         const lease = resources.retain(id);
         bufferLeases.push(lease);
         bufferViews[semantic] = Object.freeze({
-          resourceId: id, buffer: lease.value.handle, byteLength: attribute.data.byteLength,
+          resourceId: id, get buffer() { return lease.value.handle; }, byteLength: attribute.data.byteLength,
           arrayType: attribute.data.constructor.name, itemSize: attribute.itemSize,
           vertexFormat: attribute.vertexFormat
         });
@@ -91,7 +91,7 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
         const lease = resources.retain(id);
         bufferLeases.push(lease);
         indexBuffer = Object.freeze({
-          resourceId: id, buffer: lease.value.handle, byteLength: payload.indices.byteLength,
+          resourceId: id, get buffer() { return lease.value.handle; }, byteLength: payload.indices.byteLength,
           format: payload.indices instanceof Uint32Array ? "uint32" : "uint16"
         });
       }
@@ -121,7 +121,7 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
           const lease = resources.retain(id);
           bufferLeases.push(lease);
           attributes[semantic] = Object.freeze({
-            resourceId: id, buffer: lease.value.handle, byteLength: data.byteLength,
+            resourceId: id, get buffer() { return lease.value.handle; }, byteLength: data.byteLength,
             arrayType: data.constructor.name
           });
         }
