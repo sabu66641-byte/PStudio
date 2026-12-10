@@ -82,3 +82,14 @@ test('large Scene synchronization stress preserves transforms and Entity cardina
   assert.equal(ecs.stats().entityCount, 400);
   assert.equal(ecs.getEntityForSceneObject('object-10'), null);
 });
+
+test('game frame reuses owner and physics lookup maps instead of rebuilding them per tick', () => {
+  const engine = read('static/pstudio_engine.js');
+  assert.match(engine, /const ownerLookupScratch = new Map\(\)/);
+  assert.match(engine, /const physicsCommandsScratch = new Map\(\)/);
+  assert.match(engine, /ownerLookupScratch\.clear\(\)/);
+  assert.match(engine, /ownerLookupScratch\.set\(String\(item\.id\),item\)/);
+  assert.match(engine, /physicsCommandsScratch\.clear\(\)/);
+  assert.match(engine, /physicsCommandsScratch\.set\(id,draws\)/);
+  assert.doesNotMatch(engine, /\(sceneObjects\|\|\[\]\)\.find\(item=>String\(item\.id\)===String\(ownerId\)\)/);
+});
