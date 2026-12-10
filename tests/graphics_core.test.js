@@ -226,6 +226,10 @@ function makeRecoveryRuntime(name, options = {}) {
       state.lastWrite = { id: resource.id, offset, data: Array.from(data) };
       return true;
     },
+    async dispatchCompute(input) {
+      if (options.dispatchCompute) return options.dispatchCompute(input);
+      return true;
+    },
     destroyResource(resource) {
       resource.destroyed = true;
       resources.delete(resource.id);
@@ -256,11 +260,11 @@ function makeRecoveryRuntime(name, options = {}) {
     },
     async uploadLightingSnapshot(snapshot) {
       state.lightingRevision = snapshot.revision;
-      return { revision: snapshot.revision };
+      return options.failLighting ? false : { revision: snapshot.revision };
     },
     async uploadClusteredLightingSnapshot(snapshot) {
       state.clusterRevision = snapshot.revision;
-      return { revision: snapshot.revision };
+      return options.failClusteredLighting ? false : { revision: snapshot.revision };
     },
     async dispose() { state.disposed += 1; return true; }
   };
@@ -522,5 +526,106 @@ test('Shader Core freezes source and compilation mutations during staged replace
   const staged = await stagedPromise;
   assert.equal(staged.rollback(), true);
   core.register({ id: 'shader.after', stage: 'fragment', language: 'wgsl', source: 'after recovery' });
+  core.dispose();
+});
+
+
+test('Graphics Core rejects recovery while compute is in flight and keeps the old runtime active', async () => {
+  let finishDispatch;
+  const oldRuntime = makeRecoveryRuntime('old', {
+    dispatchCompute: () => new Promise(resolve => { finishDispatch = resolve; })
+  });
+  const core = makeRecoveryCore(oldRuntime);
+  core.compute.register({ id: 'kernel.running', shaderId: 'kernel.running', workgroupSize: [1, 1, 1] });
+  const pendingDispatch = core.compute.dispatch('kernel.running');
+  await Promise.resolve();
+  assert.equal(core.compute.stats().inFlight, 1);
+  const candidate = makeRecoveryRuntime('replacement');
+  await assert.rejects(
+    core.recoverGPUBackend(candidate),
+    error => error.code === 'PSTUDIO_GRAPHICS_COMPUTE_IN_FLIGHT'
+  );
+  assert.strictEqual(core.gpuRuntime, oldRuntime);
+  assert.equal(candidate.state.initialized, 0);
+  finishDispatch(true);
+  assert.equal(await pendingDispatch, true);
+  core.dispose();
+});
+
+test('Graphics Core quiesces compute, lighting, clustered lighting and scene submissions during recovery', async () => {
+  const oldRuntime = makeRecoveryRuntime('old');
+  const core = makeRecoveryCore(oldRuntime);
+  core.compute.register({ id: 'kernel.paused', shaderId: 'kernel.paused', workgroupSize: [1, 1, 1] });
+  core.lighting.set({ id: 'sun', type: 'directional', intensity: 2, direction: [0, -1, 0] });
+  core.clusteredLighting.configure({ tilesX: 1, tilesY: 1, tilesZ: 1 });
+  core.clusteredLighting.setCluster(0, [0]);
+
+  let finishInitialization;
+  const candidate = makeRecoveryRuntime('replacement');
+  candidate.initialize = () => new Promise(resolve => { finishInitialization = resolve; });
+  const recovery = core.recoverGPUBackend(candidate);
+  await Promise.resolve();
+
+  assert.equal(core.compute.stats().paused, true);
+  assert.equal(core.lighting.stats().recoveryLocked, true);
+  assert.equal(core.clusteredLighting.stats().recoveryLocked, true);
+  assert.throws(
+    () => core.compute.dispatch('kernel.paused'),
+    error => error.code === 'PSTUDIO_GRAPHICS_COMPUTE_RECOVERY_BUSY'
+  );
+  assert.throws(
+    () => core.lighting.set({ id: 'late', type: 'point', position: [0, 1, 0], range: 5 }),
+    error => error.code === 'PSTUDIO_GRAPHICS_LIGHTING_RECOVERY_BUSY'
+  );
+  assert.throws(
+    () => core.clusteredLighting.setCluster(0, [1]),
+    error => error.code === 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY'
+  );
+  assert.throws(
+    () => core.submitScene('scene.during-recovery'),
+    error => error.code === 'PSTUDIO_GRAPHICS_RECOVERY_BUSY'
+  );
+  assert.throws(
+    () => core.dispose(),
+    error => error.code === 'PSTUDIO_GRAPHICS_RECOVERY_BUSY'
+  );
+
+  finishInitialization({ state: 'ready' });
+  const result = await recovery;
+  assert.equal(result.success, true);
+  assert.equal(core.compute.stats().paused, false);
+  assert.equal(core.lighting.stats().recoveryLocked, false);
+  assert.equal(core.clusteredLighting.stats().recoveryLocked, false);
+  core.dispose();
+});
+
+test('Graphics Core rolls back on a replacement lighting upload refusal', async () => {
+  const oldRuntime = makeRecoveryRuntime('old');
+  const core = makeRecoveryCore(oldRuntime);
+  core.lighting.set({ id: 'sun', type: 'directional', intensity: 2, direction: [0, -1, 0] });
+  const candidate = makeRecoveryRuntime('replacement', { failLighting: true });
+  await assert.rejects(
+    core.recoverGPUBackend(candidate),
+    error => error.code === 'PSTUDIO_GRAPHICS_RECOVERY_FAILED'
+  );
+  assert.strictEqual(core.gpuRuntime, oldRuntime);
+  assert.equal(candidate.state.disposed, 1);
+  assert.equal(core.lighting.stats().lightCount, 1);
+  core.dispose();
+});
+
+test('Graphics Core rolls back on a replacement clustered-lighting upload refusal', async () => {
+  const oldRuntime = makeRecoveryRuntime('old');
+  const core = makeRecoveryCore(oldRuntime);
+  core.clusteredLighting.configure({ tilesX: 1, tilesY: 1, tilesZ: 1 });
+  core.clusteredLighting.setCluster(0, [0]);
+  const candidate = makeRecoveryRuntime('replacement', { failClusteredLighting: true });
+  await assert.rejects(
+    core.recoverGPUBackend(candidate),
+    error => error.code === 'PSTUDIO_GRAPHICS_RECOVERY_FAILED'
+  );
+  assert.strictEqual(core.gpuRuntime, oldRuntime);
+  assert.equal(candidate.state.disposed, 1);
+  assert.equal(core.clusteredLighting.stats().configured, true);
   core.dispose();
 });
