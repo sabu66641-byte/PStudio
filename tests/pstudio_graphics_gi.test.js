@@ -41,3 +41,24 @@ test('PStudio SH multi-bounce solver rejects invalid probe fields and caps energ
   assert.equal(result.diagnostics.bounceCount, 4);
   assert.equal(result.diagnostics.bounceEnergy, 0.5);
 });
+
+
+test('SH probe diffusion remains finite when world coordinates and radii approach numeric limits', async () => {
+  const { solvePStudioSHMultiBounce, evaluatePStudioSHIrradiance } = await import('../static/pstudio_graphics_gi.mjs');
+  const coefficients = new Array(27).fill(0);
+  coefficients[0] = 1;
+  const result = solvePStudioSHMultiBounce({
+    probes: [
+      { position: [1e308, 0, 0], coefficients, albedo: [0.8, 0.8, 0.8] },
+      { position: [-1e308, 0, 0], coefficients: new Array(27).fill(0), albedo: [0.8, 0.8, 0.8] }
+    ],
+    bounces: 4,
+    bounceEnergy: 0.5,
+    radius: 1e308
+  });
+  assert.ok(result.probes.every(probe => probe.coefficients.every(Number.isFinite)));
+  assert.throws(
+    () => evaluatePStudioSHIrradiance(coefficients, [1e308, 1e308, 1e308]),
+    /finite and non-zero/
+  );
+});
