@@ -52,7 +52,16 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
         await resources.createGPU({
           id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
           usage: ["vertex", "copy-dst"], metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic }
-        }, { initialData: bytes });
+        }, {
+          initialData: bytes,
+          getRecoveryData: () => {
+            const current = geometry.get(geometryId);
+            if (!current || current.descriptor.revision !== descriptor.revision || !current.attributes[semantic]) {
+              throw new Error("Geometry source changed before GPU buffer recovery: " + geometryId + "/" + semantic);
+            }
+            return alignedBytes(current.attributes[semantic].data);
+          }
+        });
         createdIds.push(id);
         const lease = resources.retain(id);
         bufferLeases.push(lease);
@@ -68,7 +77,16 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
         await resources.createGPU({
           id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
           usage: ["index", "copy-dst"], metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic: "index" }
-        }, { initialData: bytes });
+        }, {
+          initialData: bytes,
+          getRecoveryData: () => {
+            const current = geometry.get(geometryId);
+            if (!current || current.descriptor.revision !== descriptor.revision || !current.indices) {
+              throw new Error("Geometry index source changed before GPU buffer recovery: " + geometryId);
+            }
+            return alignedBytes(current.indices);
+          }
+        });
         createdIds.push(id);
         const lease = resources.retain(id);
         bufferLeases.push(lease);
@@ -88,7 +106,17 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
             id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
             usage: ["vertex", "copy-dst"],
             metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic: "morph." + targetIndex + "." + semantic, morphTarget: target.name }
-          }, { initialData: bytes });
+          }, {
+            initialData: bytes,
+            getRecoveryData: () => {
+              const current = geometry.get(geometryId);
+              const currentData = current?.morphTargets?.[targetIndex]?.attributes?.[semantic];
+              if (!current || current.descriptor.revision !== descriptor.revision || !currentData) {
+                throw new Error("Geometry morph source changed before GPU buffer recovery: " + geometryId + "/" + targetIndex + "/" + semantic);
+              }
+              return alignedBytes(currentData);
+            }
+          });
           createdIds.push(id);
           const lease = resources.retain(id);
           bufferLeases.push(lease);
