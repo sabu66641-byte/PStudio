@@ -475,14 +475,23 @@ test('Resource Core freezes resource mutations while an asynchronous restore sou
     { id: 'resource.locked', type: 'buffer', estimatedBytes: 4 },
     { initialData: new Uint8Array([1, 2, 3, 4]), getRecoveryData: () => new Promise(resolve => { resolveSource = resolve; }) }
   );
+  const resource = core.get('resource.locked');
   const pending = core.prepareRehydrateGPU(replacement);
   await Promise.resolve();
-  await assert.rejects(
-    core.remove('resource.locked'),
+  await assert.throws(
+    () => core.remove('resource.locked'),
     error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
   );
-  await assert.rejects(
-    core.createGPU({ id: 'resource.racing', type: 'buffer', estimatedBytes: 4 }, {}),
+  await assert.throws(
+    () => core.createGPU({ id: 'resource.racing', type: 'buffer', estimatedBytes: 4 }, {}),
+    error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
+  );
+  await assert.throws(
+    () => resource.write(new Uint8Array([5, 5, 5, 5])),
+    error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
+  );
+  assert.throws(
+    () => resource.dispose(),
     error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
   );
   resolveSource(new Uint8Array([4, 3, 2, 1]));
