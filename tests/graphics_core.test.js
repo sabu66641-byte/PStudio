@@ -82,3 +82,270 @@ test('Shader Core discards late compiler results after variant invalidation',asy
   await assert.rejects(pending,error=>error.code==='PSTUDIO_GRAPHICS_SHADER_INVALIDATED');
   assert.equal(disposed,1);core.dispose();
 });
+
+
+test('Resource Core stages retained GPU writes and rolls back without touching active resources', async () => {
+  const calls = [];
+  function backend(name) {
+    return {
+      name,
+      createResource(descriptor, config = {}) {
+        const resource = { id: descriptor.id, owner: name, initialData: config.initialData || null, destroyed: false };
+        calls.push([name, 'create', descriptor.id]);
+        return resource;
+      },
+      writeResource(resource, data, offset) {
+        calls.push([name, 'write', resource.id, offset, Array.from(data)]);
+      },
+      destroyResource(resource) {
+        resource.destroyed = true;
+        calls.push([name, 'destroy', resource.id]);
+        return true;
+      }
+    };
+  }
+  const original = backend('original');
+  const replacement = backend('replacement');
+  const core = createPStudioGraphicsResourceCore({ backend: original });
+  const resource = await core.createGPU(
+    { id: 'buffer.retained', type: 'buffer', estimatedBytes: 4, size: 4 },
+    { retainCpuCopy: true, initialData: new Uint8Array([1, 2, 3, 4]) }
+  );
+  const originalHandle = resource.handle;
+  resource.write(new Uint8Array([9, 8, 7, 6]), 0);
+
+  const staged = await core.prepareRehydrateGPU(replacement);
+  assert.equal(staged.requested, 1);
+  assert.equal(staged.restored, 1);
+  assert.strictEqual(resource.handle, originalHandle);
+  assert.equal(originalHandle.destroyed, false);
+  assert.ok(calls.some(call => call[0] === 'replacement' && call[1] === 'write' && call[4].join(',') === '9,8,7,6'));
+
+  assert.equal(staged.rollback(), true);
+  assert.strictEqual(resource.handle, originalHandle);
+  assert.equal(originalHandle.destroyed, false);
+  assert.ok(calls.some(call => call[0] === 'replacement' && call[1] === 'destroy'));
+  core.dispose({ force: true });
+});
+
+test('Resource Core keeps O(1) CPU/GPU byte counters coherent through register, remove, trim and dispose', () => {
+  const core = createPStudioGraphicsResourceCore({ cpuBudgetBytes: 1000, gpuBudgetBytes: 1000 });
+  core.register({ id: 'cpu.a', type: 'buffer', domain: 'cpu', estimatedBytes: 120 }, {});
+  core.register({ id: 'cpu.b', type: 'buffer', domain: 'cpu', estimatedBytes: 80 }, {});
+  core.register({ id: 'gpu.a', type: 'texture', domain: 'gpu', estimatedBytes: 256 }, {});
+  assert.equal(core.stats().cpuBytes, 200);
+  assert.equal(core.stats().gpuBytes, 256);
+  assert.equal(core.remove('cpu.a'), true);
+  assert.equal(core.stats().cpuBytes, 80);
+  assert.equal(core.trim('gpu', 0), 1);
+  assert.equal(core.stats().gpuBytes, 0);
+  assert.equal(core.stats().cpuBytes, 80);
+  assert.equal(core.dispose(), true);
+  assert.equal(core.stats().cpuBytes, 0);
+  assert.equal(core.stats().gpuBytes, 0);
+});
+
+test('Shader Core stages new variants without replacing active handles until commit', async () => {
+  const oldHandles = [];
+  const newHandles = [];
+  const core = createPStudioGraphicsShaderCore({
+    compile: async ({ descriptor }) => {
+      const handle = { id: 'old:' + descriptor.id, dispose() { oldHandles.push(this.id); } };
+      return handle;
+    }
+  });
+  core.register({ id: 'shader.vertex', stage: 'vertex', language: 'wgsl', source: '@vertex fn main() -> @builtin(position) vec4f { return vec4f(0.0); }' });
+  core.register({ id: 'shader.fragment', stage: 'fragment', language: 'wgsl', source: '@fragment fn main() -> @location(0) vec4f { return vec4f(1.0); }' });
+  const oldVertex = await core.compile('shader.vertex', { quality: 'high' }, { backend: 'old' });
+  await core.compile('shader.fragment', {}, { backend: 'old' });
+
+  const compiler = async ({ descriptor }) => {
+    const handle = { id: 'new:' + descriptor.id, dispose() { newHandles.push(this.id); } };
+    return handle;
+  };
+  const staged = await core.prepareRecompileAll({ backend: 'new' }, compiler);
+  assert.equal(core.isCompiled('shader.vertex'), true);
+  assert.deepEqual(oldHandles, []);
+  assert.equal(staged.requested, 2);
+  assert.equal(staged.compiled, 2);
+  assert.equal(staged.rollback(), true);
+  assert.deepEqual(newHandles.sort(), ['new:shader.fragment', 'new:shader.vertex']);
+  assert.deepEqual(oldHandles, []);
+  assert.strictEqual(await core.compile('shader.vertex', { quality: 'high' }, { backend: 'old' }), oldVertex);
+
+  const committed = await core.prepareRecompileAll({ backend: 'new' }, compiler);
+  assert.equal(committed.commit(), true);
+  assert.deepEqual(oldHandles.sort(), ['old:shader.fragment', 'old:shader.vertex']);
+  core.dispose();
+});
+
+test('Shader Core cleans every staged shader when a later replacement compilation fails', async () => {
+  const oldHandles = [];
+  const stagedHandles = [];
+  const core = createPStudioGraphicsShaderCore({
+    compile: async ({ descriptor }) => ({ id: 'old:' + descriptor.id, dispose() { oldHandles.push(this.id); } })
+  });
+  core.register({ id: 'shader.a', stage: 'vertex', language: 'wgsl', source: 'a' });
+  core.register({ id: 'shader.b', stage: 'fragment', language: 'wgsl', source: 'b' });
+  const oldA = await core.compile('shader.a', {}, { backend: 'old' });
+  await core.compile('shader.b', {}, { backend: 'old' });
+  let calls = 0;
+  await assert.rejects(core.prepareRecompileAll({ backend: 'new' }, async ({ descriptor }) => {
+    calls += 1;
+    if (calls === 2) throw new Error('simulated replacement shader failure');
+    return { id: 'new:' + descriptor.id, dispose() { stagedHandles.push(this.id); } };
+  }), /simulated replacement shader failure/);
+  assert.deepEqual(stagedHandles, ['new:shader.a']);
+  assert.deepEqual(oldHandles, []);
+  assert.strictEqual(await core.compile('shader.a', {}, { backend: 'old' }), oldA);
+  core.dispose();
+});
+
+function makeRecoveryRuntime(name, options = {}) {
+  const resources = new Map();
+  const compute = new Map();
+  const render = new Map();
+  const shaderHandles = [];
+  const state = { initialized: 0, disposed: 0, destroyedResources: [], destroyedCompute: [], destroyedRender: [], shaderHandles };
+  return {
+    backend: name,
+    state,
+    async initialize() { state.initialized += 1; return { state: 'ready', backend: name }; },
+    getCapabilities() { return { backend: name, features: options.features || [] }; },
+    async compileShader({ descriptor }) {
+      const handle = { id: name + ':' + descriptor.id, dispose() { shaderHandles.push(this.id); } };
+      return handle;
+    },
+    createResource(descriptor, config = {}) {
+      if (options.failResourceId === descriptor.id) throw new Error('simulated replacement resource failure');
+      const native = { id: descriptor.id, owner: name, initialData: config.initialData || null, destroyed: false };
+      resources.set(descriptor.id, native);
+      return native;
+    },
+    writeResource(resource, data, offset = 0) {
+      state.lastWrite = { id: resource.id, offset, data: Array.from(data) };
+      return true;
+    },
+    destroyResource(resource) {
+      resource.destroyed = true;
+      resources.delete(resource.id);
+      state.destroyedResources.push(resource.id);
+      return true;
+    },
+    async createComputePipeline(id, descriptor) {
+      if (options.failCompute === true) throw new Error('simulated replacement compute pipeline failure');
+      const handle = { id: name + ':compute:' + id, descriptor };
+      compute.set(String(id), handle);
+      return handle;
+    },
+    destroyComputePipeline(id, handle) {
+      compute.delete(String(id));
+      state.destroyedCompute.push(String(id));
+      return true;
+    },
+    async createRenderPipeline(id, descriptor) {
+      if (options.failRender === true) throw new Error('simulated replacement render pipeline failure');
+      const handle = { id: name + ':render:' + id, descriptor };
+      render.set(String(id), handle);
+      return handle;
+    },
+    destroyRenderPipeline(id, handle) {
+      render.delete(String(id));
+      state.destroyedRender.push(String(id));
+      return true;
+    },
+    async uploadLightingSnapshot(snapshot) {
+      state.lightingRevision = snapshot.revision;
+      return { revision: snapshot.revision };
+    },
+    async uploadClusteredLightingSnapshot(snapshot) {
+      state.clusterRevision = snapshot.revision;
+      return { revision: snapshot.revision };
+    },
+    async dispose() { state.disposed += 1; return true; }
+  };
+}
+
+function makeRecoveryCore(runtime) {
+  const hal = {
+    async initialize() { return { state: 'ready', backend: 'webgl2' }; },
+    render() { return true; },
+    resize() { return true; },
+    dispose() { return true; },
+    getState() { return { state: 'ready', backend: 'webgl2' }; }
+  };
+  return createPStudioGraphicsCore({ hal, gpuRuntime: runtime, resources: { cpuBudgetBytes: 1024, gpuBudgetBytes: 1024 } });
+}
+
+test('Graphics Core rolls back every staged object when replacement pipeline creation fails', async () => {
+  const oldRuntime = makeRecoveryRuntime('old');
+  const core = makeRecoveryCore(oldRuntime);
+  core.shaders.register({ id: 'shader.vertex', stage: 'vertex', language: 'wgsl', source: 'vertex' });
+  core.shaders.register({ id: 'shader.fragment', stage: 'fragment', language: 'wgsl', source: 'fragment' });
+  core.shaders.register({ id: 'compute.kernel', stage: 'compute', language: 'wgsl', source: 'compute' });
+  await core.compileShader('shader.vertex', {}, { backend: 'old' });
+  await core.compileShader('shader.fragment', {}, { backend: 'old' });
+  await core.compileShader('compute.kernel', {}, { backend: 'old' });
+  await core.createRenderPipeline('scene.pipeline', {
+    vertex: { shaderId: 'shader.vertex' },
+    fragment: { shaderId: 'shader.fragment' }
+  });
+  core.compute.register({ id: 'compute.kernel', shaderId: 'compute.kernel', workgroupSize: [1, 1, 1] });
+  await core.createComputePipeline('compute.kernel', { entryPoint: 'main' });
+  const buffer = await core.resources.createGPU(
+    { id: 'scene.buffer', type: 'buffer', size: 4, estimatedBytes: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]), retainCpuCopy: true }
+  );
+  const oldHandle = buffer.handle;
+  const oldRenderHandle = core.stats().pipelines.renderHandles;
+  const candidate = makeRecoveryRuntime('replacement', { failRender: true });
+
+  await assert.rejects(core.recoverGPUBackend(candidate), error => error.code === 'PSTUDIO_GRAPHICS_RECOVERY_FAILED');
+  assert.strictEqual(core.gpuRuntime, oldRuntime);
+  assert.strictEqual(buffer.handle, oldHandle);
+  assert.equal(oldHandle.destroyed, false);
+  assert.equal(oldRuntime.state.disposed, 0);
+  assert.equal(candidate.state.disposed, 1);
+  assert.equal(core.stats().pipelines.renderHandles, oldRenderHandle);
+  assert.equal(candidate.state.destroyedCompute.length, 1, 'staged compute pipelines must be released');
+  assert.ok(core.shaders.isCompiled('shader.vertex'));
+  core.dispose({ forceResources: true });
+});
+
+test('Graphics Core commits a fully staged GPU recovery and releases the old handles', async () => {
+  const oldRuntime = makeRecoveryRuntime('old');
+  const core = makeRecoveryCore(oldRuntime);
+  core.shaders.register({ id: 'shader.vertex', stage: 'vertex', language: 'wgsl', source: 'vertex' });
+  core.shaders.register({ id: 'shader.fragment', stage: 'fragment', language: 'wgsl', source: 'fragment' });
+  core.shaders.register({ id: 'compute.kernel', stage: 'compute', language: 'wgsl', source: 'compute' });
+  await core.compileShader('shader.vertex', {}, { backend: 'old' });
+  await core.compileShader('shader.fragment', {}, { backend: 'old' });
+  await core.compileShader('compute.kernel', {}, { backend: 'old' });
+  await core.createRenderPipeline('scene.pipeline', {
+    vertex: { shaderId: 'shader.vertex' },
+    fragment: { shaderId: 'shader.fragment' }
+  });
+  core.compute.register({ id: 'compute.kernel', shaderId: 'compute.kernel', workgroupSize: [1, 1, 1] });
+  await core.createComputePipeline('compute.kernel', { entryPoint: 'main' });
+  const buffer = await core.resources.createGPU(
+    { id: 'scene.buffer', type: 'buffer', size: 4, estimatedBytes: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]), retainCpuCopy: true }
+  );
+  buffer.write(new Uint8Array([4, 3, 2, 1]), 0);
+  const oldHandle = buffer.handle;
+  const candidate = makeRecoveryRuntime('replacement');
+  const result = await core.recoverGPUBackend(candidate);
+
+  assert.equal(result.success, true);
+  assert.strictEqual(core.gpuRuntime, candidate);
+  assert.notStrictEqual(buffer.handle, oldHandle);
+  assert.equal(oldHandle.destroyed, true);
+  assert.equal(candidate.state.lastWrite.data.join(','), '4,3,2,1');
+  assert.equal(result.pipelineResult.computePipelinesRestored, 1);
+  assert.equal(result.pipelineResult.renderPipelinesRestored, 1);
+  assert.equal(core.stats().pipelines.computeHandles, 1);
+  assert.equal(core.stats().pipelines.renderHandles, 1);
+  assert.equal(oldRuntime.state.destroyedCompute.length, 1);
+  assert.equal(oldRuntime.state.destroyedRender.length, 1);
+  core.dispose({ forceResources: true });
+});
