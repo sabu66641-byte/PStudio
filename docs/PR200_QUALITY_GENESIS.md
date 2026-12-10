@@ -1,0 +1,61 @@
+# PR200 — Quality Genesis
+
+## Purpose
+
+PR200 is a quality-consolidation milestone, not a feature-expansion milestone. The target is to strengthen the capabilities already present in PStudio, remove avoidable complexity and failure modes, and make existing behavior easier to validate. It must not silently widen the public product scope.
+
+The eight workstreams are:
+
+1. Graphics and PGEI quality, rendering consistency, GI, shadows, water and atmosphere.
+2. Runtime performance and memory discipline.
+3. Architecture, ownership boundaries and technical-debt reduction.
+4. Consistent UI/UX and accessible interaction.
+5. PS language correctness, performance and developer experience.
+6. Security boundaries, permissions and input validation.
+7. Stability, regression coverage, failure handling and compatibility.
+8. Commercial readiness, documentation and release discipline.
+
+## Implemented in this PR
+
+### Graphics, PGEI ownership and recovery
+
+- GPU backend recovery is staged on a replacement runtime. Shader variants, GPU resource allocations, compute/render pipelines and lighting snapshots are prepared before the active runtime is replaced.
+- If candidate initialization, shader compilation, resource creation, pipeline creation or lighting upload fails, staged allocations are released and the previous runtime remains attached.
+- Pipeline handles are tracked alongside their recovery recipes. Replaced handles are removed from the previous backend registry rather than being left as stale entries.
+- Compute-kernel feature requirements are checked against the replacement runtime before commit.
+- GPU resources can be restored from a bounded, explicit CPU recovery copy or from a provider owned by the authoritative CPU subsystem. A mutable resource with neither source fails closed rather than reporting a successful restore with lost contents.
+- Geometry vertex, index and morph buffers use the Geometry Core as their source of truth during recovery, avoiding another persistent copy of geometry data.
+- Retained GPU recovery shadows are included in the shared CPU budget. Per-resource shadow retention defaults to 16 MiB and has a hard configurable ceiling of 64 MiB.
+- Resource Core CPU/GPU byte totals are maintained incrementally rather than rescanning all records on every budget operation.
+
+### Performance and PS language
+
+- The PS token regex and indentation regex are compiled once per worker rather than rebuilt on every request.
+- UTF-16 token columns are calculated with one per-line offset pass. Editor-facing column positions remain UTF-16 based, including astral Unicode.
+- The game loop reuses its owner-lookup and filtered-physics scratch Maps; draw-command owner resolution no longer performs a linear Scene Object search for every command.
+
+### UI, security and documentation
+
+- Native select controls receive the same visible keyboard-focus treatment as buttons, links, inputs and textareas.
+- Responses explicitly deny camera, microphone and geolocation permissions because the current public editor does not use those browser capabilities.
+- Public process execution remains fail-closed. PR200 does not add a public code sandbox, cloud tenant service or payment activation.
+- The architecture reference records the revised ownership, memory and validation boundaries.
+
+## Required validation
+
+CI must pass the complete Python, C++17, JavaScript, PGEI standalone, browser-comparison, and Windows/macOS native compile jobs. Targeted tests cover:
+
+- staged GPU resource recovery, source-provider recovery and rollback;
+- CPU-shadow accounting and rejection when a recovery source is missing;
+- staged shader compilation, commit and rollback;
+- pipeline handle release and full Graphics Core backend recovery;
+- frame scratch-map reuse;
+- cached PS lexer behavior and UTF-16 column positions;
+- security headers and least-privilege browser permissions;
+- keyboard focus styling.
+
+## Explicit validation boundary
+
+Mock-backend recovery tests and compile-only native jobs do not prove behavior on physical GPU hardware. Browser CI does not prove visual parity across every browser, GPU driver, Android device or large-world asset. Visual qualification for GI, shadows, water, atmosphere, temporal effects and PVCS still requires the project's documented capture/measurement process. These claims must remain marked unverified until those measurements exist.
+
+No completed-work claim in this document is a substitute for the latest CI run or deployed-service health check.
