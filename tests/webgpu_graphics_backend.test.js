@@ -286,3 +286,26 @@ test('independent Graphics Core submits a materialized WebGPU render pass to its
   await materialized.release();
   core.dispose(); runtime.dispose();
 });
+
+
+test('WebGPU backend releases superseded pipeline registry entries by identity', async () => {
+  const { device } = fakeDevice();
+  const adapter = { features: new Set(), async requestDevice() { return device; } };
+  const backend = createPStudioWebGPUGraphicsBackend({ gpu: { async requestAdapter() { return adapter; } } });
+  await backend.initialize();
+  await backend.compileShader({
+    descriptor: { id: 'test.shader', stage: 'vertex', language: 'wgsl', source: '@vertex fn main() -> @builtin(position) vec4f { return vec4f(0.0); }' }
+  });
+  const compute = await backend.createComputePipeline('test.shader', { entryPoint: 'main' });
+  const render = await backend.createRenderPipeline('test.render', { vertex: { shaderId: 'test.shader' } });
+  assert.equal(backend.stats().computePipelineCount, 1);
+  assert.equal(backend.stats().renderPipelineCount, 1);
+
+  assert.equal(backend.destroyComputePipeline('test.shader', {}), false, 'a stale handle must not remove the active pipeline');
+  assert.equal(backend.destroyRenderPipeline('test.render', {}), false, 'a stale handle must not remove the active pipeline');
+  assert.equal(backend.destroyComputePipeline('test.shader', compute), true);
+  assert.equal(backend.destroyRenderPipeline('test.render', render), true);
+  assert.equal(backend.stats().computePipelineCount, 0);
+  assert.equal(backend.stats().renderPipelineCount, 0);
+  backend.dispose();
+});
