@@ -710,3 +710,22 @@ test('Graphics Core releases already-acquired recovery locks when a lighting upl
   await pendingUpload;
   core.dispose();
 });
+
+
+test('Graphics Core fails closed when an injected subsystem cannot participate in recovery quiescence', async () => {
+  const oldRuntime = makeRecoveryRuntime('old');
+  const legacyCompute = {
+    stats() { return { inFlight: 0, kernels: [] }; },
+    setCapabilities() { return null; },
+    dispose() { return true; }
+  };
+  const core = makeRecoveryCore(oldRuntime, { compute: legacyCompute });
+  const candidate = makeRecoveryRuntime('replacement');
+  await assert.rejects(
+    core.recoverGPUBackend(candidate),
+    error => error.code === 'PSTUDIO_GRAPHICS_RECOVERY_QUIESCE_UNAVAILABLE'
+  );
+  assert.strictEqual(core.gpuRuntime, oldRuntime);
+  assert.equal(candidate.state.initialized, 0);
+  core.dispose();
+});
