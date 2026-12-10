@@ -9,12 +9,49 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     gpu: Math.max(0, Number(options.gpuBudgetBytes ?? 134217728))
   };
   const domainBytes = { cpu: 0, gpu: 0 };
+  let cpuShadowBytes = 0;
   let clock = 0, evictedCount = 0, disposeErrors = 0, disposed = false;
   function assertLive() {
     if (disposed) throw new PStudioGraphicsError('Graphics Resource Core is disposed.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_CORE_DISPOSED' });
   }
   function getRecord(id) { return records.get(String(id || '').trim()) || null; }
-  function total(domain) { return domainBytes[domain]; }
+  function total(domain) { return domainBytes[domain] + (domain === 'cpu' ? cpuShadowBytes : 0); }
+  function reserveCpuShadow(bytes) {
+    const amount = Math.floor(Number(bytes));
+    if (!Number.isSafeInteger(amount) || amount < 0) throw new TypeError('CPU recovery-shadow bytes must be a non-negative safe integer.');
+    if (!amount) return () => false;
+    if (amount > budgets.cpu) throw new PStudioGraphicsError('CPU recovery shadow exceeds the configured CPU budget.', {
+      code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET',
+      details: { bytes: amount, budgetBytes: budgets.cpu }
+    });
+    if (total('cpu') + amount > budgets.cpu) {
+      const required = total('cpu') + amount - budgets.cpu;
+      const evictable = [...records.values()]
+        .filter(record => record.descriptor.domain === 'cpu' && record.refs === 0 && !record.pinned)
+        .reduce((sum, record) => sum + record.descriptor.estimatedBytes, 0);
+      if (evictable < required) {
+        throw new PStudioGraphicsError('CPU recovery shadow cannot be admitted without evicting retained or pinned resources.', {
+          code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET',
+          details: { bytes: amount, usedBytes: total('cpu'), budgetBytes: budgets.cpu, evictableBytes: evictable }
+        });
+      }
+      trim('cpu', budgets.cpu - amount);
+    }
+    if (total('cpu') + amount > budgets.cpu) {
+      throw new PStudioGraphicsError('CPU recovery shadow could not fit within the configured CPU budget.', {
+        code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET',
+        details: { bytes: amount, usedBytes: total('cpu'), budgetBytes: budgets.cpu }
+      });
+    }
+    cpuShadowBytes += amount;
+    let released = false;
+    return () => {
+      if (released) return false;
+      released = true;
+      cpuShadowBytes = Math.max(0, cpuShadowBytes - amount);
+      return true;
+    };
+  }
   function releaseRecord(record, reason) {
     if (record.disposed) return false;
     record.disposed = true;
@@ -128,6 +165,9 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         });
       }
 
+      const initialDataShadowBytes = keepCpuCopy ? byteLengthOf(inputData) : 0;
+      const shadowReleases = [];
+      if (initialDataShadowBytes) shadowReleases.push(reserveCpuShadow(initialDataShadowBytes));
       const initialDataShadow = keepCpuCopy ? copyBytes(inputData) : null;
       const writeHistory = keepCpuCopy ? [] : null;
       const recoveryDataIncludesWrites = config.recoveryDataIncludesWrites === true;
@@ -144,11 +184,17 @@ export function createPStudioGraphicsResourceCore(options = {}) {
       delete persistedConfig.getRecoveryData;
       delete persistedConfig.retainCpuCopy;
       delete persistedConfig.maxRetainedCpuBytes;
-      let native = await creationBackend.createResource(resourceDescriptor, {
-        ...persistedConfig,
-        initialData: inputData
-      });
-      if (!native) throw new PStudioGraphicsError('GPU backend returned no resource handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_EMPTY' });
+      let native;
+      try {
+        native = await creationBackend.createResource(resourceDescriptor, {
+          ...persistedConfig,
+          initialData: inputData
+        });
+        if (!native) throw new PStudioGraphicsError('GPU backend returned no resource handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_EMPTY' });
+      } catch (error) {
+        for (const release of shadowReleases) release();
+        throw error;
+      }
 
       const destroyWith = (targetBackend, resource, reason) => {
         try {
@@ -245,10 +291,18 @@ export function createPStudioGraphicsResourceCore(options = {}) {
               details: { bytes: retainedCpuBytes + bytes.byteLength, limitBytes: maxRetainedCpuBytes }
             });
           }
-          const result = resourceBackend.writeResource(native, data, offset);
+          const releaseShadow = writeHistory && bytes ? reserveCpuShadow(bytes.byteLength) : null;
+          let result;
+          try {
+            result = resourceBackend.writeResource(native, data, offset);
+          } catch (error) {
+            releaseShadow?.();
+            throw error;
+          }
           if (writeHistory && bytes) {
             writeHistory.push({ data: bytes, offset });
             retainedCpuBytes += bytes.byteLength;
+            if (releaseShadow) shadowReleases.push(releaseShadow);
           } else if (!writeHistory) {
             hasUnretainedWrites = true;
           }
@@ -285,6 +339,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         dispose(reason = 'removed') {
           if (released) return false;
           released = true;
+          for (const release of shadowReleases.splice(0)) release();
           return destroyWith(resourceBackend, native, reason);
         }
       };
@@ -339,7 +394,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
   function stats() {
     let retainedCount = 0, retainedReferenceCount = 0, pinnedCount = 0;
     for (const record of records.values()) { if (record.refs > 0) { retainedCount += 1; retainedReferenceCount += record.refs; } if (record.pinned) pinnedCount += 1; }
-    return Object.freeze({ resourceCount: records.size, pendingCount: pending.size, retainedCount, retainedReferenceCount, pinnedCount, cpuBytes: total('cpu'), gpuBytes: total('gpu'), cpuBudgetBytes: budgets.cpu, gpuBudgetBytes: budgets.gpu, evictedCount, disposeErrors, resources: Object.freeze([...records.values()].map(record => Object.freeze({ id: record.descriptor.id, type: record.descriptor.type, domain: record.descriptor.domain, estimatedBytes: record.descriptor.estimatedBytes, retainCount: record.refs, pinned: record.pinned, lifetime: record.descriptor.lifetime }))) });
+    return Object.freeze({ resourceCount: records.size, pendingCount: pending.size, retainedCount, retainedReferenceCount, pinnedCount, cpuBytes: total('cpu'), gpuBytes: total('gpu'), cpuShadowBytes, cpuBudgetBytes: budgets.cpu, gpuBudgetBytes: budgets.gpu, evictedCount, disposeErrors, resources: Object.freeze([...records.values()].map(record => Object.freeze({ id: record.descriptor.id, type: record.descriptor.type, domain: record.descriptor.domain, estimatedBytes: record.descriptor.estimatedBytes, retainCount: record.refs, pinned: record.pinned, lifetime: record.descriptor.lifetime }))) });
   }
   function dispose(config = {}) {
     if (disposed) return false;
@@ -350,6 +405,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     records.clear();
     domainBytes.cpu = 0;
     domainBytes.gpu = 0;
+    cpuShadowBytes = 0;
     return true;
   }
   return Object.freeze({ kind: 'pstudio-graphics-resource-core', register, get, describe, retain, remove, trim, setBudget, getOrCreate, setBackend, createGPU, rehydrateGPU, prepareRehydrateGPU, stats, dispose });
