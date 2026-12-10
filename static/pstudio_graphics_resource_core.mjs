@@ -172,7 +172,13 @@ export function createPStudioGraphicsResourceCore(options = {}) {
       const initialDataShadowBytes = keepCpuCopy ? byteLengthOf(inputData) : 0;
       const shadowReleases = [];
       if (initialDataShadowBytes) shadowReleases.push(reserveCpuShadow(initialDataShadowBytes));
-      const initialDataShadow = keepCpuCopy ? copyBytes(inputData) : null;
+      let initialDataShadow;
+      try {
+        initialDataShadow = keepCpuCopy ? copyBytes(inputData) : null;
+      } catch (error) {
+        for (const release of shadowReleases) release();
+        throw error;
+      }
       const writeHistory = keepCpuCopy ? [] : null;
       const recoveryDataIncludesWrites = config.recoveryDataIncludesWrites === true;
       let retainedCpuBytes = initialDataShadow?.byteLength || 0;
@@ -354,6 +360,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
   async function prepareRehydrateGPU(targetBackend) {
     assertLive();
     if (rehydrateInProgress) throw new PStudioGraphicsError('GPU resource recovery is already in progress.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY' });
+    if (pending.size > 0) throw new PStudioGraphicsError('Cannot stage GPU recovery while resource factories are still in flight.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_FACTORY_IN_FLIGHT' });
     if (!targetBackend || typeof targetBackend.createResource !== 'function') {
       throw new PStudioGraphicsError('A replacement GPU resource backend is required.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_BACKEND_UNAVAILABLE' });
     }
@@ -392,12 +399,18 @@ export function createPStudioGraphicsResourceCore(options = {}) {
   }
   async function rehydrateGPU() {
     assertMutable();
+    if (pending.size > 0) throw new PStudioGraphicsError('Cannot rehydrate GPU resources while resource factories are still in flight.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_FACTORY_IN_FLIGHT' });
+    rehydrateInProgress = true;
     const targets = [...records.values()].filter(record =>
       record.descriptor.domain === 'gpu' && typeof record.value?.rehydrate === 'function'
     );
     let restored = 0;
-    for (const record of targets) if (await record.value.rehydrate()) restored += 1;
-    return Object.freeze({ requested: targets.length, restored, unavailable: targets.length - restored });
+    try {
+      for (const record of targets) if (await record.value.rehydrate()) restored += 1;
+      return Object.freeze({ requested: targets.length, restored, unavailable: targets.length - restored });
+    } finally {
+      rehydrateInProgress = false;
+    }
   }
   function stats() {
     let retainedCount = 0, retainedReferenceCount = 0, pinnedCount = 0;
