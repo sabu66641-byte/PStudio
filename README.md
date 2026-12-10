@@ -9,7 +9,7 @@ The game runtime does not send a request to the server every frame. Scripts are 
 
 ## Architecture reference
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for subsystem ownership, execution-path separation, current implementation boundaries, server safeguards, open audit risks and change discipline.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for subsystem ownership, execution-path separation, current implementation boundaries, server safeguards, open audit risks and change discipline. See [docs/PR200_QUALITY_GENESIS.md](docs/PR200_QUALITY_GENESIS.md) for the PR200 quality-consolidation scope and validation boundaries.
 
 ## Included files
 
