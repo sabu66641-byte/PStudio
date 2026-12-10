@@ -101,6 +101,7 @@ export function createPStudioGraphicsShaderCore(options={}){
         for(const [key,record] of previous)if(!keep.has(key)||compiled.get(key)?.handle!==record.handle){
           try{record.handle.dispose?.();}catch(_){}
         }
+        compileRequests.clear();
         for(const [key,record] of staged)compileRequests.set(key,{
           id:record.shaderId,
           variant:{...record.variant},
