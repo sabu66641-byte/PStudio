@@ -251,6 +251,11 @@ export function createPStudioGraphicsGeometryCore(options = {}) {
         if (released) throw new Error("Geometry lease has been released.");
         return record.indices ? new record.indices.constructor(record.indices) : null;
       },
+      getMorphAttribute(targetIndex, semantic) {
+        if (released) throw new Error("Geometry lease has been released.");
+        const attribute = record.morphTargets[Number(targetIndex)]?.attributes?.[String(semantic || "")];
+        return attribute ? new attribute.constructor(attribute) : null;
+      },
       release() {
         if (released) return false;
         released = true;
