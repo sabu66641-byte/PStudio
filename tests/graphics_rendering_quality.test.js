@@ -180,8 +180,14 @@ test('persistent rendering uniform updates survive staged GPU resource recovery'
   function backend(name) {
     return {
       createResource(descriptor, config) {
+        const source = config.initialData;
+        const sourceBytes = source instanceof ArrayBuffer
+          ? source.slice(0)
+          : source && ArrayBuffer.isView(source)
+            ? source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength)
+            : new ArrayBuffer(0);
         return {
-          handle: { id: descriptor.id, owner: name, bytes: new Uint8Array(config.initialData) },
+          handle: { id: descriptor.id, owner: name, bytes: new Uint8Array(sourceBytes) },
           dispose() { return true; }
         };
       },
@@ -224,7 +230,13 @@ test('persistent rendering uniform updates survive staged GPU resource recovery'
 test('rendering uniform-set disposal remains retryable when the Resource Core is recovery-locked', async () => {
   const backend = name => ({
     createResource(descriptor, config) {
-      return { handle: { id: descriptor.id, owner: name, bytes: new Uint8Array(config.initialData) }, dispose() { return true; } };
+      const source = config.initialData;
+      const sourceBytes = source instanceof ArrayBuffer
+        ? source.slice(0)
+        : source && ArrayBuffer.isView(source)
+          ? source.buffer.slice(source.byteOffset, source.byteOffset + source.byteLength)
+          : new ArrayBuffer(0);
+      return { handle: { id: descriptor.id, owner: name, bytes: new Uint8Array(sourceBytes) }, dispose() { return true; } };
     },
     destroyResource() { return true; }
   });
