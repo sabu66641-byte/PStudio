@@ -77,6 +77,8 @@ jobs:
         run: node --check static/pstudio_3d_engine.js
       - name: Check PS runtime syntax
         run: node --check static/pstudio_engine.js
+      - name: Check pricing localization module syntax
+        run: node --check static/pstudio_pricing.mjs
 
       - name: Run JavaScript regression tests
         run: node --test tests/*.test.js
@@ -137,6 +139,11 @@ jobs:
           done
           cat /tmp/pstudio-server.log
           exit 1
+
+      - name: Test pricing localization, currency conversion, and dropdowns
+        env:
+          PSTUDIO_TEST_URL: http://127.0.0.1:5000/
+        run: node tests/pricing_localization.playwright.mjs
 
       - name: Compare actual Three.js and PGEI browser frames
         env:
