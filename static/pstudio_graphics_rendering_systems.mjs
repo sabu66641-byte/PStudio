@@ -87,7 +87,11 @@ export async function createPStudioRenderingUniformSet(graphicsCore, options = {
       resources[name] = await graphicsCore.resources.createGPU({
         id: prefix + '.' + name, type: 'buffer', estimatedBytes: data.byteLength,
         usage: ['uniform', 'copy-dst'], lifetime: 'persistent'
-      }, { initialData: data });
+      }, {
+        initialData: data,
+        retainCpuCopy: true,
+        maxRetainedCpuBytes: 1024 * 1024
+      });
     }
   } catch (error) {
     for (const name of Object.keys(resources)) graphicsCore.resources.remove(prefix + '.' + name, { force: true });
