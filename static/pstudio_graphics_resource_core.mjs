@@ -105,18 +105,50 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     const descriptor = createPStudioGraphicsResourceDescriptor({ ...input, domain: 'gpu' });
     const creationBackend = backend;
     return getOrCreate(descriptor, async resourceDescriptor => {
-      let resourceBackend = creationBackend;
-      let native = await creationBackend.createResource(resourceDescriptor, config);
-      if (!native) throw new PStudioGraphicsError('GPU backend returned no resource handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_EMPTY' });
-      let released = false;
       const keepCpuCopy = config.retainCpuCopy === true;
+      const recoveryDataProvider = typeof config.getRecoveryData === 'function' ? config.getRecoveryData : null;
+      const inputData = config.initialData;
+      const initialDataWasProvided = inputData !== undefined && inputData !== null;
+      const byteLengthOf = data => data instanceof ArrayBuffer
+        ? data.byteLength
+        : (ArrayBuffer.isView(data) ? data.byteLength : 0);
       const copyBytes = data => {
         if (data instanceof ArrayBuffer) return new Uint8Array(data.slice(0));
         if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
         return null;
       };
-      const initialDataShadow = keepCpuCopy ? copyBytes(config.initialData) : null;
+      const maxRetainedCpuBytes = Math.max(0, Math.min(
+        64 * 1024 * 1024,
+        Math.floor(Number(config.maxRetainedCpuBytes ?? 16 * 1024 * 1024) || 0)
+      ));
+      if (keepCpuCopy && byteLengthOf(inputData) > maxRetainedCpuBytes) {
+        throw new PStudioGraphicsError('Initial GPU resource data exceeds its configured CPU recovery-copy budget.', {
+          code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET',
+          details: { bytes: byteLengthOf(inputData), limitBytes: maxRetainedCpuBytes }
+        });
+      }
+
+      const initialDataShadow = keepCpuCopy ? copyBytes(inputData) : null;
       const writeHistory = keepCpuCopy ? [] : null;
+      let retainedCpuBytes = initialDataShadow?.byteLength || 0;
+      let hasUnretainedWrites = false;
+      let resourceBackend = creationBackend;
+      let released = false;
+
+      // Do not keep a second copy of initialData in the long-lived wrapper unless
+      // the caller explicitly opts in. Recovery can instead ask the CPU owner for
+      // the authoritative bytes through getRecoveryData().
+      const persistedConfig = { ...config };
+      delete persistedConfig.initialData;
+      delete persistedConfig.getRecoveryData;
+      delete persistedConfig.retainCpuCopy;
+      delete persistedConfig.maxRetainedCpuBytes;
+      let native = await creationBackend.createResource(resourceDescriptor, {
+        ...persistedConfig,
+        initialData: inputData
+      });
+      if (!native) throw new PStudioGraphicsError('GPU backend returned no resource handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_EMPTY' });
+
       const destroyWith = (targetBackend, resource, reason) => {
         try {
           if (resource?.dispose) return resource.dispose(reason) !== false;
@@ -126,21 +158,45 @@ export function createPStudioGraphicsResourceCore(options = {}) {
           return false;
         }
       };
+      const resolveRecoveryInitialData = async () => {
+        if (keepCpuCopy) return initialDataShadow ? new Uint8Array(initialDataShadow) : undefined;
+        if (recoveryDataProvider) {
+          const data = await recoveryDataProvider(resourceDescriptor);
+          if (initialDataWasProvided && data == null) {
+            throw new PStudioGraphicsError('GPU recovery data provider returned no data for an initialized resource.', {
+              code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_RECOVERY_DATA_MISSING'
+            });
+          }
+          return data;
+        }
+        if (initialDataWasProvided || hasUnretainedWrites) {
+          throw new PStudioGraphicsError('GPU resource content cannot be restored because no CPU recovery copy or source provider was configured.', {
+            code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_RECOVERY_DATA_UNAVAILABLE',
+            details: { id: resourceDescriptor.id }
+          });
+        }
+        return undefined;
+      };
+      const replayRetainedWrites = async (targetBackend, replacement) => {
+        if (!writeHistory?.length) return;
+        if (typeof targetBackend.writeResource !== 'function') {
+          throw new PStudioGraphicsError('Replacement backend cannot replay retained GPU buffer writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_WRITE_UNAVAILABLE' });
+        }
+        for (const write of writeHistory) await targetBackend.writeResource(replacement, new Uint8Array(write.data), write.offset);
+      };
       const prepareRehydrate = async targetBackend => {
         if (released) throw new PStudioGraphicsError('Cannot restore a disposed GPU resource.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_DISPOSED' });
         if (!targetBackend || typeof targetBackend.createResource !== 'function') {
           throw new PStudioGraphicsError('Replacement backend cannot stage GPU resource creation.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNAVAILABLE' });
         }
-        const targetConfig = keepCpuCopy
-          ? { ...config, initialData: initialDataShadow ? new Uint8Array(initialDataShadow) : undefined }
-          : config;
-        const replacement = await targetBackend.createResource(resourceDescriptor, targetConfig);
+        const initialData = await resolveRecoveryInitialData();
+        const replacement = await targetBackend.createResource(resourceDescriptor, {
+          ...persistedConfig,
+          initialData
+        });
         if (!replacement) throw new PStudioGraphicsError('GPU resource recreation returned no handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_EMPTY' });
         try {
-          if (writeHistory?.length) {
-            if (typeof targetBackend.writeResource !== 'function') throw new PStudioGraphicsError('Replacement backend cannot replay retained GPU buffer writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_WRITE_UNAVAILABLE' });
-            for (const write of writeHistory) await targetBackend.writeResource(replacement, new Uint8Array(write.data), write.offset);
-          }
+          await replayRetainedWrites(targetBackend, replacement);
         } catch (error) {
           destroyWith(targetBackend, replacement, 'rehydrate-rollback');
           throw error;
@@ -175,10 +231,19 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         write(data, offset = 0) {
           if (released) throw new PStudioGraphicsError('GPU resource is disposed.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_DISPOSED' });
           if (typeof resourceBackend.writeResource !== 'function') throw new PStudioGraphicsError('GPU backend does not support resource writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_WRITE_UNAVAILABLE' });
+          const bytes = writeHistory ? copyBytes(data) : null;
+          if (writeHistory && bytes && retainedCpuBytes + bytes.byteLength > maxRetainedCpuBytes) {
+            throw new PStudioGraphicsError('GPU resource writes exceed its configured CPU recovery-copy budget.', {
+              code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET',
+              details: { bytes: retainedCpuBytes + bytes.byteLength, limitBytes: maxRetainedCpuBytes }
+            });
+          }
           const result = resourceBackend.writeResource(native, data, offset);
-          if (writeHistory) {
-            const bytes = copyBytes(data);
-            if (bytes) writeHistory.push({ data: bytes, offset });
+          if (writeHistory && bytes) {
+            writeHistory.push({ data: bytes, offset });
+            retainedCpuBytes += bytes.byteLength;
+          } else if (!writeHistory) {
+            hasUnretainedWrites = true;
           }
           return result;
         },
@@ -191,8 +256,18 @@ export function createPStudioGraphicsResourceCore(options = {}) {
           if (typeof targetBackend?.recreateResource !== 'function') {
             throw new PStudioGraphicsError('The active GPU backend cannot recreate resources after device recovery.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNAVAILABLE' });
           }
-          const replacement = await targetBackend.recreateResource(resourceDescriptor, native, config);
+          const initialData = await resolveRecoveryInitialData();
+          const replacement = await targetBackend.recreateResource(resourceDescriptor, native, {
+            ...persistedConfig,
+            initialData
+          });
           if (!replacement) throw new PStudioGraphicsError('GPU resource recreation returned no handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_EMPTY' });
+          try {
+            await replayRetainedWrites(targetBackend, replacement);
+          } catch (error) {
+            destroyWith(targetBackend, replacement, 'rehydrate-rollback');
+            throw error;
+          }
           const previousBackend = resourceBackend;
           const previousNative = native;
           resourceBackend = targetBackend;
