@@ -898,8 +898,11 @@ test('ECS VisualFX configuration is bridged before Physics and preserves rendere
   }
   assert.ok(html.indexOf('pstudio_ecs_rendering.js') < html.indexOf('pstudio_ecs_visualfx.js'));
   assert.ok(html.indexOf('pstudio_ecs_visualfx.js') < html.indexOf('pstudio_ecs_inspector.js'));
-  assert.ok(engine.indexOf('window.PStudioECSVisualFX?.collectCommands?.(commands, sceneObjects || [], dt)') <
-    engine.indexOf('const physicsCommands'));
+  const visualFXCollection = engine.indexOf('window.PStudioECSVisualFX?.collectCommands?.(commands, sceneObjects || [], dt)');
+  const physicsPreparation = engine.indexOf('physicsCommandsScratch.clear();');
+  const physicsStep = engine.indexOf('PStudioPhysics?.step?.(dt,physicsCommandsScratch)');
+  assert.ok(visualFXCollection >= 0 && physicsPreparation > visualFXCollection);
+  assert.ok(physicsStep > physicsPreparation);
   assert.ok(engine.includes('window.PStudioECSVisualFX?.clear?.()'));
   assert.ok(engine.includes("'Environment','Fog','Water','PostFX','ParticleEmitter','Trail'"));
   assert.doesNotThrow(() => new Function(visualFx));
