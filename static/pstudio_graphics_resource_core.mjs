@@ -248,6 +248,8 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         for (const write of writeHistory) await targetBackend.writeResource(replacement, new Uint8Array(write.data), write.offset);
       };
       const prepareRehydrate = async targetBackend => {
+        assertLive();
+        if (!rehydrateInProgress) throw new PStudioGraphicsError('GPU resource staging is managed by Resource Core.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNMANAGED' });
         if (released) throw new PStudioGraphicsError('Cannot restore a disposed GPU resource.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_DISPOSED' });
         if (!targetBackend || typeof targetBackend.createResource !== 'function') {
           throw new PStudioGraphicsError('Replacement backend cannot stage GPU resource creation.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNAVAILABLE' });
@@ -324,6 +326,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
           return prepareRehydrate(targetBackend);
         },
         async rehydrate() {
+          assertMutable();
           if (released) return false;
           const targetBackend = backend;
           if (typeof targetBackend?.recreateResource !== 'function') {
