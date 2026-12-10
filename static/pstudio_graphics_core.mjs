@@ -203,11 +203,15 @@ export function createPStudioGraphicsCore(options={}) {
 
       for (const [id, descriptor] of computePipelineRecipes) {
         if (typeof nextRuntime.createComputePipeline !== 'function') throw new PStudioGraphicsError('Replacement backend cannot recreate compute pipelines.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_REHYDRATE_UNAVAILABLE' });
-        stagedComputePipelines.set(id, await nextRuntime.createComputePipeline(id, cloneRecipe(descriptor)));
+        const handle = await nextRuntime.createComputePipeline(id, cloneRecipe(descriptor));
+        if (!handle) throw new PStudioGraphicsError('Replacement backend returned an empty compute pipeline.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_REHYDRATE_EMPTY', details: { id } });
+        stagedComputePipelines.set(id, handle);
       }
       for (const [id, descriptor] of renderPipelineRecipes) {
         if (typeof nextRuntime.createRenderPipeline !== 'function') throw new PStudioGraphicsError('Replacement backend cannot recreate render pipelines.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_REHYDRATE_UNAVAILABLE' });
-        stagedRenderPipelines.set(id, await nextRuntime.createRenderPipeline(id, cloneRecipe(descriptor)));
+        const handle = await nextRuntime.createRenderPipeline(id, cloneRecipe(descriptor));
+        if (!handle) throw new PStudioGraphicsError('Replacement backend returned an empty render pipeline.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_REHYDRATE_EMPTY', details: { id } });
+        stagedRenderPipelines.set(id, handle);
       }
 
       const lightStats = lighting.stats();
@@ -216,12 +220,18 @@ export function createPStudioGraphicsCore(options={}) {
             ? await nextRuntime.uploadLightingSnapshot(lighting.snapshot())
             : (() => { throw new PStudioGraphicsError('Replacement backend cannot restore the lighting snapshot.', { code: 'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_UNAVAILABLE' }); })())
         : null;
+      if (lightingResult === false || lightingResult?.success === false) {
+        throw new PStudioGraphicsError('Replacement backend rejected the lighting snapshot.', { code: 'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_FAILED' });
+      }
       const clusterStats = clusteredLighting.stats();
       const clusterResult = clusterStats.configured
         ? (typeof nextRuntime.uploadClusteredLightingSnapshot === 'function'
             ? await nextRuntime.uploadClusteredLightingSnapshot(clusteredLighting.snapshot())
             : (() => { throw new PStudioGraphicsError('Replacement backend cannot restore clustered lighting.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_UPLOAD_UNAVAILABLE' }); })())
         : null;
+      if (clusterResult === false || clusterResult?.success === false) {
+        throw new PStudioGraphicsError('Replacement backend rejected the clustered-lighting snapshot.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_UPLOAD_FAILED' });
+      }
 
       if (disposed) throw new PStudioGraphicsError('Graphics Core was disposed during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
 
