@@ -115,6 +115,10 @@ export function createPStudioTSLCascadeShadows(scene, camera, options = {}) {
       lightMargin
     });
     shadowNode.fade = config.fade === true;
+    // CSMShadowNode does not infer its camera from the scene. Without this
+    // assignment updateFrustums() has no camera frustum to track after movement.
+    shadowNode.camera = camera;
+    shadowNode.updateFrustums();
     light.shadow.shadowNode = shadowNode;
 
     // Do not remove the old WebGL lights. Keeping them alive is essential for
