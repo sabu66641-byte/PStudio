@@ -5,6 +5,7 @@ const quality = require('../static/pstudio_graphics_rendering_quality.mjs');
 const atmosphere = require('../static/pstudio_graphics_atmosphere.mjs');
 const water = require('../static/pstudio_graphics_water.mjs');
 const rendering = require('../static/pstudio_graphics_rendering_systems.mjs');
+const { createPStudioGraphicsResourceCore } = require('../static/pstudio_graphics_resource_core.mjs');
 const { createPStudioRenderGraph } = require('../static/pstudio_render_graph.mjs');
 
 test('PBR reference BRDF remains finite, bounded and responds to material metalness', () => {
@@ -172,4 +173,49 @@ test('rendering suite creates and updates persistent GPU uniform resources witho
   }
   uniforms.dispose();
   assert.equal(records.size, 0);
+});
+
+
+test('persistent rendering uniform updates survive staged GPU resource recovery', async () => {
+  function backend(name) {
+    return {
+      createResource(descriptor, config) {
+        return {
+          handle: { id: descriptor.id, owner: name, bytes: new Uint8Array(config.initialData) },
+          dispose() { return true; }
+        };
+      },
+      writeResource(resource, data, offset = 0) {
+        const bytes = data instanceof ArrayBuffer
+          ? new Uint8Array(data)
+          : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+        resource.handle.bytes.set(bytes, offset);
+        return true;
+      },
+      destroyResource() { return true; }
+    };
+  }
+  const resources = createPStudioGraphicsResourceCore({ backend: backend('old'), cpuBudgetBytes: 1024 * 1024, gpuBudgetBytes: 1024 * 1024 });
+  const uniforms = await rendering.createPStudioRenderingUniformSet({ resources }, { prefix: 'test.recovery.uniforms' });
+  uniforms.update({
+    material: { metallic: 0.87, roughness: 0.12, baseColor: [0.3, 0.4, 0.5] },
+    atmosphere: { timeOfDay: 19.25, fogDensity: 0.02, cloudCoverage: 0.7 },
+    water: { waveAmplitude: 0.22, rainIntensity: 0.65 }
+  });
+  const previous = Object.fromEntries(
+    Object.entries(uniforms.resources).map(([name, resource]) => [name, new Uint8Array(resource.handle.bytes)])
+  );
+  const transaction = await resources.prepareRehydrateGPU(backend('replacement'));
+  assert.equal(transaction.requested, 3);
+  assert.equal(transaction.commit(), 3);
+  for (const [name, resource] of Object.entries(uniforms.resources)) {
+    assert.equal(resource.handle.owner, 'replacement');
+    assert.deepEqual(Array.from(resource.handle.bytes), Array.from(previous[name]), name + ' uniform bytes must survive recovery');
+  }
+  const bindings = uniforms.getBindings();
+  assert.equal(bindings.material.owner, 'replacement');
+  assert.equal(bindings.atmosphere.owner, 'replacement');
+  assert.equal(bindings.water.owner, 'replacement');
+  uniforms.dispose();
+  resources.dispose({ force: true });
 });
