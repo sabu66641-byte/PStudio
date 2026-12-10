@@ -292,6 +292,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         get view() { return native?.view ?? null; },
         get destroyed() { return released || native?.destroyed === true; },
         write(data, offset = 0) {
+          assertMutable();
           if (released) throw new PStudioGraphicsError('GPU resource is disposed.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_DISPOSED' });
           if (typeof resourceBackend.writeResource !== 'function') throw new PStudioGraphicsError('GPU backend does not support resource writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_WRITE_UNAVAILABLE' });
           const incomingBytes = writeHistory ? byteLengthOf(data) : 0;
@@ -348,6 +349,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
           return true;
         },
         dispose(reason = 'removed') {
+          assertMutable();
           if (released) return false;
           released = true;
           for (const release of shadowReleases.splice(0)) release();
