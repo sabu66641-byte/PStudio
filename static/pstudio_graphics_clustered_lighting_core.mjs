@@ -12,9 +12,11 @@ export function createPStudioGraphicsClusteredLightingCore(options = {}) {
   let clusters = new Map();
   let revision = 0;
   let disposed = false;
+  let recoveryLocked = false;
   function assertLive() { if (disposed) throw new PStudioGraphicsError('Clustered Lighting Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_DISPOSED' }); }
   function configure(input = {}) {
     assertLive();
+    if (recoveryLocked) throw new PStudioGraphicsError('Clustered-lighting layout is locked during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY' });
     const x = positive(input.tilesX, 'tilesX'), y = positive(input.tilesY, 'tilesY'), z = positive(input.tilesZ, 'tilesZ');
     const total = x * y * z;
     const maxClusters = positive(options.maxClusters ?? 1048576, 'maxClusters');
@@ -27,6 +29,7 @@ export function createPStudioGraphicsClusteredLightingCore(options = {}) {
   }
   function setCluster(index, lightIndices) {
     assertLive();
+    if (recoveryLocked) throw new PStudioGraphicsError('Clustered-lighting updates are paused during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY' });
     if (!layout) throw new PStudioGraphicsError('Cluster grid has not been configured.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_NOT_CONFIGURED' });
     const clusterIndex = Number(index);
     if (!Number.isSafeInteger(clusterIndex) || clusterIndex < 0 || clusterIndex >= layout.clusterCount) throw new RangeError('Cluster index is out of range.');
@@ -40,6 +43,7 @@ export function createPStudioGraphicsClusteredLightingCore(options = {}) {
   }
   function setAll(assignments = []) {
     assertLive();
+    if (recoveryLocked) throw new PStudioGraphicsError('Clustered-lighting updates are paused during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY' });
     if (!layout) throw new PStudioGraphicsError('Cluster grid has not been configured.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_NOT_CONFIGURED' });
     if (!Array.isArray(assignments) || assignments.length !== layout.clusterCount) throw new TypeError('Cluster assignments must match the configured cluster count.');
     const next = assignments.map((indices, index) => {
@@ -72,7 +76,8 @@ export function createPStudioGraphicsClusteredLightingCore(options = {}) {
     if (typeof uploader !== 'function') throw new PStudioGraphicsError('No GPU clustered-lighting uploader is configured.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_UPLOAD_UNAVAILABLE' });
     return uploader(snapshot());
   }
-  function stats() { return Object.freeze({ configured: !!layout, layout, revision, clusterCount: layout?.clusterCount || 0, populatedClusterCount: clusters.size, indexCount: [...clusters.values()].reduce((sum, items) => sum + items.length, 0), maxLightsInCluster: [...clusters.values()].reduce((max, items) => Math.max(max, items.length), 0), disposed }); }
-  function dispose() { if (disposed) return false; clusters = new Map(); layout = null; disposed = true; return true; }
-  return Object.freeze({ kind: 'pstudio-graphics-clustered-lighting-core', configure, setCluster, setAll, snapshot, upload, stats, dispose });
+  function setRecoveryLocked(value) { assertLive(); recoveryLocked = value === true; return recoveryLocked; }
+  function stats() { return Object.freeze({ configured: !!layout, layout, revision, recoveryLocked, clusterCount: layout?.clusterCount || 0, populatedClusterCount: clusters.size, indexCount: [...clusters.values()].reduce((sum, items) => sum + items.length, 0), maxLightsInCluster: [...clusters.values()].reduce((max, items) => Math.max(max, items.length), 0), disposed }); }
+  function dispose() { if (disposed) return false; if (recoveryLocked) throw new PStudioGraphicsError('Cannot dispose Clustered Lighting Core during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY' }); clusters = new Map(); layout = null; disposed = true; return true; }
+  return Object.freeze({ kind: 'pstudio-graphics-clustered-lighting-core', configure, setCluster, setAll, snapshot, upload, setRecoveryLocked, stats, dispose });
 }
