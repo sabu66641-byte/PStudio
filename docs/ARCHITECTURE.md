@@ -45,7 +45,7 @@ Do not send a server request every frame. Preserve the division between server-s
 
 ### Server and language
 
-- `app.py`: Flask routes, ps lexer/parser/validator, C++17 generator, game-script preparation, retained PS interpreter, process limits.
+- `app.py`: Flask routes, ps lexer/parser/validator, C++17 generator, game-script preparation, retained PS interpreter, process limits. The PS token regex and indentation regex are compiled once per worker; per-line UTF-16 column offsets are computed in one pass so token locations remain editor-compatible without repeatedly encoding every line prefix.
 - `network.py`: standalone HTTP/HTTPS/JSON helper. It is not currently a browser game-script API.
 - `requirements.txt`: Python runtime dependencies.
 - `Procfile`: Gunicorn web-process entrypoint.
@@ -53,7 +53,7 @@ Do not send a server request every frame. Preserve the division between server-s
 ### IDE and game runtime
 
 - `templates/index.html`: IDE, navigation, project explorer, source editor, scene view, Inspector, asset import, project backup, language switching.
-- `static/pstudio_engine.js`: 2D preview, browser game-script interpreter, game lifecycle, input, render-command generation and game-loop scheduling.
+- `static/pstudio_engine.js`: 2D preview, browser game-script interpreter, game lifecycle, input, render-command generation and game-loop scheduling. The per-frame Scene Object owner index and filtered physics-command map are reused scratch Maps; owner lookup for collected draw commands is indexed rather than repeatedly scanning the Scene Object array.
 - `static/pstudio_3d_engine.js`: Three.js renderer, GLTF/GLB loading, model instances, materials, camera controls, shadows, HDR/IBL, preset-driven solar elevation, moonlight, Rayleigh/Mie physical sky, twilight enhancement and procedural fallback, adaptive height-aware volumetric fog/clouds, depth-aware PBR water plus an isolated, downscaled planar Mirror Water reflection pass, SH probes, UV lightmaps, LOD, BVH-accelerated CPU raycasts, occlusion, GPU particle rendering, instancing and world chunks.
 - `static/pstudio_physics.js`: fixed-step physics, capsule character controller, static collision geometry and moving-platform state.
 - `static/pstudio_ecs.js`: ECS Entity/Component storage, typed schemas, persistent Scene Component serialization, lifecycle bridging and deterministic System scheduling.
@@ -69,6 +69,8 @@ Do not send a server request every frame. Preserve the division between server-s
 - `static/pstudio_jobs.js`: cooperative asynchronous job queue. It is not a Web Worker pool; synchronous CPU work still blocks the main thread.
 - `static/pstudio_modules.js`: dependency-aware module registry. Most engine scripts are still loaded as core scripts, not dynamically unloaded modules.
 - `static/pstudio_resources.js`: CPU/GPU resource registry, leases, LRU accounting and budget trimming. Its counters are not total browser or physical GPU memory measurements.
+- `static/pstudio_graphics_resource_core.mjs` and `static/pstudio_graphics_shader_core.mjs`: independent PGEI resource/shader ownership, staged GPU-resource restoration and staged shader recompilation. CPU copies for GPU rehydration are opt-in (`retainCpuCopy`); ordinary GPU resources do not silently acquire a second CPU-sized copy.
+- PGEI backend recovery stages replacement shaders, GPU resources, pipelines and lighting uploads on a candidate backend before committing. On candidate failure it releases staged allocations and retains the previously active backend. The source-level tests use deterministic mock backends; they do not certify physical GPU/device-loss behavior.
 
 ### Examples, references and tests
 
