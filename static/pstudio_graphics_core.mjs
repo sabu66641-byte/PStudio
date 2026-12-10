@@ -59,7 +59,27 @@ export function createPStudioGraphicsCore(options={}) {
   const materials = options.materials || createPStudioGraphicsMaterialCore({ ...options.materialOptions, assets });
   const geometryUploader = options.geometryUploader === false ? null : (options.geometryUploader || createPStudioGraphicsGeometryUploader({ geometry, resources }));
   const computePipelineRecipes = new Map(), renderPipelineRecipes = new Map();
+  const computePipelineHandles = new Map(), renderPipelineHandles = new Map();
   let disposed = false, recoveryInProgress = false;
+
+  function cloneRecipe(value) {
+    if (Array.isArray(value)) return value.map(cloneRecipe);
+    if (ArrayBuffer.isView(value)) return new value.constructor(value);
+    if (value instanceof ArrayBuffer) return value.slice(0);
+    if (value && Object.getPrototypeOf(value) === Object.prototype) {
+      return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, cloneRecipe(item)]));
+    }
+    return value;
+  }
+  function releasePipeline(runtime, kind, id, handle) {
+    if (!handle) return false;
+    try {
+      if (typeof handle.dispose === 'function') return handle.dispose() !== false;
+      const destroy = kind === 'compute' ? runtime?.destroyComputePipeline : runtime?.destroyRenderPipeline;
+      if (typeof destroy === 'function') return destroy.call(runtime, id, handle) !== false;
+    } catch (_) {}
+    return false;
+  }
 
   function stats() {
     return Object.freeze({
@@ -76,7 +96,7 @@ export function createPStudioGraphicsCore(options={}) {
       clusteredLighting: clusteredLighting.stats(),
       renderGraph: renderGraph.stats(),
       gpuRuntime: gpuRuntime?.stats?.() || null,
-      pipelines: Object.freeze({ compute: computePipelineRecipes.size, render: renderPipelineRecipes.size }),
+      pipelines: Object.freeze({ compute: computePipelineRecipes.size, render: renderPipelineRecipes.size, computeHandles: computePipelineHandles.size, renderHandles: renderPipelineHandles.size }),
       recoveryInProgress
     });
   }
@@ -86,22 +106,42 @@ export function createPStudioGraphicsCore(options={}) {
   }
   async function createComputePipeline(id, descriptor={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
+    if (recoveryInProgress) throw new PStudioGraphicsError('GPU pipeline creation is blocked during backend recovery.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_BUSY' });
     if (!shaders.get(id)) throw new TypeError('Compute pipelines require a registered PStudio shader.');
     if (!shaders.isCompiled(id)) await shaders.compile(id, descriptor.variant || {}, descriptor.context || { backend: gpuRuntime?.backend || 'webgpu' });
-    if (typeof gpuRuntime?.createComputePipeline !== 'function') throw new PStudioGraphicsError('No GPU compute-pipeline compiler is attached.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_BACKEND_UNAVAILABLE' });
-    const pipeline = await gpuRuntime.createComputePipeline(id, descriptor);
-    computePipelineRecipes.set(String(id), { ...descriptor });
+    const runtime = gpuRuntime;
+    if (typeof runtime?.createComputePipeline !== 'function') throw new PStudioGraphicsError('No GPU compute-pipeline compiler is attached.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_BACKEND_UNAVAILABLE' });
+    const pipeline = await runtime.createComputePipeline(id, descriptor);
+    if (disposed || recoveryInProgress || runtime !== gpuRuntime) {
+      releasePipeline(runtime, 'compute', String(id), pipeline);
+      throw new PStudioGraphicsError('Compute pipeline completed after its GPU runtime changed.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_STALE' });
+    }
+    const key = String(id);
+    const previous = computePipelineHandles.get(key);
+    computePipelineHandles.set(key, pipeline);
+    computePipelineRecipes.set(key, cloneRecipe(descriptor));
+    if (previous && previous !== pipeline) releasePipeline(runtime, 'compute', key, previous);
     return pipeline;
   }
   async function createRenderPipeline(id, descriptor={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
+    if (recoveryInProgress) throw new PStudioGraphicsError('GPU pipeline creation is blocked during backend recovery.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_BUSY' });
     if (!descriptor.vertex?.shaderId || (descriptor.fragment && !descriptor.fragment.shaderId)) throw new TypeError('PStudio Graphics Core render pipelines require registered vertex and fragment shader ids for device recovery.');
     if (!shaders.get(descriptor.vertex.shaderId) || (descriptor.fragment && !shaders.get(descriptor.fragment.shaderId))) throw new TypeError('Render pipeline shader ids must be registered in PStudio Shader Core.');
     if (!shaders.isCompiled(descriptor.vertex.shaderId)) await shaders.compile(descriptor.vertex.shaderId, {}, { backend: gpuRuntime?.backend || 'webgpu' });
     if (descriptor.fragment && !shaders.isCompiled(descriptor.fragment.shaderId)) await shaders.compile(descriptor.fragment.shaderId, {}, { backend: gpuRuntime?.backend || 'webgpu' });
-    if (typeof gpuRuntime?.createRenderPipeline !== 'function') throw new PStudioGraphicsError('No GPU render-pipeline compiler is attached.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_BACKEND_UNAVAILABLE' });
-    const pipeline = await gpuRuntime.createRenderPipeline(id, descriptor);
-    renderPipelineRecipes.set(String(id), { ...descriptor, vertex: { ...(descriptor.vertex || {}) }, fragment: { ...(descriptor.fragment || {}) } });
+    const runtime = gpuRuntime;
+    if (typeof runtime?.createRenderPipeline !== 'function') throw new PStudioGraphicsError('No GPU render-pipeline compiler is attached.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_BACKEND_UNAVAILABLE' });
+    const pipeline = await runtime.createRenderPipeline(id, descriptor);
+    if (disposed || recoveryInProgress || runtime !== gpuRuntime) {
+      releasePipeline(runtime, 'render', String(id), pipeline);
+      throw new PStudioGraphicsError('Render pipeline completed after its GPU runtime changed.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_STALE' });
+    }
+    const key = String(id);
+    const previous = renderPipelineHandles.get(key);
+    renderPipelineHandles.set(key, pipeline);
+    renderPipelineRecipes.set(key, cloneRecipe(descriptor));
+    if (previous && previous !== pipeline) releasePipeline(runtime, 'render', key, previous);
     return pipeline;
   }
   async function rehydrateGPUResources() {
@@ -112,32 +152,114 @@ export function createPStudioGraphicsCore(options={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
     if (recoveryInProgress) throw new PStudioGraphicsError('GPU backend recovery is already in progress.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_BUSY' });
     if (!nextRuntime || typeof nextRuntime.createResource !== 'function') throw new TypeError('A replacement GPU runtime with createResource() is required.');
+    if (nextRuntime === gpuRuntime) throw new TypeError('GPU recovery requires a fresh replacement runtime; the active runtime cannot be staged transactionally.');
+
     recoveryInProgress = true;
+    const previousRuntime = gpuRuntime;
+    let shaderTransaction = null;
+    let resourceTransaction = null;
+    const stagedComputePipelines = new Map();
+    const stagedRenderPipelines = new Map();
     try {
-      if (typeof nextRuntime.initialize === 'function') await nextRuntime.initialize(context);
-      gpuRuntime = nextRuntime;
-      resources.setBackend(nextRuntime);
-      compute.setCapabilities(nextRuntime.getCapabilities?.() || null);
-      shaders.invalidateAll();
-      const shaderResult = await shaders.recompileAll({ backend: nextRuntime.backend || 'webgpu' });
-      const resourceResult = await resources.rehydrateGPU();
-      let computeRestored = 0, renderRestored = 0;
+      if (typeof nextRuntime.initialize === 'function') {
+        const initialized = await nextRuntime.initialize(context);
+        if (initialized === false || initialized?.state === 'error' || initialized?.state === 'lost') {
+          throw new PStudioGraphicsError('Replacement GPU runtime did not reach a ready state.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_INITIALIZATION_FAILED' });
+        }
+      }
+
+      const capabilities = nextRuntime.getCapabilities?.() || null;
+      const availableFeatures = capabilities?.features || [];
+      const missingByKernel = compute.stats().kernels
+        .map(kernel => ({ id: kernel.id, missing: kernel.requiredFeatures.filter(feature => !availableFeatures.includes(feature)) }))
+        .filter(item => item.missing.length);
+      if (missingByKernel.length) {
+        throw new PStudioGraphicsError('Replacement GPU runtime does not support all registered compute-kernel requirements.', {
+          code: 'PSTUDIO_GRAPHICS_RECOVERY_FEATURE_MISMATCH',
+          details: { missingByKernel }
+        });
+      }
+
+      const backendName = nextRuntime.backend || capabilities?.backend || 'webgpu';
+      if (typeof shaders.prepareRecompileAll !== 'function') {
+        if (shaders.stats().compiledVariantCount > 0 || shaders.stats().shaderCount > 0) {
+          throw new PStudioGraphicsError('Shader Core does not support staged recompilation.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_TRANSACTION_UNAVAILABLE' });
+        }
+      } else {
+        shaderTransaction = await shaders.prepareRecompileAll(
+          { backend: backendName, ...(context.deviceKey ? { deviceKey: context.deviceKey } : {}) },
+          typeof nextRuntime.compileShader === 'function' ? input => nextRuntime.compileShader(input) : null
+        );
+      }
+
+      if (typeof resources.prepareRehydrateGPU === 'function') {
+        resourceTransaction = await resources.prepareRehydrateGPU(nextRuntime);
+      } else if (resources.stats().gpuBytes > 0) {
+        throw new PStudioGraphicsError('Resource Core does not support staged GPU-resource restoration.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_TRANSACTION_UNAVAILABLE' });
+      } else {
+        resourceTransaction = Object.freeze({ requested: 0, restored: 0, commit: () => 0, rollback: () => false });
+      }
+
       for (const [id, descriptor] of computePipelineRecipes) {
         if (typeof nextRuntime.createComputePipeline !== 'function') throw new PStudioGraphicsError('Replacement backend cannot recreate compute pipelines.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_REHYDRATE_UNAVAILABLE' });
-        await nextRuntime.createComputePipeline(id, descriptor);
-        computeRestored += 1;
+        stagedComputePipelines.set(id, await nextRuntime.createComputePipeline(id, cloneRecipe(descriptor)));
       }
       for (const [id, descriptor] of renderPipelineRecipes) {
         if (typeof nextRuntime.createRenderPipeline !== 'function') throw new PStudioGraphicsError('Replacement backend cannot recreate render pipelines.', { code: 'PSTUDIO_GRAPHICS_PIPELINE_REHYDRATE_UNAVAILABLE' });
-        await nextRuntime.createRenderPipeline(id, descriptor);
-        renderRestored += 1;
+        stagedRenderPipelines.set(id, await nextRuntime.createRenderPipeline(id, cloneRecipe(descriptor)));
       }
-      const pipelineResult = Object.freeze({ computePipelinesRestored: computeRestored, renderPipelinesRestored: renderRestored });
-      const lightingResult = lighting.stats().lightCount ? await lighting.upload() : null;
-      const clusterResult = clusteredLighting.stats().configured ? await clusteredLighting.upload() : null;
-      return Object.freeze({ success: true, shaderResult, resourceResult, pipelineResult, lightingUploaded: !!lightingResult, clusteredLightingUploaded: !!clusterResult, backend: nextRuntime.getCapabilities?.().backend || nextRuntime.backend || 'unknown' });
+
+      const lightStats = lighting.stats();
+      const lightingResult = lightStats.lightCount
+        ? (typeof nextRuntime.uploadLightingSnapshot === 'function'
+            ? await nextRuntime.uploadLightingSnapshot(lighting.snapshot())
+            : (() => { throw new PStudioGraphicsError('Replacement backend cannot restore the lighting snapshot.', { code: 'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_UNAVAILABLE' }); })())
+        : null;
+      const clusterStats = clusteredLighting.stats();
+      const clusterResult = clusterStats.configured
+        ? (typeof nextRuntime.uploadClusteredLightingSnapshot === 'function'
+            ? await nextRuntime.uploadClusteredLightingSnapshot(clusteredLighting.snapshot())
+            : (() => { throw new PStudioGraphicsError('Replacement backend cannot restore clustered lighting.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_UPLOAD_UNAVAILABLE' }); })())
+        : null;
+
+      if (disposed) throw new PStudioGraphicsError('Graphics Core was disposed during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
+
+      // Every candidate object exists before the active backend is changed.
+      shaderTransaction?.commit();
+      resourceTransaction?.commit();
+      const previousComputePipelines = new Map(computePipelineHandles);
+      const previousRenderPipelines = new Map(renderPipelineHandles);
+      computePipelineHandles.clear();
+      renderPipelineHandles.clear();
+      for (const [id, handle] of stagedComputePipelines) computePipelineHandles.set(id, handle);
+      for (const [id, handle] of stagedRenderPipelines) renderPipelineHandles.set(id, handle);
+      gpuRuntime = nextRuntime;
+      resources.setBackend(nextRuntime);
+      compute.setCapabilities(capabilities);
+      for (const [id, handle] of previousComputePipelines) releasePipeline(previousRuntime, 'compute', id, handle);
+      for (const [id, handle] of previousRenderPipelines) releasePipeline(previousRuntime, 'render', id, handle);
+
+      return Object.freeze({
+        success: true,
+        shaderResult: Object.freeze({ requested: shaderTransaction?.requested || 0, compiled: shaderTransaction?.compiled || 0 }),
+        resourceResult: Object.freeze({ requested: resourceTransaction?.requested || 0, restored: resourceTransaction?.restored || 0 }),
+        pipelineResult: Object.freeze({ computePipelinesRestored: stagedComputePipelines.size, renderPipelinesRestored: stagedRenderPipelines.size }),
+        lightingUploaded: !!lightingResult,
+        clusteredLightingUploaded: !!clusterResult,
+        backend: capabilities?.backend || nextRuntime.backend || 'unknown'
+      });
     } catch (error) {
-      throw new PStudioGraphicsError('GPU backend recovery did not complete; the replacement backend remains attached for explicit retry or disposal.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_FAILED', details: { cause: String(error?.message || error) } });
+      try { resourceTransaction?.rollback(); } catch (_) {}
+      try { shaderTransaction?.rollback(); } catch (_) {}
+      for (const [id, handle] of stagedComputePipelines) releasePipeline(nextRuntime, 'compute', id, handle);
+      for (const [id, handle] of stagedRenderPipelines) releasePipeline(nextRuntime, 'render', id, handle);
+      if (nextRuntime !== previousRuntime) {
+        try { await nextRuntime.dispose?.(); } catch (_) {}
+      }
+      throw new PStudioGraphicsError('GPU backend recovery failed; the previously active runtime, resources and compiled shaders remain attached.', {
+        code: 'PSTUDIO_GRAPHICS_RECOVERY_FAILED',
+        details: { cause: String(error?.message || error), previousBackend: previousRuntime?.backend || null }
+      });
     } finally {
       recoveryInProgress = false;
     }
@@ -202,6 +324,10 @@ export function createPStudioGraphicsCore(options={}) {
     }
     if (compute.stats().inFlight > 0) throw new PStudioGraphicsError('Graphics Core has active compute dispatches.', { code: 'PSTUDIO_GRAPHICS_COMPUTE_IN_FLIGHT' });
     geometryUploader?.dispose?.();
+    for (const [id, handle] of computePipelineHandles) releasePipeline(gpuRuntime, 'compute', id, handle);
+    for (const [id, handle] of renderPipelineHandles) releasePipeline(gpuRuntime, 'render', id, handle);
+    computePipelineHandles.clear();
+    renderPipelineHandles.clear();
     materials.dispose({ force: forceResources });
     geometry.dispose({ force: forceResources });
     assets.dispose({ force: forceResources });
