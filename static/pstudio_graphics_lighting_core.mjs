@@ -3,7 +3,7 @@ const TYPE_CODE=Object.freeze({directional:0,point:1,spot:2});
 function tuple(value,fallback,label,max=100000){const source=Array.isArray(value)?value:fallback;if(source.length!==3||!source.every(v=>Number.isFinite(Number(v))&&Math.abs(Number(v))<=max))throw new TypeError(label+' must be three finite values.');return Object.freeze(source.map(Number));}
 function normalizeDirection(value){const v=tuple(value,[0,-1,0],'direction'),length=Math.hypot(...v);if(length<1e-8)throw new TypeError('Light direction cannot be zero.');return Object.freeze(v.map(x=>x/length));}
 export function createPStudioGraphicsLightingCore(options={}){
-  const lights=new Map();let revision=0,disposed=false,recoveryLocked=false;
+  const lights=new Map();let revision=0,disposed=false,recoveryLocked=false,uploadsInFlight=0;
   function assertLive(){if(disposed)throw new PStudioGraphicsError('Graphics Lighting Core is disposed.',{code:'PSTUDIO_GRAPHICS_LIGHTING_CORE_DISPOSED'});}
   function normalize(input){
     const id=String(input?.id||'').trim(),type=String(input?.type||'').toLowerCase();if(!id)throw new TypeError('Light id is required.');
@@ -27,9 +27,9 @@ export function createPStudioGraphicsLightingCore(options={}){
     const indexById={};selected.forEach((light,index)=>{indexById[light.id]=index;});
     return Object.freeze({revision,lightCount:selected.length,records:Object.freeze(selected),indexById:Object.freeze(indexById),packed,layerMasks,stride,omittedCount:Math.max(0,lights.size-selected.length)});
   }
-  async function upload(config={}){assertLive();const uploader=config.uploadSnapshot||config.upload||options.uploadSnapshot;if(typeof uploader!=='function')throw new PStudioGraphicsError('No GPU lighting-buffer uploader is configured.',{code:'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_UNAVAILABLE'});return uploader(snapshot(config));}
-  function setRecoveryLocked(value){assertLive();recoveryLocked=value===true;return recoveryLocked;}
-  function stats(){return Object.freeze({lightCount:lights.size,revision,recoveryLocked,byType:Object.freeze({directional:[...lights.values()].filter(v=>v.type==='directional').length,point:[...lights.values()].filter(v=>v.type==='point').length,spot:[...lights.values()].filter(v=>v.type==='spot').length})});}
-  function dispose(){if(disposed)return false;if(recoveryLocked)throw new PStudioGraphicsError('Cannot dispose Lighting Core during GPU recovery.',{code:'PSTUDIO_GRAPHICS_LIGHTING_RECOVERY_BUSY'});lights.clear();disposed=true;return true;}
+  async function upload(config={}){assertLive();if(recoveryLocked)throw new PStudioGraphicsError('Lighting upload is paused during GPU recovery.',{code:'PSTUDIO_GRAPHICS_LIGHTING_RECOVERY_BUSY'});const uploader=config.uploadSnapshot||config.upload||options.uploadSnapshot;if(typeof uploader!=='function')throw new PStudioGraphicsError('No GPU lighting-buffer uploader is configured.',{code:'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_UNAVAILABLE'});uploadsInFlight++;try{return await uploader(snapshot(config));}finally{uploadsInFlight--;}}
+  function setRecoveryLocked(value){assertLive();const next=value===true;if(next&&uploadsInFlight>0)throw new PStudioGraphicsError('Cannot lock Lighting Core while uploads are in flight.',{code:'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_IN_FLIGHT'});recoveryLocked=next;return recoveryLocked;}
+  function stats(){return Object.freeze({lightCount:lights.size,revision,recoveryLocked,uploadsInFlight,byType:Object.freeze({directional:[...lights.values()].filter(v=>v.type==='directional').length,point:[...lights.values()].filter(v=>v.type==='point').length,spot:[...lights.values()].filter(v=>v.type==='spot').length})});}
+  function dispose(){if(disposed)return false;if(recoveryLocked)throw new PStudioGraphicsError('Cannot dispose Lighting Core during GPU recovery.',{code:'PSTUDIO_GRAPHICS_LIGHTING_RECOVERY_BUSY'});if(uploadsInFlight>0)throw new PStudioGraphicsError('Cannot dispose Lighting Core while uploads are in flight.',{code:'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_IN_FLIGHT'});lights.clear();disposed=true;return true;}
   return Object.freeze({kind:'pstudio-graphics-lighting-core',set,remove,get:id=>lights.get(String(id))||null,snapshot,upload,setRecoveryLocked,stats,dispose});
 }
