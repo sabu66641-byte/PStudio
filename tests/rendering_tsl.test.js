@@ -830,6 +830,13 @@ test('TSL CSM refreshes shadow cascades when camera position or orientation chan
     refreshes += 1;
     return originalUpdate(...args);
   };
+  // The WebGPURenderer initializes CSMShadowNode with the active camera and
+  // coordinate-system information during NodeBuilder setup.
+  csm.shadowNode._init({
+    camera,
+    renderer: { coordinateSystem: THREE.WebGPUCoordinateSystem, reversedDepthBuffer: false }
+  });
+  refreshes = 0;
 
   camera.position.x += 4;
   assert.equal(csm.updateCamera(), true);
