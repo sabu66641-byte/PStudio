@@ -158,6 +158,18 @@ export function createPStudioGraphicsCore(options={}) {
     if (compute.stats().inFlight > 0) {
       throw new PStudioGraphicsError('Cannot recover the GPU backend while compute dispatches are in flight.', { code: 'PSTUDIO_GRAPHICS_COMPUTE_IN_FLIGHT' });
     }
+    const recoveryLockContracts = [
+      [compute, 'setPaused'],
+      [lighting, 'setRecoveryLocked'],
+      [clusteredLighting, 'setRecoveryLocked']
+    ];
+    for (const [subsystem, method] of recoveryLockContracts) {
+      if (typeof subsystem?.[method] !== 'function') {
+        throw new PStudioGraphicsError('A graphics subsystem does not support safe GPU recovery quiescence: ' + method, {
+          code: 'PSTUDIO_GRAPHICS_RECOVERY_QUIESCE_UNAVAILABLE'
+        });
+      }
+    }
     const acquiredLocks = [];
     try {
       compute.setPaused(true);
