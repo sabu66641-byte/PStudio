@@ -47,8 +47,78 @@ export function createPStudioGraphicsShaderCore(options={}){
     }
     return Object.freeze({requested:requests.length,compiled:results.length});
   }
+  async function prepareRecompileAll(context={}, compiler=options.compile){
+    assertLive();
+    const requests=compileRequests.size
+      ? [...compileRequests.values()]
+      : [...shaders.values()].map(descriptor=>({id:descriptor.id,variant:{},context:{}}));
+    if(requests.length&&typeof compiler!=='function')throw new PStudioGraphicsError('No replacement backend shader compiler was supplied.',{code:'PSTUDIO_GRAPHICS_SHADER_COMPILER_UNAVAILABLE'});
+    const staged=new Map();
+    try{
+      for(const request of requests){
+        const id=String(request.id);
+        const descriptor=get(id);
+        if(!descriptor)throw new PStudioGraphicsError('A shader was removed during GPU recovery: '+id,{code:'PSTUDIO_GRAPHICS_SHADER_INVALIDATED'});
+        const version=versions.get(id)||0;
+        const variant={...(request.variant||{})};
+        const nextContext={...(request.context||{}),...context};
+        const key=descriptor.id+'|'+stable(variant)+'|'+String(nextContext.backend||'unknown')+'|'+String(nextContext.deviceKey||'default');
+        if(staged.has(key))continue;
+        const handle=await compiler(Object.freeze({
+          descriptor,
+          variant:Object.freeze(variant),
+          context:Object.freeze(nextContext)
+        }));
+        if(!handle)throw new PStudioGraphicsError('Replacement backend returned no shader handle for '+id,{code:'PSTUDIO_GRAPHICS_SHADER_COMPILE_EMPTY'});
+        if(disposed||shaders.get(id)!==descriptor||(versions.get(id)||0)!==version){
+          try{handle.dispose?.();}catch(_){}
+          throw new PStudioGraphicsError('Shader sources changed during staged GPU recovery.',{code:'PSTUDIO_GRAPHICS_SHADER_INVALIDATED'});
+        }
+        staged.set(key,{handle,shaderId:id,descriptor,version,variant,context:nextContext});
+      }
+    }catch(error){
+      for(const record of [...staged.values()].reverse())try{record.handle.dispose?.();}catch(_){}
+      throw error;
+    }
+    let settled=false;
+    return Object.freeze({
+      requested:requests.length,
+      compiled:staged.size,
+      commit(){
+        if(settled)return false;
+        assertLive();
+        for(const record of staged.values()){
+          if(shaders.get(record.shaderId)!==record.descriptor||(versions.get(record.shaderId)||0)!==record.version){
+            for(const item of [...staged.values()].reverse())try{item.handle.dispose?.();}catch(_){}
+            settled=true;
+            throw new PStudioGraphicsError('Shader sources changed before GPU recovery commit.',{code:'PSTUDIO_GRAPHICS_SHADER_INVALIDATED'});
+          }
+        }
+        const keep=new Set(staged.keys());
+        const previous=[...compiled.entries()];
+        compiled.clear();
+        for(const [key,record] of staged)compiled.set(key,{handle:record.handle,shaderId:record.shaderId});
+        for(const [key,record] of previous)if(!keep.has(key)||compiled.get(key)?.handle!==record.handle){
+          try{record.handle.dispose?.();}catch(_){}
+        }
+        for(const [key,record] of staged)compileRequests.set(key,{
+          id:record.shaderId,
+          variant:{...record.variant},
+          context:{...record.context}
+        });
+        settled=true;
+        return true;
+      },
+      rollback(){
+        if(settled)return false;
+        settled=true;
+        for(const record of [...staged.values()].reverse())try{record.handle.dispose?.();}catch(_){}
+        return true;
+      }
+    });
+  }
   function unregister(id){assertLive();const key=String(id);if(!shaders.has(key))return false;invalidate(key);for(const requestKey of [...compileRequests.keys()])if(requestKey.startsWith(key+'|'))compileRequests.delete(requestKey);shaders.delete(key);versions.set(key,(versions.get(key)||0)+1);return true;}
   function stats(){return Object.freeze({shaderCount:shaders.size,compiledVariantCount:compiled.size,pendingCompileCount:pending.size,shaders:Object.freeze([...shaders.values()].map(s=>Object.freeze({id:s.id,stage:s.stage,language:s.language}))) });}
   function dispose(){if(disposed)return false;for(const record of compiled.values())try{record.handle.dispose?.();}catch(_){}compiled.clear();compileRequests.clear();shaders.clear();disposed=true;return true;}
-  return Object.freeze({kind:'pstudio-graphics-shader-core',register,get,isCompiled,compile,invalidate,invalidateAll,recompileAll,unregister,stats,dispose});
+  return Object.freeze({kind:'pstudio-graphics-shader-core',register,get,isCompiled,compile,invalidate,invalidateAll,recompileAll,prepareRecompileAll,unregister,stats,dispose});
 }
