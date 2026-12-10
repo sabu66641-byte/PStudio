@@ -288,13 +288,14 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         write(data, offset = 0) {
           if (released) throw new PStudioGraphicsError('GPU resource is disposed.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_DISPOSED' });
           if (typeof resourceBackend.writeResource !== 'function') throw new PStudioGraphicsError('GPU backend does not support resource writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_WRITE_UNAVAILABLE' });
-          const bytes = writeHistory ? copyBytes(data) : null;
-          if (writeHistory && bytes && retainedCpuBytes + bytes.byteLength > maxRetainedCpuBytes) {
+          const incomingBytes = writeHistory ? byteLengthOf(data) : 0;
+          if (writeHistory && retainedCpuBytes + incomingBytes > maxRetainedCpuBytes) {
             throw new PStudioGraphicsError('GPU resource writes exceed its configured CPU recovery-copy budget.', {
               code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET',
-              details: { bytes: retainedCpuBytes + bytes.byteLength, limitBytes: maxRetainedCpuBytes }
+              details: { bytes: retainedCpuBytes + incomingBytes, limitBytes: maxRetainedCpuBytes }
             });
           }
+          const bytes = writeHistory ? copyBytes(data) : null;
           const releaseShadow = writeHistory && bytes ? reserveCpuShadow(bytes.byteLength) : null;
           let result;
           try {
