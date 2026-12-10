@@ -10,9 +10,13 @@ export function createPStudioGraphicsResourceCore(options = {}) {
   };
   const domainBytes = { cpu: 0, gpu: 0 };
   let cpuShadowBytes = 0;
-  let clock = 0, evictedCount = 0, disposeErrors = 0, disposed = false;
+  let clock = 0, evictedCount = 0, disposeErrors = 0, disposed = false, rehydrateInProgress = false;
   function assertLive() {
     if (disposed) throw new PStudioGraphicsError('Graphics Resource Core is disposed.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_CORE_DISPOSED' });
+  }
+  function assertMutable() {
+    assertLive();
+    if (rehydrateInProgress) throw new PStudioGraphicsError('GPU resource mutations are paused during staged recovery.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY' });
   }
   function getRecord(id) { return records.get(String(id || '').trim()) || null; }
   function total(domain) { return domainBytes[domain] + (domain === 'cpu' ? cpuShadowBytes : 0); }
@@ -59,7 +63,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     return true;
   }
   function trim(domain, targetBytes = budgets[domain], protectId = null) {
-    assertLive();
+    assertMutable();
     if (!['cpu', 'gpu'].includes(domain)) throw new TypeError('Resource domain must be cpu or gpu.');
     const target = Math.max(0, Math.floor(Number(targetBytes) || 0));
     let current = total(domain), removed = 0;
@@ -75,7 +79,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     return removed;
   }
   function register(input, value, config = {}) {
-    assertLive();
+    assertMutable();
     const descriptor = createPStudioGraphicsResourceDescriptor(input);
     if (records.has(descriptor.id)) throw new PStudioGraphicsError('Graphics resource already registered: ' + descriptor.id, { code: 'PSTUDIO_GRAPHICS_RESOURCE_DUPLICATE' });
     const defaultDispose = descriptor.domain === 'gpu' && backend?.destroyResource
@@ -102,19 +106,19 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     } });
   }
   function remove(id, config = {}) {
-    assertLive(); const record = getRecord(id); if (!record) return false;
+    assertMutable(); const record = getRecord(id); if (!record) return false;
     if (record.refs > 0 && config.force !== true) throw new PStudioGraphicsError('Cannot remove retained resource: ' + id, { code: 'PSTUDIO_GRAPHICS_RESOURCE_RETAINED' });
     records.delete(record.descriptor.id);
     domainBytes[record.descriptor.domain] = Math.max(0, domainBytes[record.descriptor.domain] - record.descriptor.estimatedBytes);
     releaseRecord(record, config.reason || 'removed'); return true;
   }
   function setBudget(domain, value) {
-    assertLive(); const n = Number(value);
+    assertMutable(); const n = Number(value);
     if (!['cpu', 'gpu'].includes(domain) || !Number.isFinite(n) || n < 0) throw new TypeError('A valid CPU or GPU resource budget is required.');
     budgets[domain] = Math.floor(n); return trim(domain, budgets[domain]);
   }
   async function getOrCreate(input, factory, config = {}) {
-    assertLive();
+    assertMutable();
     if (typeof factory !== 'function') throw new TypeError('Resource factory must be a function.');
     const descriptor = createPStudioGraphicsResourceDescriptor(input);
     const cached = getRecord(descriptor.id);
@@ -131,13 +135,13 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     pending.set(descriptor.id, promise); return promise;
   }
   function setBackend(nextBackend) {
-    assertLive();
+    assertMutable();
     if (nextBackend != null && typeof nextBackend.createResource !== 'function') throw new TypeError('GPU resource backend must implement createResource().');
     backend = nextBackend || null;
     return !!backend;
   }
   async function createGPU(input, config = {}) {
-    assertLive();
+    assertMutable();
     if (!backend || typeof backend.createResource !== 'function') throw new PStudioGraphicsError('No GPU resource backend is configured.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_BACKEND_UNAVAILABLE' });
     const descriptor = createPStudioGraphicsResourceDescriptor({ ...input, domain: 'gpu' });
     const creationBackend = backend;
@@ -348,19 +352,20 @@ export function createPStudioGraphicsResourceCore(options = {}) {
   }
   async function prepareRehydrateGPU(targetBackend) {
     assertLive();
+    if (rehydrateInProgress) throw new PStudioGraphicsError('GPU resource recovery is already in progress.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY' });
     if (!targetBackend || typeof targetBackend.createResource !== 'function') {
       throw new PStudioGraphicsError('A replacement GPU resource backend is required.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_BACKEND_UNAVAILABLE' });
     }
+    rehydrateInProgress = true;
     const targets = [...records.values()].filter(record =>
       record.descriptor.domain === 'gpu' && typeof record.value?.prepareRehydrate === 'function'
     );
     const staged = [];
     try {
-      for (const record of targets) {
-        staged.push(await record.value.prepareRehydrate(targetBackend));
-      }
+      for (const record of targets) staged.push(await record.value.prepareRehydrate(targetBackend));
     } catch (error) {
       for (const transaction of staged.reverse()) transaction.rollback();
+      rehydrateInProgress = false;
       throw error;
     }
     let settled = false;
@@ -372,18 +377,20 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         settled = true;
         let committed = 0;
         for (const transaction of staged) if (transaction.commit()) committed += 1;
+        rehydrateInProgress = false;
         return committed;
       },
       rollback() {
         if (settled) return false;
         settled = true;
         for (const transaction of [...staged].reverse()) transaction.rollback();
+        rehydrateInProgress = false;
         return true;
       }
     });
   }
   async function rehydrateGPU() {
-    assertLive();
+    assertMutable();
     const targets = [...records.values()].filter(record =>
       record.descriptor.domain === 'gpu' && typeof record.value?.rehydrate === 'function'
     );
@@ -398,6 +405,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
   }
   function dispose(config = {}) {
     if (disposed) return false;
+    assertMutable();
     const retained = [...records.values()].filter(record => record.refs > 0);
     if (retained.length && config.force !== true) throw new PStudioGraphicsError('Graphics Resource Core has retained resources.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_CORE_RETAINED', details: { ids: retained.map(record => record.descriptor.id) } });
     disposed = true;
