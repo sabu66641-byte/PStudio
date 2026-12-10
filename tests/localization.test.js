@@ -79,3 +79,10 @@ test('runtime text updates are translated without replacing the canonical source
   assert.match(html, /originalTextNodes\.set\(node, current\)/);
   assert.match(html, /characterData: true/);
 });
+
+test('pricing has a dedicated localization and currency module wired to the existing language selector', () => {
+  assert.match(html, /pstudio_pricing\.mjs/);
+  assert.match(html, /window\.PStudioPricing\?\.setLanguage\(language\)/);
+  assert.match(html, /data-pricing-key="donationTitle"/);
+  assert.match(html, /data-pricing-key="donationSeparationNote"/);
+});

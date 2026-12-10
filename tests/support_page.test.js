@@ -152,14 +152,32 @@ test("Pro and Ultra publish concrete planned feature lists without implying avai
   assert.match(ultra, /提供予定・現在は利用できません/);
 });
 
-test("one-time support is separate from monthly Creator Support and selects ¥100–¥10,000 in ¥100 steps", () => {
+test("one-time support is a separate compact section, not a fifth pricing-grid card", () => {
   const plans = template.slice(template.indexOf('id="page-plans"'), template.indexOf('id="page-support"'));
-  assert.match(plans, /One-Time Support/);
-  assert.match(plans, /¥100 to ¥10,000/);
-  assert.match(plans, /¥100 increments/);
-  assert.match(plans, /Creator Support（月額¥300／年額¥3,600）is a separate option/);
-  assert.match(plans, /Contribution amount/);
-  assert.match(template, /for \(let amount = 100; amount <= 10000; amount \+= 100\)/);
-  assert.match(template, /option\.textContent = "¥" \+ amount\.toLocaleString/);
-  assert.match(plans, /Payments coming soon/);
+  const gridStart = plans.indexOf('<div class="pricing-grid">');
+  const donationStart = plans.indexOf('<div class="pricing-donation-section">');
+  assert.ok(gridStart >= 0 && donationStart > gridStart);
+  const grid = plans.slice(gridStart, donationStart);
+  assert.equal((grid.match(/class="about-box pricing-card/g) || []).length, 4);
+  assert.doesNotMatch(grid, /pricing-donation/);
+  assert.match(plans, /class="pricing-donation-section"/);
+  assert.match(plans, /data-pricing-key="donationTitle"/);
+  assert.match(plans, /data-pricing-donation-range/);
+  assert.match(plans, /¥100〜¥10,000/);
+  assert.match(plans, /data-pricing-key="donationSeparationNote"/);
+  assert.match(plans, /data-pricing-key="donationPaymentState"/);
+  assert.match(plans, /id="pricing-donation-amount"/);
+  assert.match(plans, /単発支援/);
+  assert.match(plans, /継続課金は発生せず/);
+});
+
+test("pricing selectors use the Backup and language picker chevron geometry", () => {
+  const backup = template.match(/class="[^"]*\bproject-backup-trigger\b[^"]*"[\s\S]{0,300}?<svg class="ui-chevron"[\s\S]{0,160}?<\/svg>/);
+  const language = template.match(/class="language-picker-trigger"[\s\S]{0,300}?<svg class="ui-chevron"[\s\S]{0,160}?<\/svg>/);
+  const donation = template.match(/class="pricing-donation-select-wrap"[\s\S]{0,300}?<svg class="ui-chevron"[\s\S]{0,160}?<\/svg>/);
+  assert.ok(backup && language && donation, "all three controls must use the shared UI chevron");
+  const path = /<path d="([^"]+)"/;
+  assert.equal(backup[0].match(path)?.[1], language[0].match(path)?.[1]);
+  assert.equal(backup[0].match(path)?.[1], donation[0].match(path)?.[1]);
+  assert.match(template, /select:not\(\[multiple\]\)[^}]*background-image:url/);
 });
