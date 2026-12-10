@@ -458,3 +458,60 @@ test('GPU Resource Core does not evict cached CPU data when a shadow cannot fit'
   assert.equal(core.stats().cpuShadowBytes, 0);
   core.dispose({ force: true });
 });
+
+
+test('Resource Core freezes resource mutations while an asynchronous restore source is pending', async () => {
+  let resolveSource;
+  const original = {
+    createResource(descriptor, config) { return { id: descriptor.id, initialData: config.initialData }; },
+    destroyResource() { return true; }
+  };
+  const replacement = {
+    createResource(descriptor, config) { return { id: descriptor.id, initialData: config.initialData }; },
+    destroyResource() { return true; }
+  };
+  const core = createPStudioGraphicsResourceCore({ backend: original });
+  await core.createGPU(
+    { id: 'resource.locked', type: 'buffer', estimatedBytes: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]), getRecoveryData: () => new Promise(resolve => { resolveSource = resolve; }) }
+  );
+  const pending = core.prepareRehydrateGPU(replacement);
+  await Promise.resolve();
+  await assert.rejects(
+    core.remove('resource.locked'),
+    error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
+  );
+  await assert.rejects(
+    core.createGPU({ id: 'resource.racing', type: 'buffer', estimatedBytes: 4 }, {}),
+    error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
+  );
+  resolveSource(new Uint8Array([4, 3, 2, 1]));
+  const staged = await pending;
+  assert.equal(staged.rollback(), true);
+  assert.equal(core.remove('resource.locked'), true);
+  core.dispose();
+});
+
+test('Shader Core freezes source and compilation mutations during staged replacement compilation', async () => {
+  let resolveReplacement;
+  const core = createPStudioGraphicsShaderCore({
+    compile: async ({ descriptor }) => ({ id: 'old:' + descriptor.id, dispose() {} })
+  });
+  core.register({ id: 'shader.locked', stage: 'vertex', language: 'wgsl', source: 'old source' });
+  await core.compile('shader.locked', {}, { backend: 'old' });
+  const stagedPromise = core.prepareRecompileAll({ backend: 'new' }, () => new Promise(resolve => { resolveReplacement = resolve; }));
+  await Promise.resolve();
+  await assert.throws(
+    () => core.register({ id: 'shader.racing', stage: 'fragment', language: 'wgsl', source: 'new source' }),
+    error => error.code === 'PSTUDIO_GRAPHICS_SHADER_RECOVERY_BUSY'
+  );
+  await assert.rejects(
+    core.compile('shader.locked', {}, { backend: 'another' }),
+    error => error.code === 'PSTUDIO_GRAPHICS_SHADER_RECOVERY_BUSY'
+  );
+  resolveReplacement({ id: 'new:shader.locked', dispose() {} });
+  const staged = await stagedPromise;
+  assert.equal(staged.rollback(), true);
+  core.register({ id: 'shader.after', stage: 'fragment', language: 'wgsl', source: 'after recovery' });
+  core.dispose();
+});
