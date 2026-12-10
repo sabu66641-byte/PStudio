@@ -256,3 +256,18 @@ test("Geometry Uploader draw data resolves replacement vertex, index and morph h
     geometry.dispose();
   }
 });
+
+
+test("Geometry Core recovery leases expose isolated morph-attribute copies", () => {
+  const core = createPStudioGraphicsGeometryCore();
+  core.register(triangleGeometry());
+  const lease = core.retain("geo.triangle");
+  const first = lease.getMorphAttribute(0, "position");
+  assert.ok(first instanceof Float32Array);
+  const original = first[0];
+  first[0] = original + 1000;
+  assert.equal(lease.getMorphAttribute(0, "position")[0], original);
+  assert.equal(lease.release(), true);
+  assert.throws(() => lease.getMorphAttribute(0, "position"), /lease has been released/);
+  core.dispose();
+});
