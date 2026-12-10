@@ -487,7 +487,10 @@ test('Resource Core freezes resource mutations while an asynchronous restore sou
     error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNMANAGED'
   );
   const pending = core.prepareRehydrateGPU(replacement);
-  await Promise.resolve();
+  for (let attempt = 0; attempt < 10 && typeof resolveSource !== 'function'; attempt += 1) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.equal(typeof resolveSource, 'function', 'the recovery provider must be reached before testing the mutation lock');
   await assert.throws(
     () => core.remove('resource.locked'),
     error => error.code === 'PSTUDIO_GRAPHICS_RESOURCE_RECOVERY_BUSY'
