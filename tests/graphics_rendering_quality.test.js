@@ -142,10 +142,12 @@ test('combined rendering source composes each independent shader library and sta
 
 test('rendering suite creates and updates persistent GPU uniform resources without replacing them', async () => {
   const records = new Map();
+  const recoveryPolicies = [];
   let writes = 0;
   const core = {
     resources: {
       async createGPU(descriptor, config) {
+        recoveryPolicies.push({ retainCpuCopy: config.retainCpuCopy, maxRetainedCpuBytes: config.maxRetainedCpuBytes });
         const record = { descriptor, data: new Float32Array(config.initialData), handle: { id: descriptor.id }, write(next) { this.data.set(next); writes++; } };
         records.set(descriptor.id, record);
         return record;
@@ -163,6 +165,11 @@ test('rendering suite creates and updates persistent GPU uniform resources witho
   assert.equal(next.material, materialHandle);
   assert.equal(writes, 3);
   assert.equal(records.size, 3);
+  assert.equal(recoveryPolicies.length, 3);
+  for (const policy of recoveryPolicies) {
+    assert.equal(policy.retainCpuCopy, true);
+    assert.equal(policy.maxRetainedCpuBytes, 1024 * 1024);
+  }
   uniforms.dispose();
   assert.equal(records.size, 0);
 });
