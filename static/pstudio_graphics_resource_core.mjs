@@ -8,16 +8,13 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     cpu: Math.max(0, Number(options.cpuBudgetBytes ?? 134217728)),
     gpu: Math.max(0, Number(options.gpuBudgetBytes ?? 134217728))
   };
+  const domainBytes = { cpu: 0, gpu: 0 };
   let clock = 0, evictedCount = 0, disposeErrors = 0, disposed = false;
   function assertLive() {
     if (disposed) throw new PStudioGraphicsError('Graphics Resource Core is disposed.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_CORE_DISPOSED' });
   }
   function getRecord(id) { return records.get(String(id || '').trim()) || null; }
-  function total(domain) {
-    let value = 0;
-    for (const record of records.values()) if (record.descriptor.domain === domain) value += record.descriptor.estimatedBytes;
-    return value;
-  }
+  function total(domain) { return domainBytes[domain]; }
   function releaseRecord(record, reason) {
     if (record.disposed) return false;
     record.disposed = true;
@@ -33,7 +30,9 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     for (const record of candidates) {
       if (current <= target) break;
       if (records.get(record.descriptor.id) !== record) continue;
-      records.delete(record.descriptor.id); current -= record.descriptor.estimatedBytes;
+      records.delete(record.descriptor.id);
+      current -= record.descriptor.estimatedBytes;
+      domainBytes[domain] = Math.max(0, domainBytes[domain] - record.descriptor.estimatedBytes);
       if (releaseRecord(record, 'budget')) { removed += 1; evictedCount += 1; }
     }
     return removed;
@@ -47,6 +46,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
       : null;
     const record = { descriptor, value, dispose: config.dispose || defaultDispose, pinned: config.pinned === true, refs: 0, lastUsed: ++clock, disposed: false };
     records.set(descriptor.id, record);
+    domainBytes[descriptor.domain] += descriptor.estimatedBytes;
     trim(descriptor.domain, budgets[descriptor.domain], descriptor.id);
     return Object.freeze({ descriptor, value });
   }
@@ -67,7 +67,9 @@ export function createPStudioGraphicsResourceCore(options = {}) {
   function remove(id, config = {}) {
     assertLive(); const record = getRecord(id); if (!record) return false;
     if (record.refs > 0 && config.force !== true) throw new PStudioGraphicsError('Cannot remove retained resource: ' + id, { code: 'PSTUDIO_GRAPHICS_RESOURCE_RETAINED' });
-    records.delete(record.descriptor.id); releaseRecord(record, config.reason || 'removed'); return true;
+    records.delete(record.descriptor.id);
+    domainBytes[record.descriptor.domain] = Math.max(0, domainBytes[record.descriptor.domain] - record.descriptor.estimatedBytes);
+    releaseRecord(record, config.reason || 'removed'); return true;
   }
   function setBudget(domain, value) {
     assertLive(); const n = Number(value);
@@ -101,39 +103,142 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     assertLive();
     if (!backend || typeof backend.createResource !== 'function') throw new PStudioGraphicsError('No GPU resource backend is configured.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_BACKEND_UNAVAILABLE' });
     const descriptor = createPStudioGraphicsResourceDescriptor({ ...input, domain: 'gpu' });
+    const creationBackend = backend;
     return getOrCreate(descriptor, async resourceDescriptor => {
-      let native = await backend.createResource(resourceDescriptor, config);
+      let resourceBackend = creationBackend;
+      let native = await creationBackend.createResource(resourceDescriptor, config);
       if (!native) throw new PStudioGraphicsError('GPU backend returned no resource handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_EMPTY' });
       let released = false;
+      const keepCpuCopy = config.retainCpuCopy === true;
+      const copyBytes = data => {
+        if (data instanceof ArrayBuffer) return new Uint8Array(data.slice(0));
+        if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength));
+        return null;
+      };
+      const initialDataShadow = keepCpuCopy ? copyBytes(config.initialData) : null;
+      const writeHistory = keepCpuCopy ? [] : null;
+      const destroyWith = (targetBackend, resource, reason) => {
+        try {
+          if (resource?.dispose) return resource.dispose(reason) !== false;
+          return targetBackend?.destroyResource?.(resource?.handle ?? resource, resourceDescriptor) !== false;
+        } catch (_) {
+          disposeErrors += 1;
+          return false;
+        }
+      };
+      const prepareRehydrate = async targetBackend => {
+        if (released) throw new PStudioGraphicsError('Cannot restore a disposed GPU resource.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_DISPOSED' });
+        if (!targetBackend || typeof targetBackend.createResource !== 'function') {
+          throw new PStudioGraphicsError('Replacement backend cannot stage GPU resource creation.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNAVAILABLE' });
+        }
+        const targetConfig = keepCpuCopy
+          ? { ...config, initialData: initialDataShadow ? new Uint8Array(initialDataShadow) : undefined }
+          : config;
+        const replacement = await targetBackend.createResource(resourceDescriptor, targetConfig);
+        if (!replacement) throw new PStudioGraphicsError('GPU resource recreation returned no handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_EMPTY' });
+        try {
+          if (writeHistory?.length) {
+            if (typeof targetBackend.writeResource !== 'function') throw new PStudioGraphicsError('Replacement backend cannot replay retained GPU buffer writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_WRITE_UNAVAILABLE' });
+            for (const write of writeHistory) await targetBackend.writeResource(replacement, new Uint8Array(write.data), write.offset);
+          }
+        } catch (error) {
+          destroyWith(targetBackend, replacement, 'rehydrate-rollback');
+          throw error;
+        }
+        let settled = false;
+        return Object.freeze({
+          commit() {
+            if (settled) return false;
+            if (released) { settled = true; destroyWith(targetBackend, replacement, 'rehydrate-after-dispose'); return false; }
+            const previousBackend = resourceBackend;
+            const previousNative = native;
+            resourceBackend = targetBackend;
+            native = replacement;
+            settled = true;
+            destroyWith(previousBackend, previousNative, 'rehydrated');
+            return true;
+          },
+          rollback() {
+            if (settled) return false;
+            settled = true;
+            destroyWith(targetBackend, replacement, 'rehydrate-rollback');
+            return true;
+          }
+        });
+      };
       const wrapper = {
-        get id() { return resourceDescriptor.id; }, get descriptor() { return resourceDescriptor; },
-        get handle() { return native?.handle ?? native; }, get view() { return native?.view ?? null; },
+        get id() { return resourceDescriptor.id; },
+        get descriptor() { return resourceDescriptor; },
+        get handle() { return native?.handle ?? native; },
+        get view() { return native?.view ?? null; },
         get destroyed() { return released || native?.destroyed === true; },
         write(data, offset = 0) {
           if (released) throw new PStudioGraphicsError('GPU resource is disposed.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_DISPOSED' });
-          if (typeof backend.writeResource !== 'function') throw new PStudioGraphicsError('GPU backend does not support resource writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_WRITE_UNAVAILABLE' });
-          return backend.writeResource(native, data, offset);
+          if (typeof resourceBackend.writeResource !== 'function') throw new PStudioGraphicsError('GPU backend does not support resource writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_WRITE_UNAVAILABLE' });
+          const result = resourceBackend.writeResource(native, data, offset);
+          if (writeHistory) {
+            const bytes = copyBytes(data);
+            if (bytes) writeHistory.push({ data: bytes, offset });
+          }
+          return result;
+        },
+        async prepareRehydrate(targetBackend) {
+          return prepareRehydrate(targetBackend);
         },
         async rehydrate() {
-          if (released) return false;
-          if (typeof backend.recreateResource !== 'function') throw new PStudioGraphicsError('The active GPU backend cannot recreate resources after device recovery.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNAVAILABLE' });
-          native = await backend.recreateResource(resourceDescriptor, native, config);
-          if (!native) throw new PStudioGraphicsError('GPU resource recreation returned no handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_EMPTY' });
-          return true;
+          const transaction = await prepareRehydrate(backend);
+          return transaction.commit();
         },
         dispose(reason = 'removed') {
-          if (released) return false; released = true;
-          if (native?.dispose) return native.dispose(reason) !== false;
-          return backend.destroyResource?.(native?.handle ?? native, resourceDescriptor) !== false;
+          if (released) return false;
+          released = true;
+          return destroyWith(resourceBackend, native, reason);
         }
       };
       return Object.freeze(wrapper);
     }, { ...config, dispose: value => value?.dispose?.('resource-core') });
   }
+  async function prepareRehydrateGPU(targetBackend) {
+    assertLive();
+    if (!targetBackend || typeof targetBackend.createResource !== 'function') {
+      throw new PStudioGraphicsError('A replacement GPU resource backend is required.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_BACKEND_UNAVAILABLE' });
+    }
+    const targets = [...records.values()].filter(record =>
+      record.descriptor.domain === 'gpu' && typeof record.value?.prepareRehydrate === 'function'
+    );
+    const staged = [];
+    try {
+      for (const record of targets) {
+        staged.push(await record.value.prepareRehydrate(targetBackend));
+      }
+    } catch (error) {
+      for (const transaction of staged.reverse()) transaction.rollback();
+      throw error;
+    }
+    let settled = false;
+    return Object.freeze({
+      requested: targets.length,
+      restored: staged.length,
+      commit() {
+        if (settled) return false;
+        settled = true;
+        let committed = 0;
+        for (const transaction of staged) if (transaction.commit()) committed += 1;
+        return committed;
+      },
+      rollback() {
+        if (settled) return false;
+        settled = true;
+        for (const transaction of [...staged].reverse()) transaction.rollback();
+        return true;
+      }
+    });
+  }
   async function rehydrateGPU() {
-    assertLive(); const targets = [...records.values()].filter(record => record.descriptor.domain === 'gpu' && typeof record.value?.rehydrate === 'function');
-    let restored = 0; for (const record of targets) if (await record.value.rehydrate()) restored += 1;
-    return Object.freeze({ requested: targets.length, restored, unavailable: targets.length - restored });
+    assertLive();
+    const transaction = await prepareRehydrateGPU(backend);
+    const restored = transaction.commit();
+    return Object.freeze({ requested: transaction.requested, restored, unavailable: transaction.requested - restored });
   }
   function stats() {
     let retainedCount = 0, retainedReferenceCount = 0, pinnedCount = 0;
@@ -144,7 +249,12 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     if (disposed) return false;
     const retained = [...records.values()].filter(record => record.refs > 0);
     if (retained.length && config.force !== true) throw new PStudioGraphicsError('Graphics Resource Core has retained resources.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_CORE_RETAINED', details: { ids: retained.map(record => record.descriptor.id) } });
-    disposed = true; for (const record of records.values()) releaseRecord(record, 'core-disposed'); records.clear(); return true;
+    disposed = true;
+    for (const record of records.values()) releaseRecord(record, 'core-disposed');
+    records.clear();
+    domainBytes.cpu = 0;
+    domainBytes.gpu = 0;
+    return true;
   }
-  return Object.freeze({ kind: 'pstudio-graphics-resource-core', register, get, describe, retain, remove, trim, setBudget, getOrCreate, setBackend, createGPU, rehydrateGPU, stats, dispose });
+  return Object.freeze({ kind: 'pstudio-graphics-resource-core', register, get, describe, retain, remove, trim, setBudget, getOrCreate, setBackend, createGPU, rehydrateGPU, prepareRehydrateGPU, stats, dispose });
 }
