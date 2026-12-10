@@ -102,6 +102,7 @@ export function createPStudioGraphicsCore(options={}) {
   }
   async function compileShader(id, variant={}, context={}) {
     if (disposed) throw new PStudioGraphicsError('Graphics Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
+    if (recoveryInProgress) throw new PStudioGraphicsError('Shader compilation is paused during GPU backend recovery.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_BUSY' });
     return shaders.compile(id, variant, context);
   }
   async function createComputePipeline(id, descriptor={}) {
@@ -312,6 +313,7 @@ export function createPStudioGraphicsCore(options={}) {
   }
   function dispose({ forceResources=false }={}) {
     if (disposed) return false;
+    if (recoveryInProgress) throw new PStudioGraphicsError('Cannot dispose Graphics Core during GPU backend recovery.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_BUSY' });
     if (geometryUploader?.stats?.().pendingCount > 0) throw new PStudioGraphicsError('Graphics Core has geometry uploads in flight.', { code: 'PSTUDIO_GRAPHICS_GEOMETRY_UPLOADS_IN_FLIGHT' });
     const geometryLeases = geometry.stats().retainedReferenceCount - (geometryUploader?.stats?.().geometryLeaseCount || 0);
     if (geometryLeases > 0 && !forceResources) throw new PStudioGraphicsError('Graphics Core has retained geometry leases; release scene draw lists first.', { code: 'PSTUDIO_GRAPHICS_CORE_GEOMETRY_LEASES' });
