@@ -271,7 +271,7 @@ function makeRecoveryRuntime(name, options = {}) {
   };
 }
 
-function makeRecoveryCore(runtime) {
+function makeRecoveryCore(runtime, options = {}) {
   const hal = {
     async initialize() { return { state: 'ready', backend: 'webgl2' }; },
     render() { return true; },
@@ -279,7 +279,7 @@ function makeRecoveryCore(runtime) {
     dispose() { return true; },
     getState() { return { state: 'ready', backend: 'webgl2' }; }
   };
-  return createPStudioGraphicsCore({ hal, gpuRuntime: runtime, resources: { cpuBudgetBytes: 1024, gpuBudgetBytes: 1024 } });
+  return createPStudioGraphicsCore({ hal, gpuRuntime: runtime, resources: { cpuBudgetBytes: 1024, gpuBudgetBytes: 1024 }, ...options });
 }
 
 test('Graphics Core rolls back every staged object when replacement pipeline creation fails', async () => {
@@ -677,4 +677,32 @@ test('Lighting Core and Clustered Lighting Core reject recovery locks while uplo
   );
   clustered.setRecoveryLocked(false);
   clustered.dispose();
+});
+
+
+test('Graphics Core releases already-acquired recovery locks when a lighting upload is in flight', async () => {
+  let finishUpload;
+  const oldRuntime = makeRecoveryRuntime('old');
+  const core = makeRecoveryCore(oldRuntime, {
+    uploadLightingSnapshot: () => new Promise(resolve => { finishUpload = resolve; })
+  });
+  core.lighting.set({ id: 'sun', type: 'directional', direction: [0, -1, 0] });
+  const pendingUpload = core.lighting.upload();
+  await Promise.resolve();
+  assert.equal(core.lighting.stats().uploadsInFlight, 1);
+
+  const candidate = makeRecoveryRuntime('replacement');
+  await assert.rejects(
+    core.recoverGPUBackend(candidate),
+    error => error.code === 'PSTUDIO_GRAPHICS_LIGHTING_UPLOAD_IN_FLIGHT'
+  );
+  assert.equal(candidate.state.initialized, 0);
+  assert.strictEqual(core.gpuRuntime, oldRuntime);
+  assert.equal(core.compute.stats().paused, false);
+  assert.equal(core.lighting.stats().recoveryLocked, false);
+  assert.equal(core.clusteredLighting.stats().recoveryLocked, false);
+
+  finishUpload(true);
+  await pendingUpload;
+  core.dispose();
 });
