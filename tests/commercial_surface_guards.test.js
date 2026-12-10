@@ -46,7 +46,7 @@ test('Plans page switches monthly and annual prices through the pricing module w
   assert.match(pricingModule, /price\.dataset\.annualJpy/);
   assert.match(pricingModule, /button\.setAttribute\("aria-pressed"/);
   assert.match(pricingModule, /summary\.hidden = activePeriod === "annual"/);
-  assert.match(pricingModule, /discount\.hidden = activePeriod !== "annual"/);
+  assert.match(pricingModule, /annualDiscount\.hidden = activePeriod !== "annual"/);
   assert.match(pricingModule, /fetch\(FX_URL/);
   assert.doesNotMatch(plans, /<button\b(?![^>]*data-billing-period=)/i);
   assert.doesNotMatch(plans, /(?:stripe|checkout\.session|payment-intent|subscribe-now|purchase-now)/i);
