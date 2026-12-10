@@ -186,8 +186,19 @@ export function createPStudioGraphicsResourceCore(options = {}) {
           return prepareRehydrate(targetBackend);
         },
         async rehydrate() {
-          const transaction = await prepareRehydrate(backend);
-          return transaction.commit();
+          if (released) return false;
+          const targetBackend = backend;
+          if (typeof targetBackend?.recreateResource !== 'function') {
+            throw new PStudioGraphicsError('The active GPU backend cannot recreate resources after device recovery.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNAVAILABLE' });
+          }
+          const replacement = await targetBackend.recreateResource(resourceDescriptor, native, config);
+          if (!replacement) throw new PStudioGraphicsError('GPU resource recreation returned no handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_EMPTY' });
+          const previousBackend = resourceBackend;
+          const previousNative = native;
+          resourceBackend = targetBackend;
+          native = replacement;
+          destroyWith(previousBackend, previousNative, 'rehydrated');
+          return true;
         },
         dispose(reason = 'removed') {
           if (released) return false;
@@ -236,9 +247,12 @@ export function createPStudioGraphicsResourceCore(options = {}) {
   }
   async function rehydrateGPU() {
     assertLive();
-    const transaction = await prepareRehydrateGPU(backend);
-    const restored = transaction.commit();
-    return Object.freeze({ requested: transaction.requested, restored, unavailable: transaction.requested - restored });
+    const targets = [...records.values()].filter(record =>
+      record.descriptor.domain === 'gpu' && typeof record.value?.rehydrate === 'function'
+    );
+    let restored = 0;
+    for (const record of targets) if (await record.value.rehydrate()) restored += 1;
+    return Object.freeze({ requested: targets.length, restored, unavailable: targets.length - restored });
   }
   function stats() {
     let retainedCount = 0, retainedReferenceCount = 0, pinnedCount = 0;
