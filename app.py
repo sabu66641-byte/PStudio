@@ -124,6 +124,10 @@ def apply_default_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    # The editor does not use camera capture, microphone input, or geolocation.
+    # Deny these powerful browser capabilities unless a separately reviewed
+    # product feature explicitly requires them.
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     return response
 
 
