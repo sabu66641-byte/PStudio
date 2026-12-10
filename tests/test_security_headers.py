@@ -15,6 +15,10 @@ class DefaultSecurityHeadersTests(unittest.TestCase):
             "strict-origin-when-cross-origin",
         )
         self.assertEqual(response.headers.get("X-Frame-Options"), "SAMEORIGIN")
+        self.assertEqual(
+            response.headers.get("Permissions-Policy"),
+            "camera=(), microphone=(), geolocation=()",
+        )
 
     def test_public_page_receives_default_security_headers(self):
         response = self.client.get("/")
