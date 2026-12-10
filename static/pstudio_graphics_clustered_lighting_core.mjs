@@ -13,6 +13,7 @@ export function createPStudioGraphicsClusteredLightingCore(options = {}) {
   let revision = 0;
   let disposed = false;
   let recoveryLocked = false;
+  let uploadsInFlight = 0;
   function assertLive() { if (disposed) throw new PStudioGraphicsError('Clustered Lighting Core is disposed.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_DISPOSED' }); }
   function configure(input = {}) {
     assertLive();
@@ -72,12 +73,20 @@ export function createPStudioGraphicsClusteredLightingCore(options = {}) {
   }
   async function upload(config = {}) {
     assertLive();
+    if (recoveryLocked) throw new PStudioGraphicsError('Clustered-lighting upload is paused during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY' });
     const uploader = config.uploadSnapshot || config.upload || options.uploadSnapshot;
     if (typeof uploader !== 'function') throw new PStudioGraphicsError('No GPU clustered-lighting uploader is configured.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_UPLOAD_UNAVAILABLE' });
-    return uploader(snapshot());
+    uploadsInFlight++;
+    try { return await uploader(snapshot()); } finally { uploadsInFlight--; }
   }
-  function setRecoveryLocked(value) { assertLive(); recoveryLocked = value === true; return recoveryLocked; }
-  function stats() { return Object.freeze({ configured: !!layout, layout, revision, recoveryLocked, clusterCount: layout?.clusterCount || 0, populatedClusterCount: clusters.size, indexCount: [...clusters.values()].reduce((sum, items) => sum + items.length, 0), maxLightsInCluster: [...clusters.values()].reduce((max, items) => Math.max(max, items.length), 0), disposed }); }
-  function dispose() { if (disposed) return false; if (recoveryLocked) throw new PStudioGraphicsError('Cannot dispose Clustered Lighting Core during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY' }); clusters = new Map(); layout = null; disposed = true; return true; }
+  function setRecoveryLocked(value) {
+    assertLive();
+    const next = value === true;
+    if (next && uploadsInFlight > 0) throw new PStudioGraphicsError('Cannot lock Clustered Lighting Core while uploads are in flight.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_UPLOAD_IN_FLIGHT' });
+    recoveryLocked = next;
+    return recoveryLocked;
+  }
+  function stats() { return Object.freeze({ configured: !!layout, layout, revision, recoveryLocked, uploadsInFlight, clusterCount: layout?.clusterCount || 0, populatedClusterCount: clusters.size, indexCount: [...clusters.values()].reduce((sum, items) => sum + items.length, 0), maxLightsInCluster: [...clusters.values()].reduce((max, items) => Math.max(max, items.length), 0), disposed }); }
+  function dispose() { if (disposed) return false; if (recoveryLocked) throw new PStudioGraphicsError('Cannot dispose Clustered Lighting Core during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_RECOVERY_BUSY' }); if (uploadsInFlight > 0) throw new PStudioGraphicsError('Cannot dispose Clustered Lighting Core while uploads are in flight.', { code: 'PSTUDIO_GRAPHICS_CLUSTERED_LIGHTING_UPLOAD_IN_FLIGHT' }); clusters = new Map(); layout = null; disposed = true; return true; }
   return Object.freeze({ kind: 'pstudio-graphics-clustered-lighting-core', configure, setCluster, setAll, snapshot, upload, setRecoveryLocked, stats, dispose });
 }
