@@ -349,3 +349,112 @@ test('Graphics Core commits a fully staged GPU recovery and releases the old han
   assert.equal(oldRuntime.state.destroyedRender.length, 1);
   core.dispose({ forceResources: true });
 });
+
+
+test('GPU Resource Core restores from an explicit CPU owner without retaining a duplicate initial-data copy', async () => {
+  const source = new Uint8Array([8, 7, 6, 5]);
+  let sourceReads = 0;
+  let created = null;
+  const original = {
+    createResource(descriptor, config) { return { id: descriptor.id, initialData: config.initialData }; },
+    destroyResource() { return true; }
+  };
+  const replacement = {
+    createResource(descriptor, config) {
+      created = { id: descriptor.id, initialData: new Uint8Array(config.initialData) };
+      return created;
+    },
+    destroyResource() { return true; }
+  };
+  const core = createPStudioGraphicsResourceCore({ backend: original, cpuBudgetBytes: 64 });
+  const resource = await core.createGPU(
+    { id: 'geometry.vertex', type: 'buffer', estimatedBytes: 4, size: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]), getRecoveryData() { sourceReads += 1; return source; } }
+  );
+  assert.equal(core.stats().cpuShadowBytes, 0, 'provider-backed data must not be duplicated in the resource core');
+  const oldHandle = resource.handle;
+  const staged = await core.prepareRehydrateGPU(replacement);
+  assert.equal(sourceReads, 1);
+  assert.deepEqual(Array.from(created.initialData), [8, 7, 6, 5]);
+  assert.strictEqual(resource.handle, oldHandle);
+  assert.equal(staged.commit(), 1);
+  assert.notStrictEqual(resource.handle, oldHandle);
+  core.dispose({ force: true });
+});
+
+test('GPU Resource Core refuses to claim recovery when mutable buffer data has no source or bounded CPU shadow', async () => {
+  const backend = {
+    createResource(descriptor, config) { return { id: descriptor.id, initialData: config.initialData }; },
+    writeResource() { return true; },
+    destroyResource() { return true; }
+  };
+  const replacement = { createResource(descriptor, config) { return { id: descriptor.id, initialData: config.initialData }; } };
+  const core = createPStudioGraphicsResourceCore({ backend });
+  const initialized = await core.createGPU(
+    { id: 'buffer.initialized', type: 'buffer', estimatedBytes: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]) }
+  );
+  const initializedHandle = initialized.handle;
+  await assert.rejects(
+    core.prepareRehydrateGPU(replacement),
+    error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_RECOVERY_DATA_UNAVAILABLE'
+  );
+  assert.strictEqual(initialized.handle, initializedHandle);
+
+  const mutable = await core.createGPU(
+    { id: 'buffer.mutable', type: 'buffer', estimatedBytes: 4 },
+    { getRecoveryData: () => new Uint8Array([1, 2, 3, 4]) }
+  );
+  mutable.write(new Uint8Array([4, 3, 2, 1]));
+  await assert.rejects(
+    core.prepareRehydrateGPU(replacement),
+    error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_RECOVERY_WRITES_UNTRACKED'
+  );
+  core.dispose({ force: true });
+});
+
+test('GPU Resource Core includes retained CPU shadows in the shared CPU budget and enforces per-resource caps', async () => {
+  let writes = 0;
+  const backend = {
+    createResource(descriptor, config) { return { id: descriptor.id, initialData: config.initialData }; },
+    writeResource() { writes += 1; return true; },
+    destroyResource() { return true; }
+  };
+  const core = createPStudioGraphicsResourceCore({ backend, cpuBudgetBytes: 8, gpuBudgetBytes: 64 });
+  const resource = await core.createGPU(
+    { id: 'buffer.shadow-budget', type: 'buffer', estimatedBytes: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]), retainCpuCopy: true, maxRetainedCpuBytes: 8 }
+  );
+  assert.equal(core.stats().cpuBytes, 4);
+  assert.equal(core.stats().cpuShadowBytes, 4);
+  resource.write(new Uint8Array([5, 6, 7, 8]));
+  assert.equal(core.stats().cpuBytes, 8);
+  assert.equal(core.stats().cpuShadowBytes, 8);
+  assert.throws(
+    () => resource.write(new Uint8Array([9, 10, 11, 12])),
+    error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET'
+  );
+  assert.equal(writes, 1, 'a write exceeding the shadow budget must be rejected before reaching the GPU');
+  assert.equal(core.remove('buffer.shadow-budget'), true);
+  assert.equal(core.stats().cpuBytes, 0);
+  assert.equal(core.stats().cpuShadowBytes, 0);
+  core.dispose();
+});
+
+test('GPU Resource Core does not evict cached CPU data when a shadow cannot fit', async () => {
+  const backend = { createResource(descriptor, config) { return { id: descriptor.id }; }, destroyResource() { return true; } };
+  const core = createPStudioGraphicsResourceCore({ backend, cpuBudgetBytes: 8, gpuBudgetBytes: 64 });
+  const cached = { keep: true };
+  core.register({ id: 'cpu.pinned', type: 'buffer', domain: 'cpu', estimatedBytes: 8 }, cached, { pinned: true });
+  await assert.rejects(
+    core.createGPU(
+      { id: 'gpu.shadow', type: 'buffer', estimatedBytes: 4 },
+      { initialData: new Uint8Array([1, 2, 3, 4]), retainCpuCopy: true }
+    ),
+    error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET'
+  );
+  assert.strictEqual(core.get('cpu.pinned'), cached);
+  assert.equal(core.stats().cpuBytes, 8);
+  assert.equal(core.stats().cpuShadowBytes, 0);
+  core.dispose({ force: true });
+});
