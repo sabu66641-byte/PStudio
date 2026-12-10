@@ -55,14 +55,14 @@ class ParserResourceLimitTests(unittest.TestCase):
 
     def test_tokenizer_reuses_the_precompiled_pattern_across_requests(self):
         pattern = app.PS_TOKEN_PATTERN
-        first = app.tokenize("value = 1\\n")
-        second = app.tokenize('label = "hello"\\n')
+        first = app.tokenize("value = 1\n")
+        second = app.tokenize('label = "hello"\n')
         self.assertIs(app.PS_TOKEN_PATTERN, pattern)
         self.assertEqual(first[0]["value"], "value")
         self.assertEqual(second[0]["value"], "label")
 
     def test_token_columns_preserve_utf16_offsets_for_astral_unicode(self):
-        tokens = app.tokenize('value = "😀"\\n')
+        tokens = app.tokenize('value = "😀"\n')
         string_token = next(token for token in tokens if token["type"] == "STRING")
         self.assertEqual(string_token["start_column"], 8)
         self.assertEqual(string_token["end_column"], 12)
