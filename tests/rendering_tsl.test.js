@@ -804,3 +804,46 @@ test('outline TSL approval is bound to its exact hooks and cannot authorize repl
   assert.equal(migration.inspectPStudioWebGPUSceneMaterials(scene).compatible,false);
   source.dispose();
 });
+
+
+test('TSL CSM refreshes shadow cascades when camera position or orientation changes', async () => {
+  const THREE = await import('three/webgpu');
+  const { createPStudioTSLCascadeShadows } = await import('../static/pstudio_rendering_csm_tsl.mjs');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1200);
+  camera.position.set(0, 3, 8);
+  camera.lookAt(0, 0, 0);
+  const legacyLight = new THREE.DirectionalLight(0xffffff, 2);
+  legacyLight.castShadow = true;
+  scene.add(legacyLight, legacyLight.target);
+
+  const csm = createPStudioTSLCascadeShadows(scene, camera, {
+    legacyLights: [legacyLight],
+    cascades: 3,
+    maxFar: 900
+  });
+  let refreshes = 0;
+  const originalUpdate = csm.shadowNode.updateFrustums.bind(csm.shadowNode);
+  csm.shadowNode.updateFrustums = (...args) => {
+    refreshes += 1;
+    return originalUpdate(...args);
+  };
+
+  camera.position.x += 4;
+  assert.equal(csm.updateCamera(), true);
+  assert.equal(refreshes, 1, 'camera translation must update CSM frustums');
+  camera.rotation.y += 0.2;
+  assert.equal(csm.updateCamera(), true);
+  assert.equal(refreshes, 2, 'camera rotation must update CSM frustums');
+  camera.fov = 64;
+  camera.updateProjectionMatrix();
+  assert.equal(csm.updateCamera(), true);
+  assert.equal(refreshes, 3, 'projection changes must continue to update CSM frustums');
+
+  assert.equal(csm.dispose(), true);
+  assert.equal(legacyLight.intensity, 2, 'legacy light intensity must be restored');
+  assert.equal(legacyLight.castShadow, true, 'legacy shadow state must be restored');
+  assert.equal(scene.children.includes(csm.light), false);
+  csm.light.dispose?.();
+  legacyLight.dispose();
+});
