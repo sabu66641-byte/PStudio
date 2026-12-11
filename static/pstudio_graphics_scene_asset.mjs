@@ -304,10 +304,25 @@ function sceneVector3Like(value, fallback, label) {
     ? value : [value.x ?? value.r, value.y ?? value.g, value.z ?? value.b];
   return vector(components, 3, label);
 }
+const MAX_PGEI_SCENE_LIGHT_ENERGY = 100000;
+const MAX_PGEI_SCENE_RADIANCE_COMPONENT = 10000;
+
 function sceneScalar(value, fallback, label) {
   const number = Number(value ?? fallback);
-  if (!Number.isFinite(number) || number < 0) throw new RangeError(label + ' must be finite and non-negative.');
+  if (!Number.isFinite(number) || number < 0 || number > MAX_PGEI_SCENE_LIGHT_ENERGY) {
+    throw new RangeError(label + ' must be finite, non-negative and at most ' + MAX_PGEI_SCENE_LIGHT_ENERGY + '.');
+  }
   return number;
+}
+
+function sceneRadianceVector(value, fallback, label) {
+  const components = sceneVector3Like(value, fallback, label);
+  if (components.some(component =>
+    component < 0 || component > MAX_PGEI_SCENE_RADIANCE_COMPONENT
+  )) {
+    throw new RangeError(label + ' components must be within [0, ' + MAX_PGEI_SCENE_RADIANCE_COMPONENT + '].');
+  }
+  return components;
 }
 function sceneColor4(value, label) {
   if (value == null) return null;
@@ -326,8 +341,7 @@ function sceneLightingDescriptor(input) {
   const lights = (input.lights || []).map((light, index) => {
     const type = String(light.type || '').toLowerCase();
     if (!['directional', 'point', 'spot'].includes(type)) throw new TypeError('Unsupported PStudio scene light type at index ' + index + ': ' + type);
-    const color = sceneVector3Like(light.color, [1, 1, 1], 'Scene light color');
-    if (color.some(value => value < 0)) throw new RangeError('Scene light color must be non-negative.');
+    const color = sceneRadianceVector(light.color, [1, 1, 1], 'Scene light color');
     const intensity = sceneScalar(light.intensity, 1, 'Scene light intensity');
     const position = sceneVector3Like(light.position, [0, 0, 0], 'Scene light position');
     const direction = sceneVector3Like(light.direction, [0, -1, 0], 'Scene light direction');
@@ -383,15 +397,15 @@ function sceneLightingDescriptor(input) {
   }
   return Object.freeze({
     sunDirection: Object.freeze(sceneVector3Like(input.sunDirection, [0.35, -0.85, -0.38], 'Scene sun direction')),
-    sunColor: Object.freeze(sceneVector3Like(input.sunColor, [1, 0.96, 0.9], 'Scene sun color')),
+    sunColor: Object.freeze(sceneRadianceVector(input.sunColor, [1, 0.96, 0.9], 'Scene sun color')),
     sunIntensity: sceneScalar(input.sunIntensity, 3, 'Scene sun intensity'),
-    ambientColor: Object.freeze(sceneVector3Like(input.ambientColor, [0.12, 0.15, 0.2], 'Scene ambient color')),
-    ambientSkyColor: Object.freeze(sceneVector3Like(input.ambientSkyColor, input.ambientColor || [0.12, 0.15, 0.2], 'Scene ambient sky color')),
-    ambientGroundColor: Object.freeze(sceneVector3Like(input.ambientGroundColor, input.ambientColor || [0.12, 0.15, 0.2], 'Scene ambient ground color')),
+    ambientColor: Object.freeze(sceneRadianceVector(input.ambientColor, [0.12, 0.15, 0.2], 'Scene ambient color')),
+    ambientSkyColor: Object.freeze(sceneRadianceVector(input.ambientSkyColor, input.ambientColor || [0.12, 0.15, 0.2], 'Scene ambient sky color')),
+    ambientGroundColor: Object.freeze(sceneRadianceVector(input.ambientGroundColor, input.ambientColor || [0.12, 0.15, 0.2], 'Scene ambient ground color')),
     ambientIntensity: sceneScalar(input.ambientIntensity, 1, 'Scene ambient intensity'),
     environmentIntensity: sceneScalar(input.environmentIntensity, 1, 'Scene environment intensity'),
-    atmosphereSunColor: Object.freeze(sceneVector3Like(input.atmosphereSunColor, input.sunColor || [1, 0.96, 0.9], 'Scene atmosphere sun color')),
-    atmosphereMoonColor: Object.freeze(sceneVector3Like(input.atmosphereMoonColor, [0.62, 0.72, 1], 'Scene atmosphere moon color')),
+    atmosphereSunColor: Object.freeze(sceneRadianceVector(input.atmosphereSunColor, input.sunColor || [1, 0.96, 0.9], 'Scene atmosphere sun color')),
+    atmosphereMoonColor: Object.freeze(sceneRadianceVector(input.atmosphereMoonColor, [0.62, 0.72, 1], 'Scene atmosphere moon color')),
     lights: Object.freeze(lights),
     shProbes: Object.freeze(shProbes),
     shGrid
