@@ -37,7 +37,7 @@ The eight workstreams are:
 ### Performance and PS language
 
 - The PS token regex and indentation regex are compiled once per worker rather than rebuilt on every request.
-- UTF-16 token columns are calculated with one per-line offset pass. Editor-facing column positions remain UTF-16 based, including astral Unicode.
+- UTF-16 token columns are accumulated as the lexer iterator advances. Each code point is visited once; no per-character offset array or repeated prefix encoding is required. Editor-facing positions remain UTF-16 based, including astral Unicode.
 - The game loop reuses its owner-lookup and filtered-physics scratch Maps; draw-command owner resolution no longer performs a linear Scene Object search for every command.
 
 ### UI, security and documentation
