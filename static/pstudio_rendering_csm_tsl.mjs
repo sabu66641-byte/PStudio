@@ -15,7 +15,10 @@ function readProjection(camera) {
   // CSM split frustums depend on both the projection and the camera world
   // transform. Updating only when lens parameters change leaves cascades
   // behind when the player moves or turns the camera.
-  camera.updateMatrixWorld?.(true);
+  // Update ancestors first: camera.updateMatrixWorld() alone can reuse a
+  // stale parent matrix when the camera is attached to a moving rig/group.
+  if (typeof camera.updateWorldMatrix === 'function') camera.updateWorldMatrix(true, false);
+  else camera.updateMatrixWorld?.(true);
   const projectionMatrix = camera.projectionMatrix?.elements || [];
   const worldMatrix = camera.matrixWorld?.elements || [];
   return [
