@@ -228,7 +228,7 @@ export function createPStudioGraphicsCore(options={}) {
       } else if (resources.stats().gpuBytes > 0) {
         throw new PStudioGraphicsError('Resource Core does not support staged GPU-resource restoration.', { code: 'PSTUDIO_GRAPHICS_RECOVERY_TRANSACTION_UNAVAILABLE' });
       } else {
-        resourceTransaction = Object.freeze({ requested: 0, restored: 0, commit: () => 0, rollback: () => false });
+        resourceTransaction = Object.freeze({ requested: 0, restored: 0, validate: () => true, activate: () => true, finalize: () => 0, commit: () => 0, rollback: () => false });
       }
 
       for (const [id, descriptor] of computePipelineRecipes) {
@@ -265,9 +265,23 @@ export function createPStudioGraphicsCore(options={}) {
 
       if (disposed) throw new PStudioGraphicsError('Graphics Core was disposed during GPU recovery.', { code: 'PSTUDIO_GRAPHICS_CORE_DISPOSED' });
 
-      // Every candidate object exists before the active backend is changed.
-      shaderTransaction?.commit();
-      resourceTransaction?.commit();
+      // Validate both ownership domains before changing either active handle set.
+      if (resourceTransaction?.validate?.() !== true) {
+        throw new PStudioGraphicsError('GPU resource recovery failed its pre-activation validation.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_COMMIT_INVALIDATED' });
+      }
+      if (shaderTransaction && shaderTransaction.validate?.() !== true) {
+        throw new PStudioGraphicsError('Shader recovery failed its pre-activation validation.', { code: 'PSTUDIO_GRAPHICS_SHADER_INVALIDATED' });
+      }
+
+      // Reversibly activate resource and shader handles first. Neither transaction
+      // destroys its previous handles until the Graphics Core has switched runtime.
+      if (resourceTransaction?.activate?.() !== true) {
+        throw new PStudioGraphicsError('GPU resource recovery refused activation.', { code: 'PSTUDIO_GRAPHICS_RESOURCE_COMMIT_FAILED' });
+      }
+      if (shaderTransaction && shaderTransaction.activate?.() !== true) {
+        throw new PStudioGraphicsError('Shader recovery refused activation.', { code: 'PSTUDIO_GRAPHICS_SHADER_ACTIVATION_FAILED' });
+      }
+
       const previousComputePipelines = new Map(computePipelineHandles);
       const previousRenderPipelines = new Map(renderPipelineHandles);
       computePipelineHandles.clear();
@@ -275,8 +289,12 @@ export function createPStudioGraphicsCore(options={}) {
       for (const [id, handle] of stagedComputePipelines) computePipelineHandles.set(id, handle);
       for (const [id, handle] of stagedRenderPipelines) renderPipelineHandles.set(id, handle);
       gpuRuntime = nextRuntime;
-      resources.setBackend(nextRuntime);
       compute.setCapabilities(capabilities);
+
+      // All active maps now point at the replacement runtime. Finalizers only
+      // release old handles and are best-effort; they must not throw after commit.
+      resourceTransaction?.finalize?.();
+      shaderTransaction?.finalize?.();
       for (const [id, handle] of previousComputePipelines) releasePipeline(previousRuntime, 'compute', id, handle);
       for (const [id, handle] of previousRenderPipelines) releasePipeline(previousRuntime, 'render', id, handle);
 
