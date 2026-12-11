@@ -426,69 +426,90 @@ export function createPStudioGraphicsResourceCore(options = {}) {
       throw error;
     }
     let settled = false;
-    return Object.freeze({
-      requested: targets.length,
-      restored: staged.length,
-      commit() {
-        if (settled) return false;
-        try {
-          // Phase 1: validate the complete set before any active handle changes.
-          for (let index = 0; index < staged.length; index += 1) {
-            let valid = false;
-            try { valid = staged[index].validate() === true; } catch (_) {}
-            if (!valid) {
-              throw new PStudioGraphicsError('A staged GPU resource is no longer valid at commit time.', {
-                code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_INVALIDATED',
-                details: { resourceId: targets[index]?.descriptor?.id || null }
-              });
-            }
-          }
-          // Phase 2: switch all wrappers while retaining their old backend/handle.
-          for (let index = 0; index < staged.length; index += 1) {
-            if (staged[index].activate() !== true) {
-              throw new PStudioGraphicsError('A staged GPU resource refused activation after validation.', {
-                code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_FAILED',
-                details: { resourceId: targets[index]?.descriptor?.id || null }
-              });
-            }
-          }
-          // Phase 3: every active handle now points at the candidate backend.
-          // Finalization only releases old handles. A cleanup failure must not
-          // roll back a fully activated backend after earlier old handles have
-          // already been disposed; record it for diagnostics and keep the new
-          // active resource set intact.
-          for (let index = 0; index < staged.length; index += 1) {
-            try {
-              if (staged[index].finalize() !== true) disposeErrors += 1;
-            } catch (_) {
-              disposeErrors += 1;
-            }
-          }
-          settled = true;
-          return staged.length;
-        } catch (error) {
-          // Activation is reversible until finalization. Roll back in reverse
-          // order so every wrapper returns to the previous active runtime.
-          for (const transaction of [...staged].reverse()) {
-            try { transaction.rollback(); } catch (_) {}
-          }
-          settled = true;
-          throw error;
-        } finally {
-          rehydrateInProgress = false;
-        }
-      },
-      rollback() {
-        if (settled) return false;
-        settled = true;
+    let activated = false;
+    function validate() {
+      if (settled) return false;
+      for (const transaction of staged) {
+        try { if (transaction.validate() !== true) return false; }
+        catch (_) { return false; }
+      }
+      return true;
+    }
+    function activate() {
+      if (settled || activated) return false;
+      if (!validate()) {
+        const error = new PStudioGraphicsError('A staged GPU resource is no longer valid before activation.', {
+          code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_INVALIDATED'
+        });
         try {
           for (const transaction of [...staged].reverse()) transaction.rollback();
-          return true;
         } finally {
+          settled = true;
           rehydrateInProgress = false;
         }
+        throw error;
       }
-    });
+      try {
+        for (let index = 0; index < staged.length; index += 1) {
+          if (staged[index].activate() !== true) {
+            throw new PStudioGraphicsError('A staged GPU resource refused activation after validation.', {
+              code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_FAILED',
+              details: { resourceId: targets[index]?.descriptor?.id || null }
+            });
+          }
+        }
+        activated = true;
+        return true;
+      } catch (error) {
+        for (const transaction of [...staged].reverse()) {
+          try { transaction.rollback(); } catch (_) {}
+        }
+        settled = true;
+        rehydrateInProgress = false;
+        throw error;
+      }
+    }
+    function finalize() {
+      if (settled || !activated) return false;
+      // Publish the new backend only after every managed resource wrapper has
+      // activated successfully. Old-handle cleanup is best-effort and cannot
+      // turn a fully activated replacement back into a partial rollback.
+      backend = targetBackend;
+      for (const transaction of staged) {
+        try {
+          if (transaction.finalize() !== true) disposeErrors += 1;
+        } catch (_) {
+          disposeErrors += 1;
+        }
+      }
+      settled = true;
+      rehydrateInProgress = false;
+      return staged.length;
+    }
+    function rollback() {
+      if (settled) return false;
+      try {
+        for (const transaction of [...staged].reverse()) {
+          try { transaction.rollback(); } catch (_) { disposeErrors += 1; }
+        }
+        return true;
+      } finally {
+        settled = true;
+        rehydrateInProgress = false;
+      }
+    }
+    function commit() {
+      if (!validate()) {
+        const error = new PStudioGraphicsError('A staged GPU resource is no longer valid at commit time.', {
+          code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_INVALIDATED'
+        });
+        rollback();
+        throw error;
+      }
+      activate();
+      return finalize();
+    }
+    return Object.freeze({ requested: targets.length, restored: staged.length, validate, activate, finalize, commit, rollback });
   }
   async function rehydrateGPU() {
     assertMutable();
