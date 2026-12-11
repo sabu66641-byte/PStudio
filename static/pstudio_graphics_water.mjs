@@ -62,8 +62,20 @@ fn pstudioWaterCompose(
 
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, finite(value, fallback)));
+const isNumericVector = value => Array.isArray(value) || ArrayBuffer.isView(value);
+function vector3(value, fallback, label, min = 0, max = 16) {
+  const source = value == null ? fallback : value;
+  if (!isNumericVector(source) || source.length < 3) {
+    throw new TypeError(label + ' must contain at least three numeric channels.');
+  }
+  return [0, 1, 2].map(index => {
+    const component = Number(source[index]);
+    if (!Number.isFinite(component)) throw new TypeError(label + '[' + index + '] must be finite.');
+    return clamp(component, min, max);
+  });
+}
 const normalize2 = value => {
-  const source = Array.isArray(value) ? value : [1, 0];
+  const source = isNumericVector(value) && value.length >= 2 ? value : [1, 0];
   const x = finite(source[0], 1), y = finite(source[1], 0);
   const scale = Math.max(Math.abs(x), Math.abs(y));
   if (scale <= 1e-8) return [1, 0];
@@ -84,21 +96,22 @@ export function evaluatePStudioWaterFresnel(cosViewAngle, f0 = 0.02) {
 }
 
 export function evaluatePStudioWaterOptics(input = {}) {
-  const absorption = Array.isArray(input.absorption) ? input.absorption : [0.08, 0.035, 0.018];
-  const scattering = Array.isArray(input.scatteringColor) ? input.scatteringColor : [0.02, 0.16, 0.2];
-  const reflection = Array.isArray(input.reflectionColor) ? input.reflectionColor : [0.1, 0.2, 0.3];
-  const refraction = Array.isArray(input.refractionColor) ? input.refractionColor : [0.2, 0.3, 0.4];
-  const transmittance = evaluatePStudioBeerLambert(absorption, input.thickness);
+  const absorption = vector3(input.absorption, [0.08, 0.035, 0.018], 'Water absorption', 0, 20);
+  const scattering = vector3(input.scatteringColor, [0.02, 0.16, 0.2], 'Water scattering color');
+  const reflection = vector3(input.reflectionColor, [0.1, 0.2, 0.3], 'Water reflection color');
+  const refraction = vector3(input.refractionColor, [0.2, 0.3, 0.4], 'Water refraction color');
+  const thickness = Math.max(0, finite(input.thickness));
+  const transmittance = evaluatePStudioBeerLambert(absorption, thickness);
   const transmitted = refraction.map((value, index) => value * transmittance[index] + scattering[index] * (1 - transmittance[index]));
   const fresnel = evaluatePStudioWaterFresnel(input.cosViewAngle, input.f0);
   const foam = clamp(input.foam, 0, 1);
   const color = transmitted.map((value, index) => value * (1 - fresnel) + reflection[index] * fresnel)
-    .map(value => value * (1 - foam * 0.82) + 0.85 * foam * 0.82);
-  return Object.freeze({ transmittance: Object.freeze(transmittance), fresnel, color: Object.freeze(color), thickness: Math.max(0, finite(input.thickness)) });
+    .map(value => clamp(value * (1 - foam * 0.82) + 0.85 * foam * 0.82, 0, 16));
+  return Object.freeze({ transmittance: Object.freeze(transmittance), fresnel, color: Object.freeze(color), thickness });
 }
 
 export function evaluatePStudioWaterWave(input = {}) {
-  const position = Array.isArray(input.worldXZ) ? input.worldXZ : [0, 0];
+  const position = isNumericVector(input.worldXZ) && input.worldXZ.length >= 2 ? input.worldXZ : [0, 0];
   const wind = normalize2(input.windDirection), x = finite(position[0]), z = finite(position[1]);
   const time = Math.max(0, finite(input.timeSeconds)), speed = Math.max(0.05, finite(input.waveSpeed, 1));
   const amplitude = clamp(input.waveAmplitude, 0, 0.5, 0.08), t = time * speed;
@@ -115,13 +128,13 @@ export function evaluatePStudioWaterWave(input = {}) {
 
 export function packPStudioWaterUniforms(input = {}) {
   const wind = normalize2(input.windDirection);
-  const absorption = Array.isArray(input.absorption) ? input.absorption : [0.08, 0.035, 0.018];
-  const scattering = Array.isArray(input.scatteringColor) ? input.scatteringColor : [0.02, 0.16, 0.2];
+  const absorption = vector3(input.absorption, [0.08, 0.035, 0.018], 'Water absorption', 0, 20);
+  const scattering = vector3(input.scatteringColor, [0.02, 0.16, 0.2], 'Water scattering color');
   return new Float32Array([
     Math.max(0, finite(input.timeSeconds)), wind[0], wind[1], clamp(input.waveAmplitude, 0, 0.5, 0.08),
     clamp(input.waveSpeed, 0.05, 8, 1), clamp(input.rainIntensity, 0, 1), clamp(input.wetness, 0, 1), clamp(input.reflectivity, 0, 1, 0.96),
-    ...absorption.slice(0, 3).map(value => clamp(value, 0, 20)), clamp(input.f0, 0, 1, 0.02),
-    ...scattering.slice(0, 3).map(value => clamp(value, 0, 16)), clamp(input.foam, 0, 1)
+    ...absorption, clamp(input.f0, 0, 1, 0.02),
+    ...scattering, clamp(input.foam, 0, 1)
   ]);
 }
 
