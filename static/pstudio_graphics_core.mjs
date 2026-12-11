@@ -294,6 +294,9 @@ export function createPStudioGraphicsCore(options={}) {
       // All active maps now point at the replacement runtime. Finalizers only
       // release old handles and are best-effort; they must not throw after commit.
       resourceTransaction?.finalize?.();
+      // Keep injected Resource Core implementations aligned with the new
+      // runtime; the built-in Resource Core also publishes this during finalize.
+      resources.setBackend?.(nextRuntime);
       shaderTransaction?.finalize?.();
       for (const [id, handle] of previousComputePipelines) releasePipeline(previousRuntime, 'compute', id, handle);
       for (const [id, handle] of previousRenderPipelines) releasePipeline(previousRuntime, 'render', id, handle);
