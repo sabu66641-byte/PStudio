@@ -431,6 +431,46 @@ test('Resource Core validates every staged GPU resource before the first handle 
   core.dispose();
 });
 
+test('Resource Core keeps a fully activated GPU replacement when old-handle finalization fails', async () => {
+  const original = {
+    createResource(descriptor, config) { return { id: descriptor.id, owner: 'old', initialData: config.initialData }; },
+    destroyResource() { return true; },
+    writeResource() { return true; }
+  };
+  const replacement = {
+    createResource(descriptor, config) { return { id: descriptor.id, owner: 'replacement', initialData: config.initialData }; },
+    destroyResource() { return true; }
+  };
+  const core = createPStudioGraphicsResourceCore({ backend: original, cpuBudgetBytes: 64 });
+  const resource = await core.createGPU(
+    { id: 'gpu.finalize.resource', type: 'buffer', estimatedBytes: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]), retainCpuCopy: true }
+  );
+  core.register(
+    { id: 'gpu.finalize.cleanup', type: 'buffer', domain: 'gpu', estimatedBytes: 4 },
+    {
+      async prepareRehydrate() {
+        return {
+          validate() { return true; },
+          activate() { return true; },
+          finalize() { throw new Error('old external resource cleanup failed'); },
+          rollback() { return true; }
+        };
+      }
+    }
+  );
+
+  const previousHandle = resource.handle;
+  const transaction = await core.prepareRehydrateGPU(replacement);
+  assert.equal(transaction.commit(), 2);
+  assert.notStrictEqual(resource.handle, previousHandle);
+  assert.equal(resource.handle.owner, 'replacement');
+  assert.equal(core.stats().disposeErrors, 1, 'failed old-resource cleanup must remain observable');
+  assert.equal(core.remove('gpu.finalize.cleanup'), true);
+  assert.equal(core.remove('gpu.finalize.resource'), true);
+  core.dispose();
+});
+
 test('Resource Core reverses earlier GPU activations when a later resource refuses activation', async () => {
   const original = {
     createResource(descriptor, config) { return { id: descriptor.id, owner: 'old', initialData: config.initialData }; },
