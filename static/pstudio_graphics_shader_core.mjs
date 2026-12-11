@@ -86,50 +86,92 @@ export function createPStudioGraphicsShaderCore(options={}){
       throw error;
     }
     let settled=false;
+    let activated=false;
+    let previousCompiled=null;
+    let previousCompileRequests=null;
+    function validate(){
+      if(settled||disposed||!recoveryInProgress)return false;
+      for(const record of staged.values()){
+        if(shaders.get(record.shaderId)!==record.descriptor||(versions.get(record.shaderId)||0)!==record.version)return false;
+      }
+      return true;
+    }
+    function activate(){
+      if(settled||activated||!validate())return false;
+      previousCompiled=[...compiled.entries()];
+      previousCompileRequests=[...compileRequests.entries()];
+      const nextCompiled=new Map();
+      const nextRequests=new Map();
+      for(const [key,record] of staged){
+        nextCompiled.set(key,{handle:record.handle,shaderId:record.shaderId});
+        nextRequests.set(key,{
+          id:record.shaderId,
+          variant:{...record.variant},
+          context:{...record.context}
+        });
+      }
+      compiled.clear();
+      for(const [key,record] of nextCompiled)compiled.set(key,record);
+      compileRequests.clear();
+      for(const [key,record] of nextRequests)compileRequests.set(key,record);
+      activated=true;
+      return true;
+    }
+    function finalize(){
+      if(settled||!activated)return false;
+      for(const [key,record] of previousCompiled||[]){
+        if(compiled.get(key)?.handle!==record.handle){
+          try{record.handle.dispose?.();}catch(_){}
+        }
+      }
+      previousCompiled=null;
+      previousCompileRequests=null;
+      settled=true;
+      recoveryInProgress=false;
+      return true;
+    }
+    function rollback(){
+      if(settled)return false;
+      try{
+        if(activated){
+          compiled.clear();
+          for(const [key,record] of previousCompiled||[])compiled.set(key,record);
+          compileRequests.clear();
+          for(const [key,record] of previousCompileRequests||[])compileRequests.set(key,record);
+        }
+        for(const record of [...staged.values()].reverse()){
+          try{record.handle.dispose?.();}catch(_){}
+        }
+        return true;
+      }finally{
+        previousCompiled=null;
+        previousCompileRequests=null;
+        settled=true;
+        recoveryInProgress=false;
+      }
+    }
+    function commit(){
+      if(!validate()){
+        const error=new PStudioGraphicsError('Shader sources changed before GPU recovery commit.',{code:'PSTUDIO_GRAPHICS_SHADER_INVALIDATED'});
+        rollback();
+        throw error;
+      }
+      if(!activate()){
+        const error=new PStudioGraphicsError('Staged shader variants could not be activated.',{code:'PSTUDIO_GRAPHICS_SHADER_ACTIVATION_FAILED'});
+        rollback();
+        throw error;
+      }
+      return finalize();
+    }
     return Object.freeze({
       requested:requests.length,
       compiled:staged.size,
-      commit(){
-        if(settled)return false;
-        try{
-          assertLive();
-          for(const record of staged.values()){
-            if(shaders.get(record.shaderId)!==record.descriptor||(versions.get(record.shaderId)||0)!==record.version){
-              throw new PStudioGraphicsError('Shader sources changed before GPU recovery commit.',{code:'PSTUDIO_GRAPHICS_SHADER_INVALIDATED'});
-            }
-          }
-          const keep=new Set(staged.keys());
-          const previous=[...compiled.entries()];
-          compiled.clear();
-          for(const [key,record] of staged)compiled.set(key,{handle:record.handle,shaderId:record.shaderId});
-          for(const [key,record] of previous)if(!keep.has(key)||compiled.get(key)?.handle!==record.handle){
-            try{record.handle.dispose?.();}catch(_){}
-          }
-          compileRequests.clear();
-          for(const [key,record] of staged)compileRequests.set(key,{
-            id:record.shaderId,
-            variant:{...record.variant},
-            context:{...record.context}
-          });
-          settled=true;
-          recoveryInProgress=false;
-          return true;
-        }catch(error){
-          for(const record of [...staged.values()].reverse())try{record.handle.dispose?.();}catch(_){}
-          settled=true;
-          recoveryInProgress=false;
-          throw error;
-        }
-      },
-      rollback(){
-        if(settled)return false;
-        settled=true;
-        for(const record of [...staged.values()].reverse())try{record.handle.dispose?.();}catch(_){}
-        recoveryInProgress=false;
-        return true;
-      }
+      validate,
+      activate,
+      finalize,
+      commit,
+      rollback
     });
-  }
   function unregister(id){assertMutable();const key=String(id);if(!shaders.has(key))return false;invalidate(key);for(const requestKey of [...compileRequests.keys()])if(requestKey.startsWith(key+'|'))compileRequests.delete(requestKey);shaders.delete(key);versions.set(key,(versions.get(key)||0)+1);return true;}
   function stats(){return Object.freeze({shaderCount:shaders.size,compiledVariantCount:compiled.size,pendingCompileCount:pending.size,recoveryInProgress,shaders:Object.freeze([...shaders.values()].map(s=>Object.freeze({id:s.id,stage:s.stage,language:s.language}))) });}
   function dispose(){if(disposed)return false;if(recoveryInProgress)throw new PStudioGraphicsError('Cannot dispose Shader Core during staged recovery.',{code:'PSTUDIO_GRAPHICS_SHADER_RECOVERY_BUSY'});for(const record of compiled.values())try{record.handle.dispose?.();}catch(_){}compiled.clear();compileRequests.clear();shaders.clear();disposed=true;return true;}
