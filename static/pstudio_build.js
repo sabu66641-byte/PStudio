@@ -88,13 +88,22 @@
 
   function zipNameBytes(name) {
     const value = String(name ?? '').normalize('NFC');
-    const invalidSegment = part =>
-      !part || part === '.' || part === '..' ||
-      /[<>:"|?*\u0000-\u001F\u007F]/.test(part) ||
-      /[. ]$/.test(part) ||
-      /^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?$/i.test(part);
+    const reservedDeviceNames = new Set([
+      'CON', 'PRN', 'AUX', 'NUL', 'CONIN', 'CONOUT',
+      'COM1', 'COM2', 'COM3', 'COM4', 'COM5', 'COM6', 'COM7', 'COM8', 'COM9',
+      'COM¹', 'COM²', 'COM³',
+      'LPT1', 'LPT2', 'LPT3', 'LPT4', 'LPT5', 'LPT6', 'LPT7', 'LPT8', 'LPT9',
+      'LPT¹', 'LPT²', 'LPT³'
+    ]);
+    const invalidSegment = part => {
+      if (!part || part === '.' || part === '..') return true;
+      if (/[<>:"|?*\u0000-\u001F\u007F]/.test(part) || /[. ]$/.test(part)) return true;
+      const deviceBase = part.split('.', 1)[0].toUpperCase();
+      return reservedDeviceNames.has(deviceBase);
+    };
+    const segments = value.split('/');
     if (!value || value.startsWith('/') || value.includes('\\') ||
-        /^[a-zA-Z]:/.test(value) || value.split('/').some(invalidSegment)) {
+        /^[a-zA-Z]:/.test(value) || segments.some(part => invalidSegment(part))) {
       throw new TypeError('Unsafe ZIP entry path: ' + value);
     }
     const encoded = encoder.encode(value);
