@@ -64,8 +64,11 @@ const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, finite(value, fallback)));
 const normalize2 = value => {
   const source = Array.isArray(value) ? value : [1, 0];
-  const x = finite(source[0], 1), y = finite(source[1], 0), length = Math.hypot(x, y);
-  return length > 1e-8 ? [x / length, y / length] : [1, 0];
+  const x = finite(source[0], 1), y = finite(source[1], 0);
+  const scale = Math.max(Math.abs(x), Math.abs(y));
+  if (scale <= 1e-8) return [1, 0];
+  const sx = x / scale, sy = y / scale, length = Math.hypot(sx, sy);
+  return [sx / length, sy / length];
 };
 
 export function evaluatePStudioBeerLambert(absorption, thickness) {
