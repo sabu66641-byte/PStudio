@@ -268,9 +268,16 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         }
         let settled = false;
         return Object.freeze({
+          validate() {
+            return !settled && !released && !disposed && rehydrateInProgress;
+          },
           commit() {
             if (settled) return false;
-            if (released) { settled = true; destroyWith(targetBackend, replacement, 'rehydrate-after-dispose'); return false; }
+            if (released || disposed || !rehydrateInProgress) {
+              settled = true;
+              destroyWith(targetBackend, replacement, 'rehydrate-after-dispose');
+              return false;
+            }
             const previousBackend = resourceBackend;
             const previousNative = native;
             resourceBackend = targetBackend;
@@ -383,9 +390,10 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     try {
       for (const record of targets) {
         const transaction = await record.value.prepareRehydrate(targetBackend);
-        if (!transaction || typeof transaction.commit !== 'function' || typeof transaction.rollback !== 'function') {
+        if (!transaction || typeof transaction.validate !== 'function' ||
+            typeof transaction.commit !== 'function' || typeof transaction.rollback !== 'function') {
           try { transaction?.rollback?.(); } catch (_) {}
-          throw new PStudioGraphicsError('GPU resource recovery provider returned an invalid transaction.', {
+          throw new PStudioGraphicsError('GPU resource recovery provider returned an invalid or non-validatable transaction.', {
             code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_TRANSACTION_INVALID',
             details: { resourceId: record.descriptor.id }
           });
@@ -405,18 +413,49 @@ export function createPStudioGraphicsResourceCore(options = {}) {
       restored: staged.length,
       commit() {
         if (settled) return false;
-        settled = true;
-        let committed = 0;
-        for (const transaction of staged) if (transaction.commit()) committed += 1;
-        rehydrateInProgress = false;
-        return committed;
+        try {
+          // Validate every staged resource before the first active handle changes.
+          for (let index = 0; index < staged.length; index += 1) {
+            let valid = false;
+            try { valid = staged[index].validate() === true; } catch (_) {}
+            if (!valid) {
+              throw new PStudioGraphicsError('A staged GPU resource is no longer valid at commit time.', {
+                code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_INVALIDATED',
+                details: { resourceId: targets[index]?.descriptor?.id || null }
+              });
+            }
+          }
+          let committed = 0;
+          for (let index = 0; index < staged.length; index += 1) {
+            if (staged[index].commit() !== true) {
+              throw new PStudioGraphicsError('A staged GPU resource refused its validated commit.', {
+                code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_FAILED',
+                details: { resourceId: targets[index]?.descriptor?.id || null }
+              });
+            }
+            committed += 1;
+          }
+          settled = true;
+          return committed;
+        } catch (error) {
+          settled = true;
+          for (const transaction of [...staged].reverse()) {
+            try { transaction.rollback(); } catch (_) {}
+          }
+          throw error;
+        } finally {
+          rehydrateInProgress = false;
+        }
       },
       rollback() {
         if (settled) return false;
         settled = true;
-        for (const transaction of [...staged].reverse()) transaction.rollback();
-        rehydrateInProgress = false;
-        return true;
+        try {
+          for (const transaction of [...staged].reverse()) transaction.rollback();
+          return true;
+        } finally {
+          rehydrateInProgress = false;
+        }
       }
     });
   }
