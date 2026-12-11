@@ -369,15 +369,33 @@ export function createPStudioGraphicsResourceCore(options = {}) {
     if (!targetBackend || typeof targetBackend.createResource !== 'function') {
       throw new PStudioGraphicsError('A replacement GPU resource backend is required.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_BACKEND_UNAVAILABLE' });
     }
+    const gpuRecords = [...records.values()].filter(record => record.descriptor.domain === 'gpu');
+    const unsupported = gpuRecords.filter(record => typeof record.value?.prepareRehydrate !== 'function');
+    if (unsupported.length) {
+      throw new PStudioGraphicsError('GPU recovery cannot skip resources without a transactional recovery provider.', {
+        code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNAVAILABLE',
+        details: { resourceIds: unsupported.map(record => record.descriptor.id) }
+      });
+    }
     rehydrateInProgress = true;
-    const targets = [...records.values()].filter(record =>
-      record.descriptor.domain === 'gpu' && typeof record.value?.prepareRehydrate === 'function'
-    );
+    const targets = gpuRecords;
     const staged = [];
     try {
-      for (const record of targets) staged.push(await record.value.prepareRehydrate(targetBackend));
+      for (const record of targets) {
+        const transaction = await record.value.prepareRehydrate(targetBackend);
+        if (!transaction || typeof transaction.commit !== 'function' || typeof transaction.rollback !== 'function') {
+          try { transaction?.rollback?.(); } catch (_) {}
+          throw new PStudioGraphicsError('GPU resource recovery provider returned an invalid transaction.', {
+            code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_TRANSACTION_INVALID',
+            details: { resourceId: record.descriptor.id }
+          });
+        }
+        staged.push(transaction);
+      }
     } catch (error) {
-      for (const transaction of staged.reverse()) transaction.rollback();
+      for (const transaction of staged.reverse()) {
+        try { transaction.rollback(); } catch (_) {}
+      }
       rehydrateInProgress = false;
       throw error;
     }
