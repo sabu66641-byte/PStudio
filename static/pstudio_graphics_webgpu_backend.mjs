@@ -244,6 +244,22 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
     renderPipelineDescriptors.set(String(id), { ...descriptor, vertex: { ...vertex }, ...(fragment ? { fragment: { ...fragment } } : {}) });
     return pipeline;
   }
+  function destroyComputePipeline(id, expected = null) {
+    const key = String(id);
+    const current = computePipelines.get(key);
+    if (!current || (expected && current !== expected)) return false;
+    computePipelines.delete(key);
+    computePipelineDescriptors.delete(key);
+    return true;
+  }
+  function destroyRenderPipeline(id, expected = null) {
+    const key = String(id);
+    const current = renderPipelines.get(key);
+    if (!current || (expected && current !== expected)) return false;
+    renderPipelines.delete(key);
+    renderPipelineDescriptors.delete(key);
+    return true;
+  }
   function dispatchCompute({ kernel, groups, resources: bindings = {}, parameters = {} }) {
     assertDevice();
     const id = String(kernel.shaderId || kernel.id);
@@ -264,20 +280,41 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
     if (!commandEncoder) { device.queue.submit([encoder.finish()]); graphStats.submissions += 1; }
     return Object.freeze({ dispatched: true, groups: Object.freeze([...groups]), parameters: Object.freeze({ ...parameters }) });
   }
+  function destroyBufferPair(pair, firstKey, secondKey) {
+    if (!pair) return;
+    try { pair[firstKey]?.destroy?.(); } catch (_) {}
+    try { pair[secondKey]?.destroy?.(); } catch (_) {}
+  }
   function uploadLightingSnapshot(snapshot) {
     assertDevice();
     const packed = snapshot?.packed instanceof Float32Array ? snapshot.packed : new Float32Array();
     const masks = snapshot?.layerMasks instanceof Uint32Array ? snapshot.layerMasks : new Uint32Array();
     const usageConstants = options.GPUBufferUsage || globalThis.GPUBufferUsage || null;
     const storage = (usageConstants?.STORAGE ?? BUFFER_USAGE.storage) | (usageConstants?.COPY_DST ?? BUFFER_USAGE.copy_dst);
-    const create = (label, bytes) => device.createBuffer({ label, size: align4(Math.max(4, bytes)), usage: storage, mappedAtCreation: false });
-    if (!lightingBuffers || lightingBuffers.packed.size < align4(Math.max(4, packed.byteLength)) || lightingBuffers.masks.size < align4(Math.max(4, masks.byteLength))) {
-      try { lightingBuffers?.packed.destroy?.(); lightingBuffers?.masks.destroy?.(); } catch (_) {}
-      lightingBuffers = { packed: create('PStudio Lighting Records', packed.byteLength), masks: create('PStudio Lighting Layer Masks', masks.byteLength), revision: -1 };
+    const packedSize = align4(Math.max(4, packed.byteLength));
+    const masksSize = align4(Math.max(4, masks.byteLength));
+    const create = (label, size) => device.createBuffer({ label, size, usage: storage, mappedAtCreation: false });
+    const replace = !lightingBuffers || lightingBuffers.packed.size < packedSize || lightingBuffers.masks.size < masksSize;
+    if (replace) {
+      const candidate = { packed: null, masks: null, revision: -1 };
+      try {
+        candidate.packed = create('PStudio Lighting Records', packedSize);
+        candidate.masks = create('PStudio Lighting Layer Masks', masksSize);
+        if (packed.byteLength) device.queue.writeBuffer(candidate.packed, 0, packed.buffer, packed.byteOffset, packed.byteLength);
+        if (masks.byteLength) device.queue.writeBuffer(candidate.masks, 0, masks.buffer, masks.byteOffset, masks.byteLength);
+        candidate.revision = Number(snapshot?.revision) || 0;
+      } catch (error) {
+        destroyBufferPair(candidate, 'packed', 'masks');
+        throw error;
+      }
+      const previous = lightingBuffers;
+      lightingBuffers = candidate;
+      destroyBufferPair(previous, 'packed', 'masks');
+    } else {
+      if (packed.byteLength) device.queue.writeBuffer(lightingBuffers.packed, 0, packed.buffer, packed.byteOffset, packed.byteLength);
+      if (masks.byteLength) device.queue.writeBuffer(lightingBuffers.masks, 0, masks.buffer, masks.byteOffset, masks.byteLength);
+      lightingBuffers.revision = Number(snapshot?.revision) || 0;
     }
-    if (packed.byteLength) device.queue.writeBuffer(lightingBuffers.packed, 0, packed.buffer, packed.byteOffset, packed.byteLength);
-    if (masks.byteLength) device.queue.writeBuffer(lightingBuffers.masks, 0, masks.buffer, masks.byteOffset, masks.byteLength);
-    lightingBuffers.revision = Number(snapshot.revision) || 0;
     return Object.freeze({ packed: lightingBuffers.packed, masks: lightingBuffers.masks, revision: lightingBuffers.revision, lightCount: snapshot.lightCount || 0, stride: snapshot.stride || 16 });
   }
   function uploadClusteredLightingSnapshot(snapshot) {
@@ -288,17 +325,27 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
     const usage = (usageConstants?.STORAGE ?? BUFFER_USAGE.storage) | (usageConstants?.COPY_DST ?? BUFFER_USAGE.copy_dst);
     const requiredOffsets = align4(Math.max(4, offsets.byteLength));
     const requiredIndices = align4(Math.max(4, indices.byteLength));
-    if (!clusteredBuffers || clusteredBuffers.offsets.size < requiredOffsets || clusteredBuffers.indices.size < requiredIndices) {
-      try { clusteredBuffers?.offsets.destroy?.(); clusteredBuffers?.indices.destroy?.(); } catch (_) {}
-      clusteredBuffers = {
-        offsets: device.createBuffer({ label: 'PStudio Cluster Offsets', size: requiredOffsets, usage, mappedAtCreation: false }),
-        indices: device.createBuffer({ label: 'PStudio Cluster Light Indices', size: requiredIndices, usage, mappedAtCreation: false }),
-        revision: -1
-      };
+    const replace = !clusteredBuffers || clusteredBuffers.offsets.size < requiredOffsets || clusteredBuffers.indices.size < requiredIndices;
+    if (replace) {
+      const candidate = { offsets: null, indices: null, revision: -1 };
+      try {
+        candidate.offsets = device.createBuffer({ label: 'PStudio Cluster Offsets', size: requiredOffsets, usage, mappedAtCreation: false });
+        candidate.indices = device.createBuffer({ label: 'PStudio Cluster Light Indices', size: requiredIndices, usage, mappedAtCreation: false });
+        if (offsets.byteLength) device.queue.writeBuffer(candidate.offsets, 0, offsets.buffer, offsets.byteOffset, offsets.byteLength);
+        if (indices.byteLength) device.queue.writeBuffer(candidate.indices, 0, indices.buffer, indices.byteOffset, indices.byteLength);
+        candidate.revision = Number(snapshot?.revision) || 0;
+      } catch (error) {
+        destroyBufferPair(candidate, 'offsets', 'indices');
+        throw error;
+      }
+      const previous = clusteredBuffers;
+      clusteredBuffers = candidate;
+      destroyBufferPair(previous, 'offsets', 'indices');
+    } else {
+      if (offsets.byteLength) device.queue.writeBuffer(clusteredBuffers.offsets, 0, offsets.buffer, offsets.byteOffset, offsets.byteLength);
+      if (indices.byteLength) device.queue.writeBuffer(clusteredBuffers.indices, 0, indices.buffer, indices.byteOffset, indices.byteLength);
+      clusteredBuffers.revision = Number(snapshot?.revision) || 0;
     }
-    if (offsets.byteLength) device.queue.writeBuffer(clusteredBuffers.offsets, 0, offsets.buffer, offsets.byteOffset, offsets.byteLength);
-    if (indices.byteLength) device.queue.writeBuffer(clusteredBuffers.indices, 0, indices.buffer, indices.byteOffset, indices.byteLength);
-    clusteredBuffers.revision = Number(snapshot?.revision) || 0;
     return Object.freeze({ offsets: clusteredBuffers.offsets, indices: clusteredBuffers.indices, revision: clusteredBuffers.revision, clusterCount: snapshot?.layout?.clusterCount || 0, indexCount: snapshot?.indexCount || 0 });
   }
 
@@ -408,7 +455,7 @@ export function createPStudioWebGPUGraphicsBackend(options = {}) {
   const api = Object.freeze({
     kind: 'pstudio-webgpu-graphics-backend', backend: 'webgpu', initialize, render, resize, dispose, waitIdle, getCapabilities,
     createResource, destroyResource, writeResource, recreateResource, compileShader, createComputePipeline, createRenderPipeline,
-    dispatchCompute, uploadLightingSnapshot, uploadClusteredLightingSnapshot, beginGraph, barrier, beginPass, endPass, endGraph, abortGraph,
+    destroyComputePipeline, destroyRenderPipeline, dispatchCompute, uploadLightingSnapshot, uploadClusteredLightingSnapshot, beginGraph, barrier, beginPass, endPass, endGraph, abortGraph,
     executeRenderGraph, getCommandEncoder: () => commandEncoder, getCurrentSurfaceTexture, getCurrentSurfaceView, rehydratePipelines,
     get device() { return device; }, get adapter() { return adapter; }, get context() { return context; }, get canvas() { return canvas; }, get deviceLost() { return deviceLost; }, get lost() { return lost; },
     stats: () => Object.freeze({ resourceCount: resources.size, shaderCount: shaderModules.size, computePipelineCount: computePipelines.size, renderPipelineCount: renderPipelines.size, clusteredLightingBuffers: clusteredBuffers ? 2 : 0, graph: Object.freeze({ ...graphStats }), lost, deviceLossInfo, disposed })

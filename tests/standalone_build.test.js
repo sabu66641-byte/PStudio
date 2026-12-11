@@ -78,13 +78,45 @@ print("zip64 extraction verified")`;
   assert.match(result.stdout, /zip64 extraction verified/);
 });
 
-test('standalone ZIP64 writer rejects path traversal and duplicate entry names', async () => {
+test('standalone ZIP64 writer rejects traversal, duplicate and platform-colliding entry names', async () => {
   const build = createBuild();
-  await assert.rejects(build.createZip64([{ name: '../secret.txt', blob: new Blob(['x']) }]), /Unsafe ZIP entry path/);
+  for (const name of [
+    '../secret.txt',
+    'C:/outside.txt',
+    'assets\\..\\outside.txt',
+    'assets/texture.ktx2:stream',
+    'assets/CON.txt',
+    'assets/trailing-dot.',
+    'assets/trailing-space ',
+    'assets/control-\u0001.bin'
+  ]) {
+    await assert.rejects(
+      build.createZip64([{ name, blob: new Blob(['x']) }]),
+      /Unsafe ZIP entry path/,
+      'unsafe path must be rejected: ' + JSON.stringify(name)
+    );
+  }
   await assert.rejects(build.createZip64([
     { name: 'same.txt', blob: new Blob(['one']) },
     { name: 'same.txt', blob: new Blob(['two']) }
-  ]), /Duplicate ZIP entry/);
+  ]), /Duplicate or platform-colliding ZIP entry/);
+  await assert.rejects(build.createZip64([
+    { name: 'Assets/Scene.glb', blob: new Blob(['one']) },
+    { name: 'assets/scene.glb', blob: new Blob(['two']) }
+  ]), /Duplicate or platform-colliding ZIP entry/);
+  await assert.rejects(build.createZip64([
+    { name: 'assets/e\u0301.txt', blob: new Blob(['one']) },
+    { name: 'assets/é.txt', blob: new Blob(['two']) }
+  ]), /Duplicate or platform-colliding ZIP entry/);
+});
+
+test('standalone ZIP64 writer rejects entry names that exceed ZIP header length fields', async () => {
+  const build = createBuild();
+  const tooLongName = 'a'.repeat(65536);
+  await assert.rejects(
+    build.createZip64([{ name: tooLongName, blob: new Blob(['x']) }]),
+    /65,535-byte ZIP name limit/
+  );
 });
 
 test('standalone player uses prevalidated browser ASTs and does not require editor or game-prepare routes', () => {

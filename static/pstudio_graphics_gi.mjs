@@ -74,7 +74,6 @@ export function solvePStudioSHMultiBounce(input = {}) {
   const bounceCount = Math.floor(clamp(input.bounces, 0, 4, 2));
   const bounceEnergy = clamp(input.bounceEnergy, 0, 0.5, 0.22);
   const radius = Math.max(0.01, finite(input.radius ?? 8, 'SH bounce radius'));
-  const radiusSquared = radius * radius;
   let current = probes.map(probe => probe.coefficients.slice());
   for (let bounce = 0; bounce < bounceCount; bounce += 1) {
     const next = probes.map(probe => probe.coefficients.slice());
@@ -88,9 +87,11 @@ export function solvePStudioSHMultiBounce(input = {}) {
         const dx = target.position[0] - other.position[0];
         const dy = target.position[1] - other.position[1];
         const dz = target.position[2] - other.position[2];
-        const distanceSquared = dx * dx + dy * dy + dz * dz;
-        if (distanceSquared > radiusSquared) continue;
-        const weight = 1 / (1 + distanceSquared / radiusSquared);
+        if (![dx, dy, dz].every(Number.isFinite)) continue;
+        const distance = Math.hypot(dx, dy, dz);
+        if (!Number.isFinite(distance) || distance > radius) continue;
+        const normalizedDistance = distance / radius;
+        const weight = 1 / (1 + normalizedDistance * normalizedDistance);
         totalWeight += weight;
         for (let coefficient = 0; coefficient < SH_COEFFICIENTS; coefficient += 1) {
           const orderDamping = coefficient === 0 ? 1 : 0.18;
@@ -130,9 +131,16 @@ export function solvePStudioSHMultiBounce(input = {}) {
 export function evaluatePStudioSHIrradiance(coefficients, normal) {
   const values = coefficientsOf(coefficients, 'SH coefficients');
   const n = vector3(normal, [0, 1, 0], 'SH normal');
-  const length = Math.hypot(...n);
-  if (length < 1e-8) throw new RangeError('SH normal must be non-zero.');
-  const [x, y, z] = n.map(value => value / length);
+  const scale = Math.max(...n.map(Math.abs));
+  if (!(scale > 0)) {
+    throw new RangeError('SH normal must be finite and non-zero.');
+  }
+  const scaled = n.map(value => value / scale);
+  const length = Math.hypot(...scaled);
+  if (!Number.isFinite(length) || length < 1e-8) {
+    throw new RangeError('SH normal must be finite and non-zero.');
+  }
+  const [x, y, z] = scaled.map(value => value / length);
   const basis = [
     0.886227, y * 1.023327, z * 1.023327, x * 1.023327,
     x * y * 0.858086, y * z * 0.858086, (3 * z * z - 1) * 0.247708,

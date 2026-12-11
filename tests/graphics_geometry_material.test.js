@@ -206,3 +206,60 @@ test("Scene draw lists retain uploaded GPU geometry until explicit release", asy
   assert.equal(core.geometryUploader.release("geo.triangle"), 1);
   assert.equal(core.dispose(), true);
 });
+
+
+test("Geometry Uploader draw data resolves replacement vertex, index and morph handles after GPU resource recovery", async () => {
+  const geometry = createPStudioGraphicsGeometryCore();
+  geometry.register(triangleGeometry());
+  function backend(name) {
+    return {
+      createResource(descriptor, config) {
+        return {
+          id: descriptor.id,
+          handle: { id: descriptor.id, owner: name, bytes: config.initialData?.byteLength || 0 },
+          dispose() { return true; }
+        };
+      },
+      destroyResource(resource) { resource?.dispose?.(); return true; }
+    };
+  }
+  const resources = createPStudioGraphicsResourceCore({ backend: backend("old"), gpuBudgetBytes: 1024 * 1024 });
+  const uploader = createPStudioGraphicsGeometryUploader({ geometry, resources });
+  try {
+    const uploaded = await uploader.upload("geo.triangle");
+    const oldVertex = uploaded.vertexBuffers.position.buffer;
+    const oldIndex = uploaded.indexBuffer.buffer;
+    const oldMorph = uploaded.morphTargets[0].attributes.position.buffer;
+    assert.equal(oldVertex.owner, "old");
+
+    const staged = await resources.prepareRehydrateGPU(backend("replacement"));
+    assert.equal(staged.requested, uploader.stats().bufferCount);
+    assert.equal(staged.commit(), uploader.stats().bufferCount);
+
+    assert.notStrictEqual(uploaded.vertexBuffers.position.buffer, oldVertex);
+    assert.notStrictEqual(uploaded.indexBuffer.buffer, oldIndex);
+    assert.notStrictEqual(uploaded.morphTargets[0].attributes.position.buffer, oldMorph);
+    assert.equal(uploaded.vertexBuffers.position.buffer.owner, "replacement");
+    assert.equal(uploaded.indexBuffer.buffer.owner, "replacement");
+    assert.equal(uploaded.morphTargets[0].attributes.position.buffer.owner, "replacement");
+  } finally {
+    uploader.dispose();
+    resources.dispose({ force: true });
+    geometry.dispose();
+  }
+});
+
+
+test("Geometry Core recovery leases expose isolated morph-attribute copies", () => {
+  const core = createPStudioGraphicsGeometryCore();
+  core.register(triangleGeometry());
+  const lease = core.retain("geo.triangle");
+  const first = lease.getMorphAttribute(0, "position");
+  assert.ok(first instanceof Float32Array);
+  const original = first[0];
+  first[0] = original + 1000;
+  assert.equal(lease.getMorphAttribute(0, "position")[0], original);
+  assert.equal(lease.release(), true);
+  assert.throws(() => lease.getMorphAttribute(0, "position"), /lease has been released/);
+  core.dispose();
+});

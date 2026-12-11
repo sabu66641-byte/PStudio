@@ -152,6 +152,9 @@
   let pointerPosition = { x: 0, y: 0 };
   let collisionPairs = new Set();
   let collision3DPairs = new Set();
+  // Reused frame-local indexes avoid allocating owner/physics lookup maps every tick.
+  const ownerLookupScratch = new Map();
+  const physicsCommandsScratch = new Map();
   let particleSequence = 0;
   const ownerAudio=new Map();
   const chunkAudioSuspended=new Set();
@@ -1031,8 +1034,10 @@ function callBuiltin(c, name, a) {
       window.PStudioECSRendering?.collectCommands?.(commands, sceneObjects || [], dt);
       window.PStudioECSVisualFX?.collectCommands?.(commands, sceneObjects || [], dt);
       window.PStudioECSMaterials?.collectCommands?.(commands, sceneObjects || []);
+      ownerLookupScratch.clear();
+      for(const item of sceneObjects||[])ownerLookupScratch.set(String(item.id),item);
       for(const [ownerId,draws] of commands){
-        const owner=(sceneObjects||[]).find(item=>String(item.id)===String(ownerId));
+        const owner=ownerLookupScratch.get(String(ownerId));
         const ecs=window.PStudioECS;
         const entity=ecs?.getEntityForSceneObject?.(String(ownerId));
         const meshCollider=entity!==null&&entity!==undefined&&ecs?.hasComponent?.(entity,'MeshCollider')
@@ -1046,13 +1051,15 @@ function callBuiltin(c, name, a) {
           }
         }
       }
-      const physicsCommands=new Map([...commands].filter(([id])=>window.PStudio3D?.isOwnerChunkActive?.(id)!==false));
-      const transforms=window.PStudioPhysics?.step?.(dt,physicsCommands)||new Map();
-      const ownersById=new Map((sceneObjects||[]).map(item=>[String(item.id),item]));
+      physicsCommandsScratch.clear();
+      for(const [id,draws] of commands){
+        if(window.PStudio3D?.isOwnerChunkActive?.(id)!==false)physicsCommandsScratch.set(id,draws);
+      }
+      const transforms=window.PStudioPhysics?.step?.(dt,physicsCommandsScratch)||new Map();
       for(const pair of window.PStudioPhysics?.getContactPairs?.()||[]){
         const [aId,bId]=pair;
-        const a=ownersById.get(String(aId))||{id:String(aId),name:String(aId)};
-        const b=ownersById.get(String(bId))||{id:String(bId),name:String(bId)};
+        const a=ownerLookupScratch.get(String(aId))||{id:String(aId),name:String(aId)};
+        const b=ownerLookupScratch.get(String(bId))||{id:String(bId),name:String(bId)};
         window.PStudioECSCollision?.observePair?.('physics',a,b);
       }
       const ecsAfterPhysics = window.PStudioECS;
@@ -1062,7 +1069,7 @@ function callBuiltin(c, name, a) {
         ecsAfterPhysics.applySceneObjectTransforms(sceneObjects || []);
       }
       for(const [id,transform] of transforms){
-        const owner=ownersById.get(id);
+        const owner=ownerLookupScratch.get(id);
         const draws=commands.get(id)||[];
 
         // Rotate a controlled character toward its actual world-space travel direction.

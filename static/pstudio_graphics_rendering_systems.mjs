@@ -87,7 +87,11 @@ export async function createPStudioRenderingUniformSet(graphicsCore, options = {
       resources[name] = await graphicsCore.resources.createGPU({
         id: prefix + '.' + name, type: 'buffer', estimatedBytes: data.byteLength,
         usage: ['uniform', 'copy-dst'], lifetime: 'persistent'
-      }, { initialData: data });
+      }, {
+        initialData: data,
+        retainCpuCopy: true,
+        maxRetainedCpuBytes: 1024 * 1024
+      });
     }
   } catch (error) {
     for (const name of Object.keys(resources)) graphicsCore.resources.remove(prefix + '.' + name, { force: true });
@@ -107,8 +111,10 @@ export async function createPStudioRenderingUniformSet(graphicsCore, options = {
   }
   function dispose() {
     if (disposed) return false;
-    disposed = true;
+    // Remove from Resource Core before marking this owner disposed. A recovery
+    // lock may reject the whole operation; callers must be able to retry later.
     for (const name of Object.keys(resources)) graphicsCore.resources.remove(prefix + '.' + name, { force: true });
+    disposed = true;
     return true;
   }
   return Object.freeze({

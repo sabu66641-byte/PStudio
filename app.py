@@ -124,6 +124,10 @@ def apply_default_security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    # The editor does not use camera capture, microphone input, or geolocation.
+    # Deny these powerful browser capabilities unless a separately reviewed
+    # product feature explicitly requires them.
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     return response
 
 
@@ -329,40 +333,52 @@ MAX_PS_TOKENS_PER_LINE = 512
 MAX_PS_INDENT_LEVEL = 64
 MAX_PS_EXPRESSION_NESTING = 64
 
+# Compile the immutable PS lexer once per worker. Tokenization runs for every
+# /compile and /game/prepare request, so rebuilding this expression per request
+# needlessly repeats setup and allocation work.
+PS_TOKEN_SPECIFICATION = (
+    ("COMMENT", r"#.*"),
+    ("STRING", r'"[^"\\]*(?:\\.[^"\\]*)*"'),
+    ("NUMBER", r"\d+(?:\.\d+)?"),
+    ("KEYWORDS", r"\b(if|elif|else|while|for|in|break|continue|func|return)\b"),
+    ("LOGIC", r"\b(and|or|not)\b"),
+    ("ID", r"[a-zA-Z_]\w*"),
+    ("OP", r"\*\*|\+\+|--|\+=|-=|\*=|/=|%=|<<=|>>=|<<|>>|&=|\|=|\^=|==|!=|<=|>=|[+\-*/%=<>!&|^~.:]"),
+    ("LPAREN", r"\("),
+    ("RPAREN", r"\)"),
+    ("LBRACK", r"\["),
+    ("RBRACK", r"\]"),
+    ("COMMA", r","),
+    ("NL", r"\n"),
+    ("SKIP", r"[ \t]+"),
+    ("MISMATCH", r"."),
+)
+PS_TOKEN_PATTERN = re.compile("|".join(
+    f"(?P<{name}>{regex})"
+    for name, regex in PS_TOKEN_SPECIFICATION
+))
+PS_INDENT_PATTERN = re.compile(r"^(\s*)")
+
 
 def tokenize(source_code):
-    token_specification = [
-        ("COMMENT", r"#.*"),
-        ("STRING", r'"[^"\\]*(?:\\.[^"\\]*)*"'),
-        ("NUMBER", r"\d+(?:\.\d+)?"),
-        ("KEYWORDS", r"\b(if|elif|else|while|for|in|break|continue|func|return)\b"),
-        ("LOGIC", r"\b(and|or|not)\b"),
-        ("ID", r"[a-zA-Z_]\w*"),
-        ("OP", r"\*\*|\+\+|--|\+=|-=|\*=|/=|%=|<<=|>>=|<<|>>|&=|\|=|\^=|==|!=|<=|>=|[+\-*/%=<>!&|^~.:]"),
-        ("LPAREN", r"\("),
-        ("RPAREN", r"\)"),
-        ("LBRACK", r"\["),
-        ("RBRACK", r"\]"),
-        ("COMMA", r","),
-        ("NL", r"\n"),
-        ("SKIP", r"[ \t]+"),
-        ("MISMATCH", r"."),
-    ]
-
-    tok_regex = "|".join(
-        f"(?P<{name}>{regex})"
-        for name, regex in token_specification
-    )
-
     tokens = []
 
-    for line_num, line in enumerate(source_code.split("\n"), 1):
+    # Projects can be authored or checked out on Windows (CRLF), Unix (LF),
+    # or legacy systems (CR). Normalize line endings before tokenization so
+    # carriage returns never leak into the MISMATCH token path.
+    normalized_source = source_code.replace("\r\n", "\n").replace("\r", "\n")
+    for line_num, line in enumerate(normalized_source.split("\n"), 1):
         if not line.strip() or line.strip().startswith("#"):
             continue
         line_token_count = 0
 
-        indent_match = re.match(r"^(\s*)", line)
+        indent_match = PS_INDENT_PATTERN.match(line)
         indent_len = len(indent_match.group(1)) if indent_match else 0
+        # Track UTF-16 editor columns as the regex iterator advances. Every
+        # code point is visited once, avoiding both repeated prefix encoding
+        # and a per-character Python-int offset array for long source lines.
+        cursor = 0
+        utf16_column = 0
 
         if indent_len % 4 != 0:
             raise Exception(
@@ -377,7 +393,16 @@ def tokenize(source_code):
                 f"ネストは最大{MAX_PS_INDENT_LEVEL}段です。"
             )
 
-        for mo in re.finditer(tok_regex, line):
+        for mo in PS_TOKEN_PATTERN.finditer(line):
+            while cursor < mo.start():
+                utf16_column += 2 if ord(line[cursor]) > 0xFFFF else 1
+                cursor += 1
+            start_column = utf16_column
+            while cursor < mo.end():
+                utf16_column += 2 if ord(line[cursor]) > 0xFFFF else 1
+                cursor += 1
+            end_column = utf16_column
+
             kind = mo.lastgroup
             value = mo.group()
 
@@ -385,9 +410,8 @@ def tokenize(source_code):
                 continue
 
             if kind == "MISMATCH":
-                column = len(line[:mo.start()].encode("utf-16-le")) // 2 + 1
                 raise Exception(
-                    f"構文エラー (行 {line_num}, 列 {column}): "
+                    f"構文エラー (行 {line_num}, 列 {start_column + 1}): "
                     f"不正な文字 '{value}' があります。"
                 )
 
@@ -401,8 +425,6 @@ def tokenize(source_code):
                 raise Exception(
                     f"トークン上限エラー: ソース全体は最大{MAX_PS_TOKEN_COUNT}トークンです。"
                 )
-            start_column = len(line[:mo.start()].encode("utf-16-le")) // 2
-            end_column = len(line[:mo.end()].encode("utf-16-le")) // 2
             tokens.append({
                 "type": kind,
                 "value": value,

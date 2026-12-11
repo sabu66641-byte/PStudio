@@ -52,12 +52,22 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
         await resources.createGPU({
           id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
           usage: ["vertex", "copy-dst"], metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic }
-        }, { initialData: bytes });
+        }, {
+          initialData: bytes,
+          getRecoveryData: () => {
+            if (geometry.describe(geometryId)?.revision !== descriptor.revision) {
+              throw new Error("Geometry source changed before GPU buffer recovery: " + geometryId + "/" + semantic);
+            }
+            const currentAttribute = geometryLease.getAttribute(semantic);
+            if (!currentAttribute) throw new Error("Geometry recovery attribute is unavailable: " + semantic);
+            return alignedBytes(currentAttribute);
+          }
+        });
         createdIds.push(id);
         const lease = resources.retain(id);
         bufferLeases.push(lease);
         bufferViews[semantic] = Object.freeze({
-          resourceId: id, buffer: lease.value.handle, byteLength: attribute.data.byteLength,
+          resourceId: id, get buffer() { return lease.value.handle; }, byteLength: attribute.data.byteLength,
           arrayType: attribute.data.constructor.name, itemSize: attribute.itemSize,
           vertexFormat: attribute.vertexFormat
         });
@@ -68,12 +78,22 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
         await resources.createGPU({
           id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
           usage: ["index", "copy-dst"], metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic: "index" }
-        }, { initialData: bytes });
+        }, {
+          initialData: bytes,
+          getRecoveryData: () => {
+            if (geometry.describe(geometryId)?.revision !== descriptor.revision) {
+              throw new Error("Geometry index source changed before GPU buffer recovery: " + geometryId);
+            }
+            const currentIndices = geometryLease.getIndices();
+            if (!currentIndices) throw new Error("Geometry index recovery data is unavailable: " + geometryId);
+            return alignedBytes(currentIndices);
+          }
+        });
         createdIds.push(id);
         const lease = resources.retain(id);
         bufferLeases.push(lease);
         indexBuffer = Object.freeze({
-          resourceId: id, buffer: lease.value.handle, byteLength: payload.indices.byteLength,
+          resourceId: id, get buffer() { return lease.value.handle; }, byteLength: payload.indices.byteLength,
           format: payload.indices instanceof Uint32Array ? "uint32" : "uint16"
         });
       }
@@ -88,12 +108,22 @@ export function createPStudioGraphicsGeometryUploader(options = {}) {
             id, type: "buffer", domain: "gpu", estimatedBytes: bytes.byteLength,
             usage: ["vertex", "copy-dst"],
             metadata: { geometryId: descriptor.id, revision: descriptor.revision, semantic: "morph." + targetIndex + "." + semantic, morphTarget: target.name }
-          }, { initialData: bytes });
+          }, {
+            initialData: bytes,
+            getRecoveryData: () => {
+              if (geometry.describe(geometryId)?.revision !== descriptor.revision) {
+                throw new Error("Geometry morph source changed before GPU buffer recovery: " + geometryId + "/" + targetIndex + "/" + semantic);
+              }
+              const currentData = geometryLease.getMorphAttribute(targetIndex, semantic);
+              if (!currentData) throw new Error("Geometry morph recovery data is unavailable: " + targetIndex + "/" + semantic);
+              return alignedBytes(currentData);
+            }
+          });
           createdIds.push(id);
           const lease = resources.retain(id);
           bufferLeases.push(lease);
           attributes[semantic] = Object.freeze({
-            resourceId: id, buffer: lease.value.handle, byteLength: data.byteLength,
+            resourceId: id, get buffer() { return lease.value.handle; }, byteLength: data.byteLength,
             arrayType: data.constructor.name
           });
         }

@@ -9,17 +9,27 @@ const { createPStudioGraphicsLightingCore } = require('../static/pstudio_graphic
 const { createPStudioRenderGraph } = require('../static/pstudio_render_graph.mjs');
 
 function fakeDevice() {
-  const calls = { buffers: [], textures: [], writes: [], submissions: [], encoders: 0, pipelines: 0, dispatches: 0, passes: 0, draws: 0 };
+  const calls = { buffers: [], textures: [], writes: [], submissions: [], encoders: 0, pipelines: 0, dispatches: 0, passes: 0, draws: 0, bufferCreateCount: 0, failBufferCreateAt: null, writeCount: 0, failBufferWriteAt: null };
   let resolveDeviceLost;
   const lost = new Promise(resolve => { resolveDeviceLost = resolve; });
   const queue = {
-    writeBuffer(buffer, offset, data, byteOffset = 0, byteLength = data.byteLength - byteOffset) { calls.writes.push({ buffer, offset, byteLength }); },
+    writeBuffer(buffer, offset, data, byteOffset = 0, byteLength = data.byteLength - byteOffset) {
+      calls.writeCount += 1;
+      if (calls.failBufferWriteAt === calls.writeCount) throw new Error('simulated GPU buffer upload failure');
+      calls.writes.push({ buffer, offset, byteLength });
+    },
     submit(commands) { calls.submissions.push(commands); },
     async onSubmittedWorkDone() { return true; }
   };
   const device = {
     queue, limits: { maxTextureDimension2D: 8192 }, features: new Set(), lost,
-    createBuffer(descriptor) { const value = { ...descriptor, destroyed: false, destroy() { this.destroyed = true; } }; calls.buffers.push(value); return value; },
+    createBuffer(descriptor) {
+      calls.bufferCreateCount += 1;
+      if (calls.failBufferCreateAt === calls.bufferCreateCount) throw new Error('simulated GPU buffer allocation failure');
+      const value = { ...descriptor, destroyed: false, destroy() { this.destroyed = true; } };
+      calls.buffers.push(value);
+      return value;
+    },
     createTexture(descriptor) { const value = { ...descriptor, destroyed: false, createView() { return { texture: value }; }, destroy() { this.destroyed = true; } }; calls.textures.push(value); return value; },
     createSampler(descriptor) { return { descriptor }; },
     createShaderModule(descriptor) { return { ...descriptor, async getCompilationInfo() { return { messages: [] }; } }; },
@@ -285,4 +295,177 @@ test('independent Graphics Core submits a materialized WebGPU render pass to its
   assert.equal(calls.draws, 1);
   await materialized.release();
   core.dispose(); runtime.dispose();
+});
+
+
+test('lighting buffer growth preserves the active buffer pair when candidate allocation fails', async () => {
+  const { device, calls } = fakeDevice();
+  const backend = createPStudioWebGPUGraphicsBackend({ device });
+  await backend.initialize();
+  const initial = backend.uploadLightingSnapshot({
+    packed: new Float32Array([1, 2, 3, 4]),
+    layerMasks: new Uint32Array([7]),
+    revision: 1,
+    lightCount: 1,
+    stride: 16
+  });
+  const previous = new Set([initial.packed, initial.masks]);
+  const allocationStart = calls.bufferCreateCount;
+  calls.failBufferCreateAt = allocationStart + 2;
+
+  assert.throws(() => backend.uploadLightingSnapshot({
+    packed: new Float32Array(16),
+    layerMasks: new Uint32Array([9]),
+    revision: 2,
+    lightCount: 1,
+    stride: 16
+  }), /simulated GPU buffer allocation failure/);
+
+  assert.equal(initial.packed.destroyed, false);
+  assert.equal(initial.masks.destroyed, false);
+  const abandoned = calls.buffers.filter(buffer => !previous.has(buffer) && buffer.label === 'PStudio Lighting Records');
+  assert.equal(abandoned.length, 1);
+  assert.equal(abandoned[0].destroyed, true);
+  const retained = backend.uploadLightingSnapshot({
+    packed: new Float32Array([5, 6, 7, 8]),
+    layerMasks: new Uint32Array([3]),
+    revision: 3,
+    lightCount: 1,
+    stride: 16
+  });
+  assert.strictEqual(retained.packed, initial.packed);
+  assert.strictEqual(retained.masks, initial.masks);
+  assert.equal(retained.revision, 3);
+  backend.dispose();
+});
+
+test('clustered-lighting buffer growth preserves the active pair when candidate allocation fails', async () => {
+  const { device, calls } = fakeDevice();
+  const backend = createPStudioWebGPUGraphicsBackend({ device });
+  await backend.initialize();
+  const initial = backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array([0, 1]),
+    clusterLightIndices: new Uint32Array([4]),
+    revision: 1,
+    layout: { clusterCount: 1 },
+    indexCount: 1
+  });
+  const previous = new Set([initial.offsets, initial.indices]);
+  const allocationStart = calls.bufferCreateCount;
+  calls.failBufferCreateAt = allocationStart + 2;
+
+  assert.throws(() => backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array(16),
+    clusterLightIndices: new Uint32Array([5]),
+    revision: 2,
+    layout: { clusterCount: 15 },
+    indexCount: 1
+  }), /simulated GPU buffer allocation failure/);
+
+  assert.equal(initial.offsets.destroyed, false);
+  assert.equal(initial.indices.destroyed, false);
+  const abandoned = calls.buffers.filter(buffer => !previous.has(buffer) && buffer.label === 'PStudio Cluster Offsets');
+  assert.equal(abandoned.length, 1);
+  assert.equal(abandoned[0].destroyed, true);
+  const retained = backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array([0, 1]),
+    clusterLightIndices: new Uint32Array([8]),
+    revision: 3,
+    layout: { clusterCount: 1 },
+    indexCount: 1
+  });
+  assert.strictEqual(retained.offsets, initial.offsets);
+  assert.strictEqual(retained.indices, initial.indices);
+  assert.equal(retained.revision, 3);
+  backend.dispose();
+});
+
+test('lighting buffer growth preserves the active pair when candidate data upload fails', async () => {
+  const { device, calls } = fakeDevice();
+  const backend = createPStudioWebGPUGraphicsBackend({ device });
+  await backend.initialize();
+  const initial = backend.uploadLightingSnapshot({
+    packed: new Float32Array([1]),
+    layerMasks: new Uint32Array([2]),
+    revision: 1
+  });
+  const original = new Set([initial.packed, initial.masks]);
+  const writeStart = calls.writeCount;
+  calls.failBufferWriteAt = writeStart + 2;
+
+  assert.throws(() => backend.uploadLightingSnapshot({
+    packed: new Float32Array(16),
+    layerMasks: new Uint32Array([3, 4]),
+    revision: 2
+  }), /simulated GPU buffer upload failure/);
+
+  assert.equal(initial.packed.destroyed, false);
+  assert.equal(initial.masks.destroyed, false);
+  const candidate = calls.buffers.filter(buffer => !original.has(buffer) && buffer.label.startsWith('PStudio Lighting'));
+  assert.equal(candidate.length, 2);
+  assert.ok(candidate.every(buffer => buffer.destroyed));
+  const retained = backend.uploadLightingSnapshot({
+    packed: new Float32Array([9]),
+    layerMasks: new Uint32Array([8]),
+    revision: 3
+  });
+  assert.strictEqual(retained.packed, initial.packed);
+  assert.strictEqual(retained.masks, initial.masks);
+  backend.dispose();
+});
+
+test('clustered-lighting buffer growth preserves the active pair when candidate upload fails', async () => {
+  const { device, calls } = fakeDevice();
+  const backend = createPStudioWebGPUGraphicsBackend({ device });
+  await backend.initialize();
+  const initial = backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array([0, 1]),
+    clusterLightIndices: new Uint32Array([4]),
+    revision: 1
+  });
+  const original = new Set([initial.offsets, initial.indices]);
+  const writeStart = calls.writeCount;
+  calls.failBufferWriteAt = writeStart + 2;
+
+  assert.throws(() => backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array(16),
+    clusterLightIndices: new Uint32Array([5, 6]),
+    revision: 2
+  }), /simulated GPU buffer upload failure/);
+
+  assert.equal(initial.offsets.destroyed, false);
+  assert.equal(initial.indices.destroyed, false);
+  const candidate = calls.buffers.filter(buffer => !original.has(buffer) && buffer.label.startsWith('PStudio Cluster'));
+  assert.equal(candidate.length, 2);
+  assert.ok(candidate.every(buffer => buffer.destroyed));
+  const retained = backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array([0, 1]),
+    clusterLightIndices: new Uint32Array([7]),
+    revision: 3
+  });
+  assert.strictEqual(retained.offsets, initial.offsets);
+  assert.strictEqual(retained.indices, initial.indices);
+  backend.dispose();
+});
+
+test('WebGPU backend releases superseded pipeline registry entries by identity', async () => {
+  const { device } = fakeDevice();
+  const adapter = { features: new Set(), async requestDevice() { return device; } };
+  const backend = createPStudioWebGPUGraphicsBackend({ gpu: { async requestAdapter() { return adapter; } } });
+  await backend.initialize();
+  await backend.compileShader({
+    descriptor: { id: 'test.shader', stage: 'vertex', language: 'wgsl', source: '@vertex fn main() -> @builtin(position) vec4f { return vec4f(0.0); }' }
+  });
+  const compute = await backend.createComputePipeline('test.shader', { entryPoint: 'main' });
+  const render = await backend.createRenderPipeline('test.render', { vertex: { shaderId: 'test.shader' } });
+  assert.equal(backend.stats().computePipelineCount, 1);
+  assert.equal(backend.stats().renderPipelineCount, 1);
+
+  assert.equal(backend.destroyComputePipeline('test.shader', {}), false, 'a stale handle must not remove the active pipeline');
+  assert.equal(backend.destroyRenderPipeline('test.render', {}), false, 'a stale handle must not remove the active pipeline');
+  assert.equal(backend.destroyComputePipeline('test.shader', compute), true);
+  assert.equal(backend.destroyRenderPipeline('test.render', render), true);
+  assert.equal(backend.stats().computePipelineCount, 0);
+  assert.equal(backend.stats().renderPipelineCount, 0);
+  backend.dispose();
 });

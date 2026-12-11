@@ -172,7 +172,7 @@ test('ECS rendering commands are collected before Physics and model collider gen
   const engine = read('static/pstudio_engine.js');
   const collect = engine.indexOf('PStudioECSRendering?.collectCommands?.(commands');
   const collider = engine.indexOf('getModelCollisionTriangles?.(modelDraw)');
-  const physics = engine.indexOf('PStudioPhysics?.step?.(dt,physicsCommands)');
+  const physics = engine.indexOf('PStudioPhysics?.step?.(dt,physicsCommandsScratch)');
   assert.ok(collect >= 0);
   assert.ok(collider > collect);
   assert.ok(physics > collider);

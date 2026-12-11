@@ -12,13 +12,24 @@ function copyColor(source, fallback = 0xffffff) {
 }
 
 function readProjection(camera) {
+  // CSM split frustums depend on both the projection and the camera world
+  // transform. Updating only when lens parameters change leaves cascades
+  // behind when the player moves or turns the camera.
+  // Update ancestors first: camera.updateMatrixWorld() alone can reuse a
+  // stale parent matrix when the camera is attached to a moving rig/group.
+  if (typeof camera.updateWorldMatrix === 'function') camera.updateWorldMatrix(true, false);
+  else camera.updateMatrixWorld?.(true);
+  const projectionMatrix = camera.projectionMatrix?.elements || [];
+  const worldMatrix = camera.matrixWorld?.elements || [];
   return [
     camera.near, camera.far, camera.zoom,
     camera.fov, camera.aspect,
     camera.left, camera.right, camera.top, camera.bottom,
     camera.view?.enabled ? 1 : 0,
     camera.view?.offsetX, camera.view?.offsetY,
-    camera.view?.width, camera.view?.height
+    camera.view?.width, camera.view?.height,
+    ...projectionMatrix,
+    ...worldMatrix
   ].map(value => Number.isFinite(Number(value)) ? Number(value) : null);
 }
 
@@ -107,6 +118,9 @@ export function createPStudioTSLCascadeShadows(scene, camera, options = {}) {
       lightMargin
     });
     shadowNode.fade = config.fade === true;
+    // CSMShadowNode obtains its camera and creates mainFrustum from the
+    // renderer's NodeBuilder in setup(). Keep that lifecycle intact; the
+    // wrapper starts invalidating frustums once the node is initialized.
     light.shadow.shadowNode = shadowNode;
 
     // Do not remove the old WebGL lights. Keeping them alive is essential for
@@ -138,7 +152,7 @@ export function createPStudioTSLCascadeShadows(scene, camera, options = {}) {
     if (disposed || nextCamera !== camera) return false;
     const current = readProjection(camera);
     const changed = force || !lastProjection || current.some((value, index) => value !== lastProjection[index]);
-    if (changed && shadowNode.camera === camera) {
+    if (changed && shadowNode.camera === camera && shadowNode.mainFrustum) {
       shadowNode.updateFrustums();
       lastProjection = current;
     }
