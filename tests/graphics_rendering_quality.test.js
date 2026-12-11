@@ -130,7 +130,7 @@ test('water optical composition accepts typed RGB vectors and rejects malformed 
     scatteringColor: new Float32Array([0.2, 0.3, 0.4])
   });
   assert.equal(packed.length, 16);
-  assert.deepEqual(Array.from(packed.slice(8, 11)), [0.1, 0.2, 0.3]);
+  assert.ok(Array.from(packed.slice(8, 11)).every((value, index) => Math.abs(value - [0.1, 0.2, 0.3][index]) < 1e-6));
   assert.throws(() => water.evaluatePStudioWaterOptics({ reflectionColor: [0.1, 0.2] }), /three numeric channels/);
   assert.throws(() => water.evaluatePStudioWaterOptics({ scatteringColor: [0.1, Number.NaN, 0.2] }), /must be finite/);
 });
