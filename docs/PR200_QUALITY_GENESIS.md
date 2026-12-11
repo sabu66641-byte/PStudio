@@ -26,6 +26,7 @@ The eight workstreams are:
 - Recovery rejects pre-existing in-flight compute dispatches and lighting uploads, then pauses compute dispatch, locks light/cluster mutation and upload, and blocks PGEI scene submission until commit or rollback.
 - Direct GPU wrapper writes/disposal and Resource Core create/remove/trim operations are blocked while resource replacement is staged.
 - GPU resources can be restored from a bounded, explicit CPU recovery copy or from a provider owned by the authoritative CPU subsystem. A mutable resource with neither source fails closed rather than reporting a successful restore with lost contents.
+- Recovery enumerates every registered GPU-domain resource before allocating replacements. A resource without a transactional recovery provider now rejects the entire recovery with its resource ID; it can no longer be silently omitted while the backend swap reports success.
 - Geometry vertex, index and morph buffers use the Geometry Core as their source of truth during recovery, avoiding another persistent copy of geometry data.
 - Retained GPU recovery shadows are included in the shared CPU budget. Per-resource shadow retention defaults to 16 MiB and has a hard configurable ceiling of 64 MiB. PGEI's small persistent rendering uniform buffers opt in with a 1 MiB per-buffer ceiling so Material/Atmosphere/Water updates survive recovery.
 - Resource Core CPU/GPU byte totals are maintained incrementally rather than rescanning all records on every budget operation.
