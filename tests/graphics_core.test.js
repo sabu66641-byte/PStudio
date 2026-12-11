@@ -387,6 +387,26 @@ test('GPU Resource Core restores from an explicit CPU owner without retaining a 
   core.dispose({ force: true });
 });
 
+test('GPU Resource Core fails closed when any registered GPU resource lacks a transactional recovery provider', async () => {
+  const core = createPStudioGraphicsResourceCore();
+  core.register(
+    { id: 'gpu.unrecoverable.external', type: 'buffer', domain: 'gpu', estimatedBytes: 16 },
+    { handle: { id: 'external.gpu.handle' } }
+  );
+  let allocations = 0;
+  await assert.rejects(
+    core.prepareRehydrateGPU({
+      createResource() { allocations += 1; return { handle: {} }; }
+    }),
+    error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNAVAILABLE' &&
+      error.details?.resourceIds?.includes('gpu.unrecoverable.external')
+  );
+  assert.equal(allocations, 0, 'recovery must reject before allocating a partial replacement');
+  assert.equal(core.stats().gpuBytes, 16);
+  assert.equal(core.stats().resourceCount, 1);
+  core.dispose({ force: true });
+});
+
 test('GPU Resource Core refuses to claim recovery when mutable buffer data has no source or bounded CPU shadow', async () => {
   const backend = {
     createResource(descriptor, config) { return { id: descriptor.id, initialData: config.initialData }; },
