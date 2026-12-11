@@ -235,7 +235,7 @@ const SKY_PRESET_PALETTES = Object.freeze({
 const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, finite(value, fallback)));
 const direction2 = value => {
-  const source = Array.isArray(value) ? value : [1, 0];
+  const source = (Array.isArray(value) || ArrayBuffer.isView(value)) && value.length >= 2 ? value : [1, 0];
   const x = finite(source[0], 1), y = finite(source[1], 0);
   const scale = Math.max(Math.abs(x), Math.abs(y));
   if (scale <= 1e-8) return [1, 0];
@@ -277,6 +277,8 @@ export function normalizePStudioAtmosphereState(input = {}) {
   const presetPalette = SKY_PRESET_PALETTES[presetName] || null;
   const sun = [finite(input.skySunX, 0), finite(input.skySunY, 1), finite(input.skySunZ, 0)];
   const moon = [finite(input.moonDirectionX, 0), finite(input.moonDirectionY, -1), finite(input.moonDirectionZ, 0)];
+  const fogNear = clamp(input.fogNear, 0, 99999.99, 82);
+  const fogFar = clamp(input.fogFar, fogNear + 0.01, 100000, Math.max(1900, fogNear + 1));
   return Object.freeze({
     revision: Math.max(0, Math.floor(finite(input.revision))),
     groundColor: Object.freeze(colorToLinear(
@@ -316,8 +318,8 @@ export function normalizePStudioAtmosphereState(input = {}) {
     cloudCoverage: clamp(input.cloudCoverage, 0, 1),
     cloudDensity: clamp(input.cloudDensity, 0, 2),
     fogDensity: clamp(input.fogDensity, 0, 0.08),
-    fogNear: clamp(input.fogNear, 0, 100000, 82),
-    fogFar: clamp(input.fogFar, 1, 100000, 1900),
+    fogNear,
+    fogFar,
     fogHeightFalloff: clamp(input.fogHeightFalloff, 0, 0.1),
     turbidity: clamp(input.skyTurbidity ?? input.turbidity, 1, 12, 2),
     skyExposure: clamp(input.skyExposure, 0.1, 1, 0.56),
@@ -334,9 +336,11 @@ export function normalizePStudioAtmosphereState(input = {}) {
 
 export function packPStudioAtmosphereUniforms(input = {}) {
   const state = normalizePStudioAtmosphereState(input);
-  const fog = Array.isArray(input.fogColor) ? input.fogColor : [0.55, 0.65, 0.72];
-  const sun = Array.isArray(input.sunColor) ? input.sunColor : [1, 0.93, 0.82];
-  const moon = Array.isArray(input.moonColor) ? input.moonColor : [0.62, 0.72, 1];
+  // Pack the canonical, color-managed state. Raw input bypassed preset colors,
+  // hex sRGB conversion, and typed-array support in the GPU uniform path.
+  const fog = state.fogColor;
+  const sun = state.sunColor;
+  const moon = state.moonColor;
   return new Float32Array([
     ...state.sunDirection, state.sunIntensity, ...state.moonDirection, state.moonIntensity,
     ...fog.slice(0, 3).map(value => clamp(value, 0, 16)), state.fogDensity,
