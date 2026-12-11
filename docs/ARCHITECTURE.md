@@ -45,7 +45,7 @@ Do not send a server request every frame. Preserve the division between server-s
 
 ### Server and language
 
-- `app.py`: Flask routes, ps lexer/parser/validator, C++17 generator, game-script preparation, retained PS interpreter, process limits. The PS token regex and indentation regex are compiled once per worker; per-line UTF-16 column offsets are computed in one pass so token locations remain editor-compatible without repeatedly encoding every line prefix.
+- `app.py`: Flask routes, ps lexer/parser/validator, C++17 generator, game-script preparation, retained PS interpreter, process limits. The PS token regex and indentation regex are compiled once per worker; tokenization accumulates UTF-16 editor columns as the regex iterator advances, visiting each code point once without repeated prefix encoding or a per-character offset array.
 - `network.py`: standalone HTTP/HTTPS/JSON helper. It is not currently a browser game-script API.
 - `requirements.txt`: Python runtime dependencies.
 - `Procfile`: Gunicorn web-process entrypoint.
