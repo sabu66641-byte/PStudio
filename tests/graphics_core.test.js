@@ -85,14 +85,15 @@ test('Shader Core discards late compiler results after variant invalidation',asy
 });
 
 
-test('Resource Core stages retained GPU writes and rolls back without touching active resources', async () => {
+test('Resource Core stores the latest GPU buffer contents in a fixed-size recovery shadow', async () => {
   const calls = [];
   function backend(name) {
     return {
       name,
       createResource(descriptor, config = {}) {
+        const initialData = config.initialData ? Array.from(new Uint8Array(config.initialData.buffer || config.initialData, config.initialData.byteOffset || 0, config.initialData.byteLength || config.initialData.byteLength)) : [];
         const resource = { id: descriptor.id, owner: name, initialData: config.initialData || null, destroyed: false };
-        calls.push([name, 'create', descriptor.id]);
+        calls.push([name, 'create', descriptor.id, initialData]);
         return resource;
       },
       writeResource(resource, data, offset) {
@@ -107,25 +108,33 @@ test('Resource Core stages retained GPU writes and rolls back without touching a
   }
   const original = backend('original');
   const replacement = backend('replacement');
-  const core = createPStudioGraphicsResourceCore({ backend: original });
+  const core = createPStudioGraphicsResourceCore({ backend: original, cpuBudgetBytes: 16 });
   const resource = await core.createGPU(
     { id: 'buffer.retained', type: 'buffer', estimatedBytes: 4, size: 4 },
     { retainCpuCopy: true, initialData: new Uint8Array([1, 2, 3, 4]) }
   );
   const originalHandle = resource.handle;
-  resource.write(new Uint8Array([9, 8, 7, 6]), 0);
+  for (let index = 0; index < 1000; index += 1) {
+    resource.write(new Uint8Array([index & 255, 8, 7, 6]), 0);
+  }
+  resource.write(new Uint8Array([9, 5, 4, 3]), 0);
+  assert.equal(core.stats().cpuShadowBytes, 4, 'overlapping writes must replace shadow bytes rather than append history');
 
   const staged = await core.prepareRehydrateGPU(replacement);
   assert.equal(staged.requested, 1);
   assert.equal(staged.restored, 1);
   assert.strictEqual(resource.handle, originalHandle);
   assert.equal(originalHandle.destroyed, false);
-  assert.ok(calls.some(call => call[0] === 'replacement' && call[1] === 'write' && call[4].join(',') === '9,8,7,6'));
+  const replacementCreate = calls.find(call => call[0] === 'replacement' && call[1] === 'create');
+  assert.deepEqual(replacementCreate[3], [9, 5, 4, 3], 'the replacement resource must be initialized from the latest shadow');
+  assert.equal(calls.filter(call => call[0] === 'replacement' && call[1] === 'write').length, 0,
+    'overlapping write history must not be replayed separately');
 
   assert.equal(staged.rollback(), true);
   assert.strictEqual(resource.handle, originalHandle);
   assert.equal(originalHandle.destroyed, false);
   assert.ok(calls.some(call => call[0] === 'replacement' && call[1] === 'destroy'));
+  assert.equal(core.stats().cpuShadowBytes, 4);
   core.dispose({ force: true });
 });
 
@@ -652,14 +661,17 @@ test('GPU Resource Core includes retained CPU shadows in the shared CPU budget a
   );
   assert.equal(core.stats().cpuBytes, 4);
   assert.equal(core.stats().cpuShadowBytes, 4);
-  resource.write(new Uint8Array([5, 6, 7, 8]));
-  assert.equal(core.stats().cpuBytes, 8);
+  for (let index = 0; index < 100; index += 1) resource.write(new Uint8Array([5, 6, 7, 8]));
+  assert.equal(core.stats().cpuBytes, 4, 'overwriting the same bytes must not grow CPU accounting');
+  assert.equal(core.stats().cpuShadowBytes, 4);
+  resource.write(new Uint8Array([9, 10, 11, 12]), 4);
+  assert.equal(core.stats().cpuBytes, 8, 'extending the buffer shadow must reserve only the new range');
   assert.equal(core.stats().cpuShadowBytes, 8);
   assert.throws(
-    () => resource.write(new Uint8Array([9, 10, 11, 12])),
+    () => resource.write(new Uint8Array([13, 14, 15, 16]), 8),
     error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET'
   );
-  assert.equal(writes, 1, 'a write exceeding the shadow budget must be rejected before reaching the GPU');
+  assert.equal(writes, 101, 'an out-of-budget write must be rejected before reaching the GPU');
   assert.equal(core.remove('buffer.shadow-budget'), true);
   assert.equal(core.stats().cpuBytes, 0);
   assert.equal(core.stats().cpuShadowBytes, 0);
