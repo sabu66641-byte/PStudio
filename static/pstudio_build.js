@@ -87,12 +87,21 @@
   }
 
   function zipNameBytes(name) {
-    const value = String(name || '');
-    if (!value || value.startsWith('/') || value.includes('\\') ||
-        value.split('/').some(part => !part || part === '.' || part === '..')) {
+    const value = String(name ?? '').normalize('NFC');
+    const invalidSegment = part =>
+      !part || part === '.' || part === '..' ||
+      /[<>:"|?*\\u0000-\\u001F\\u007F]/.test(part) ||
+      /[. ]$/.test(part) ||
+      /^(?:CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|COM[1-9¹²³]|LPT[1-9¹²³])(?:\\..*)?$/i.test(part);
+    if (!value || value.startsWith('/') || value.includes('\\\\') ||
+        /^[a-zA-Z]:/.test(value) || value.split('/').some(invalidSegment)) {
       throw new TypeError('Unsafe ZIP entry path: ' + value);
     }
-    return encoder.encode(value);
+    const encoded = encoder.encode(value);
+    if (encoded.byteLength > ZIP16_SENTINEL) {
+      throw new RangeError('ZIP entry path exceeds the 65,535-byte ZIP name limit.');
+    }
+    return encoded;
   }
 
   function localHeader(nameBytes, crc, size) {
@@ -193,10 +202,12 @@
     let offset = 0n;
     let completed = 0;
     for (const entry of entries) {
-      const nameBytes = zipNameBytes(entry.name);
+      const normalizedName = String(entry.name ?? '').normalize('NFC');
+      const nameBytes = zipNameBytes(normalizedName);
       const blob = entry.blob instanceof Blob ? entry.blob : new Blob([entry.blob ?? '']);
-      if (names.has(String(entry.name))) throw new Error('Duplicate ZIP entry: ' + entry.name);
-      names.add(String(entry.name));
+      const duplicateKey = normalizedName.toLowerCase();
+      if (names.has(duplicateKey)) throw new Error('Duplicate or platform-colliding ZIP entry: ' + entry.name);
+      names.add(duplicateKey);
       const size = BigInt(blob.size);
       const crc = await crc32Blob(blob, (processed, total) => onProgress?.({ stage: 'checksum', name: entry.name, processed, total }));
       const header = localHeader(nameBytes, crc, size);
