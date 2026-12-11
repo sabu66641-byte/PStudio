@@ -363,7 +363,11 @@ PS_INDENT_PATTERN = re.compile(r"^(\s*)")
 def tokenize(source_code):
     tokens = []
 
-    for line_num, line in enumerate(source_code.split("\n"), 1):
+    # Projects can be authored or checked out on Windows (CRLF), Unix (LF),
+    # or legacy systems (CR). Normalize line endings before tokenization so
+    # carriage returns never leak into the MISMATCH token path.
+    normalized_source = source_code.replace("\r\n", "\n").replace("\r", "\n")
+    for line_num, line in enumerate(normalized_source.split("\n"), 1):
         if not line.strip() or line.strip().startswith("#"):
             continue
         line_token_count = 0
