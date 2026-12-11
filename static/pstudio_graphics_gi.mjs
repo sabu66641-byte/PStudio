@@ -117,11 +117,13 @@ export function solvePStudioSHMultiBounce(input = {}) {
         if (!Number.isFinite(distance) || distance > radius) continue;
         const normalizedDistance = distance / radius;
         const transmission = visibility ? visibility[targetIndex][sourceIndex] : 1;
+        // Normalize against the unoccluded neighbourhood so blocked paths remove
+        // energy instead of being renormalized back to full brightness.
+        const geometricWeight = 1 / (1 + normalizedDistance * normalizedDistance);
+        totalWeight += geometricWeight;
         if (transmission <= 0) continue;
-        // Smooth inverse-square-like attenuation is bounded at the probe radius.
-        // Baked visibility prevents energy leaking through known opaque boundaries.
-        const weight = transmission / (1 + normalizedDistance * normalizedDistance);
-        totalWeight += weight;
+        // Baked visibility attenuates the actual transported radiance.
+        const weight = geometricWeight * transmission;
         for (let coefficient = 0; coefficient < SH_COEFFICIENTS; coefficient += 1) {
           const orderDamping = coefficient === 0 ? 1 : 0.18;
           for (let channel = 0; channel < SH_CHANNELS; channel += 1) {
