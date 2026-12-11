@@ -21,12 +21,18 @@
   let pgeiRenderer = null;
   let pgeiBootPromise = null;
   const requestFrame = window.PStudioPlatform?.requestFrame?.bind(window.PStudioPlatform) || window.requestAnimationFrame.bind(window);
+  // PGEI is the preferred production renderer. The preserved WebGL2 renderer
+  // remains an explicit override and the compatibility bridge can still roll
+  // individual unsupported scenes back without losing the active project.
   const PGEI_OPT_IN = (() => {
+    const configured = window.PStudioFeatureFlags?.pgeiRenderer;
     try {
-      const queryOptIn = new URLSearchParams(String(window.location?.search || '')).get('renderer') === 'pgei';
-      return window.PStudioFeatureFlags?.pgeiRenderer === true || queryOptIn;
+      const requested = new URLSearchParams(String(window.location?.search || '')).get('renderer');
+      if (requested === 'webgl2') return false;
+      if (requested === 'pgei') return true;
+      return typeof configured === 'boolean' ? configured : true;
     } catch (_) {
-      return window.PStudioFeatureFlags?.pgeiRenderer === true;
+      return configured !== false;
     }
   })();
   function ensurePStudioPGEI() {
