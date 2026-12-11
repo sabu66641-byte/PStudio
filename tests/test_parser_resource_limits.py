@@ -53,6 +53,14 @@ class ParserResourceLimitTests(unittest.TestCase):
         self.assertEqual(depth, 200)
         self.assertEqual(expression["type"], "Literal")
 
+    def test_tokenizer_treats_lf_crlf_and_cr_sources_identically(self):
+        source_lf = 'value = 1\nlabel = "hello"\nif true\n    result = value + 1\n'
+        source_crlf = source_lf.replace("\n", "\r\n")
+        source_cr = source_lf.replace("\n", "\r")
+        expected = app.tokenize(source_lf)
+        self.assertEqual(app.tokenize(source_crlf), expected)
+        self.assertEqual(app.tokenize(source_cr), expected)
+
     def test_tokenizer_reuses_the_precompiled_pattern_across_requests(self):
         pattern = app.PS_TOKEN_PATTERN
         first = app.tokenize("value = 1\n")
