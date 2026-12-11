@@ -90,10 +90,10 @@
     const value = String(name ?? '').normalize('NFC');
     const invalidSegment = part =>
       !part || part === '.' || part === '..' ||
-      /[<>:"|?*\\u0000-\\u001F\\u007F]/.test(part) ||
+      /[<>:"|?*\u0000-\u001F\u007F]/.test(part) ||
       /[. ]$/.test(part) ||
-      /^(?:CON|PRN|AUX|NUL|CONIN\\$|CONOUT\\$|COM[1-9¹²³]|LPT[1-9¹²³])(?:\\..*)?$/i.test(part);
-    if (!value || value.startsWith('/') || value.includes('\\\\') ||
+      /^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])(?:\..*)?$/i.test(part);
+    if (!value || value.startsWith('/') || value.includes('\\') ||
         /^[a-zA-Z]:/.test(value) || value.split('/').some(invalidSegment)) {
       throw new TypeError('Unsafe ZIP entry path: ' + value);
     }
