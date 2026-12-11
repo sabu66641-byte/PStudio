@@ -810,7 +810,10 @@ test('TSL CSM refreshes shadow cascades when camera position or orientation chan
   const THREE = await import('three/webgpu');
   const { createPStudioTSLCascadeShadows } = await import('../static/pstudio_rendering_csm_tsl.mjs');
   const scene = new THREE.Scene();
+  const cameraRig = new THREE.Group();
+  scene.add(cameraRig);
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 1200);
+  cameraRig.add(camera);
   camera.position.set(0, 3, 8);
   camera.lookAt(0, 0, 0);
   const legacyLight = new THREE.DirectionalLight(0xffffff, 2);
@@ -848,6 +851,10 @@ test('TSL CSM refreshes shadow cascades when camera position or orientation chan
   camera.updateProjectionMatrix();
   assert.equal(csm.updateCamera(), true);
   assert.equal(refreshes, 3, 'projection changes must continue to update CSM frustums');
+
+  cameraRig.position.x += 6;
+  assert.equal(csm.updateCamera(), true);
+  assert.equal(refreshes, 4, 'parent rig translation must update the camera world matrix and CSM frustums');
 
   assert.equal(csm.dispose(), true);
   assert.equal(legacyLight.intensity, 2, 'legacy light intensity must be restored');
