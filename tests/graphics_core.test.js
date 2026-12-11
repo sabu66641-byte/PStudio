@@ -387,6 +387,76 @@ test('GPU Resource Core restores from an explicit CPU owner without retaining a 
   core.dispose({ force: true });
 });
 
+test('Resource Core validates every staged GPU resource before the first handle is switched', async () => {
+  const original = {
+    createResource(descriptor, config) { return { id: descriptor.id, owner: 'old', initialData: config.initialData }; },
+    destroyResource() { return true; },
+    writeResource() { return true; }
+  };
+  const replacement = {
+    createResource(descriptor, config) { return { id: descriptor.id, owner: 'replacement', initialData: config.initialData }; },
+    destroyResource() { return true; }
+  };
+  const core = createPStudioGraphicsResourceCore({ backend: original, cpuBudgetBytes: 64 });
+  const resource = await core.createGPU(
+    { id: 'gpu.preflight.valid', type: 'buffer', estimatedBytes: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]), retainCpuCopy: true }
+  );
+  const previousHandle = resource.handle;
+  let customRollbackCount = 0;
+  core.register(
+    { id: 'gpu.preflight.invalid', type: 'buffer', domain: 'gpu', estimatedBytes: 4 },
+    {
+      async prepareRehydrate() {
+        return {
+          validate() { return false; },
+          commit() { throw new Error('invalid transaction must not commit'); },
+          rollback() { customRollbackCount += 1; return true; }
+        };
+      }
+    }
+  );
+
+  const transaction = await core.prepareRehydrateGPU(replacement);
+  assert.throws(
+    () => transaction.commit(),
+    error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_INVALIDATED'
+  );
+  assert.strictEqual(resource.handle, previousHandle, 'preflight failure must happen before any resource handle changes');
+  assert.equal(previousHandle.owner, 'old');
+  assert.equal(customRollbackCount, 1);
+  assert.equal(core.remove('gpu.preflight.invalid'), true, 'failed commit must release the Resource Core mutation lock');
+  assert.equal(core.remove('gpu.preflight.valid'), true);
+  core.dispose();
+});
+
+test('Resource Core rejects a refused GPU commit and releases the recovery lock', async () => {
+  const core = createPStudioGraphicsResourceCore();
+  let rollbackCount = 0;
+  core.register(
+    { id: 'gpu.commit.refused', type: 'buffer', domain: 'gpu', estimatedBytes: 4 },
+    {
+      async prepareRehydrate() {
+        return {
+          validate() { return true; },
+          commit() { return false; },
+          rollback() { rollbackCount += 1; return true; }
+        };
+      }
+    }
+  );
+  const transaction = await core.prepareRehydrateGPU({
+    createResource() { return { handle: {} }; }
+  });
+  assert.throws(
+    () => transaction.commit(),
+    error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_FAILED'
+  );
+  assert.equal(rollbackCount, 1);
+  assert.equal(core.remove('gpu.commit.refused'), true);
+  core.dispose();
+});
+
 test('GPU Resource Core fails closed when any registered GPU resource lacks a transactional recovery provider', async () => {
   const core = createPStudioGraphicsResourceCore();
   core.register(
