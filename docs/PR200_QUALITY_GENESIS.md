@@ -30,6 +30,8 @@ The eight workstreams are:
 - Geometry vertex, index and morph buffers use the Geometry Core as their source of truth during recovery, avoiding another persistent copy of geometry data.
 - Retained GPU recovery shadows are included in the shared CPU budget. Per-resource shadow retention defaults to 16 MiB and has a hard configurable ceiling of 64 MiB. PGEI's small persistent rendering uniform buffers opt in with a 1 MiB per-buffer ceiling so Material/Atmosphere/Water updates survive recovery.
 - Resource Core CPU/GPU byte totals are maintained incrementally rather than rescanning all records on every budget operation.
+- CPU water-wave preview now uses WGSL-compatible `fract` semantics for negative world coordinates, preventing rain-ripple drift between CPU reference output and the GPU shader.
+- Atmosphere sun/moon and water wind vectors use scale-first normalization, avoiding overflow for very large but finite inputs. SH irradiance normal evaluation uses the same overflow-safe normalization approach.
 
 ### Performance and PS language
 
