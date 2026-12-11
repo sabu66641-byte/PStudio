@@ -41,6 +41,7 @@ The eight workstreams are:
 ### Performance and PS language
 
 - The PS token regex and indentation regex are compiled once per worker rather than rebuilt on every request.
+- PS source tokenization normalizes LF, CRLF and legacy CR line endings before scanning. All three produce identical token values, line numbers and editor columns.
 - UTF-16 token columns are accumulated as the lexer iterator advances. Each code point is visited once; no per-character offset array or repeated prefix encoding is required. Editor-facing positions remain UTF-16 based, including astral Unicode.
 - The game loop reuses its owner-lookup and filtered-physics scratch Maps; draw-command owner resolution no longer performs a linear Scene Object search for every command.
 
@@ -61,7 +62,7 @@ CI must pass the complete Python, C++17, JavaScript, PGEI standalone, browser-co
 - staged shader compilation, commit and rollback;
 - pipeline handle release and full Graphics Core backend recovery;
 - frame scratch-map reuse;
-- cached PS lexer behavior and UTF-16 column positions;
+- cached PS lexer behavior, UTF-16 column positions, and LF/CRLF/CR source compatibility;
 - security headers and least-privilege browser permissions;
 - keyboard focus styling;
 - ZIP64 path traversal, Windows extraction collisions, Unicode normalization and filename-length boundaries;
