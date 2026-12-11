@@ -236,8 +236,18 @@ const finite = (value, fallback = 0) => Number.isFinite(Number(value)) ? Number(
 const clamp = (value, min, max, fallback = min) => Math.min(max, Math.max(min, finite(value, fallback)));
 const direction2 = value => {
   const source = Array.isArray(value) ? value : [1, 0];
-  const x = finite(source[0], 1), y = finite(source[1], 0), length = Math.hypot(x, y);
-  return length > 1e-8 ? [x / length, y / length] : [1, 0];
+  const x = finite(source[0], 1), y = finite(source[1], 0);
+  const scale = Math.max(Math.abs(x), Math.abs(y));
+  if (scale <= 1e-8) return [1, 0];
+  const sx = x / scale, sy = y / scale, length = Math.hypot(sx, sy);
+  return [sx / length, sy / length];
+};
+const direction3 = (value, fallback) => {
+  const scale = Math.max(...value.map(Math.abs));
+  if (!(scale > 0)) return fallback.slice();
+  const scaled = value.map(component => component / scale);
+  const length = Math.hypot(...scaled);
+  return length > 1e-8 ? scaled.map(component => component / length) : fallback.slice();
 };
 function colorToLinear(value, fallback) {
   let components = null;
@@ -266,9 +276,7 @@ export function normalizePStudioAtmosphereState(input = {}) {
   const presetName = String(input.visualPreset ?? input.name ?? "").trim().toLowerCase();
   const presetPalette = SKY_PRESET_PALETTES[presetName] || null;
   const sun = [finite(input.skySunX, 0), finite(input.skySunY, 1), finite(input.skySunZ, 0)];
-  const sunLength = Math.hypot(...sun) || 1;
   const moon = [finite(input.moonDirectionX, 0), finite(input.moonDirectionY, -1), finite(input.moonDirectionZ, 0)];
-  const moonLength = Math.hypot(...moon) || 1;
   return Object.freeze({
     revision: Math.max(0, Math.floor(finite(input.revision))),
     groundColor: Object.freeze(colorToLinear(
@@ -301,8 +309,8 @@ export function normalizePStudioAtmosphereState(input = {}) {
     rayleighColor: Object.freeze(colorToLinear(input.rayleighColor, [0.22, 0.45, 0.92])),
     timeOfDay: ((finite(input.timeOfDay) % 24) + 24) % 24,
     animationTime: Math.max(0, finite(input.animationTime)),
-    sunDirection: Object.freeze(sun.map(value => value / sunLength)),
-    moonDirection: Object.freeze(moon.map(value => value / moonLength)),
+    sunDirection: Object.freeze(direction3(sun, [0, 1, 0])),
+    moonDirection: Object.freeze(direction3(moon, [0, -1, 0])),
     sunIntensity: clamp(input.sunIntensity, 0, 8),
     moonIntensity: clamp(input.moonIntensity, 0, 4),
     cloudCoverage: clamp(input.cloudCoverage, 0, 1),
