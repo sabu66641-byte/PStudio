@@ -33,7 +33,7 @@ The eight workstreams are:
 - GPU resources can be restored from a bounded, explicit CPU recovery copy or from a provider owned by the authoritative CPU subsystem. A mutable resource with neither source fails closed rather than reporting a successful restore with lost contents.
 - Recovery enumerates every registered GPU-domain resource before allocating replacements. A resource without a transactional recovery provider now rejects the entire recovery with its resource ID; it can no longer be silently omitted while the backend swap reports success.
 - Geometry vertex, index and morph buffers use the Geometry Core as their source of truth during recovery, avoiding another persistent copy of geometry data.
-- Retained GPU recovery shadows are included in the shared CPU budget. Per-resource shadow retention defaults to 16 MiB and has a hard configurable ceiling of 64 MiB. PGEI's small persistent rendering uniform buffers opt in with a 1 MiB per-buffer ceiling so Material/Atmosphere/Water updates survive recovery.
+- Retained GPU recovery shadows are included in the shared CPU budget. Per-resource shadow retention defaults to 16 MiB and has a hard configurable ceiling of 64 MiB. PGEI's small persistent rendering uniform buffers opt in with a 1 MiB per-buffer ceiling so Material/Atmosphere/Water updates survive recovery. Mutable buffer writes update a compact latest-state shadow in place; repeated writes to the same range do not append an unbounded history, and CPU-budget growth occurs only when the covered byte range expands.
 - Resource Core CPU/GPU byte totals are maintained incrementally rather than rescanning all records on every budget operation.
 - CPU water-wave preview now uses WGSL-compatible `fract` semantics for negative world coordinates, preventing rain-ripple drift between CPU reference output and the GPU shader.
 - Atmosphere sun/moon and water wind vectors use scale-first normalization, avoiding overflow for very large but finite inputs. SH irradiance normal evaluation uses the same overflow-safe normalization approach.
@@ -58,7 +58,7 @@ The eight workstreams are:
 CI must pass the complete Python, C++17, JavaScript, PGEI standalone, browser-comparison, and Windows/macOS native compile jobs. Targeted tests cover:
 
 - staged GPU resource recovery, source-provider recovery and rollback;
-- CPU-shadow accounting and rejection when a recovery source is missing;
+- CPU-shadow accounting, same-range write compaction, growth limits, and rejection when a recovery source is missing;
 - staged shader compilation, commit and rollback;
 - pipeline handle release and full Graphics Core backend recovery;
 - frame scratch-map reuse;
