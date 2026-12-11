@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-01  
 **Integration base:** PR #138 branch `feat/phase11-12-six-slices-20261129`  
-**Status:** merged in PR #140 (2026-12-05); opt-in independent data and WebGPU production-session path passes repository CI and real-browser validation. Default editor renderer remains unchanged; this does not promote PGEI as the default production renderer.
+**Status:** merged in PR #140 (2026-12-05); independent data and WebGPU production-session path is now the default renderer preference for compatible scenes (2026-12-11), with explicit WebGL2 override and fail-closed per-scene rollback. This is a staged production preference, not proof of complete application-wide feature parity or final removal of the legacy renderer.
 
 ## Decision
 
@@ -68,19 +68,22 @@ These tests use mock GPU adapters and synthetic scenes. They establish API, data
 5. Compare reference scenes for image difference, temporal stability, material fidelity, resource lifetime and rendering performance.
 6. Promote one vertical slice at a time. Keep the existing renderer as the fallback until the slice passes its own compatibility and rollback gates.
 
-**Current decision:** PGEI Scene/Asset/Geometry/Material ownership and its opt-in direct WebGPU session are integrated. The application-wide renderer migration and safe default cutover are not complete.
+**Current decision (2026-12-11):** PGEI Scene/Asset/Geometry/Material ownership and direct WebGPU production session are integrated. The application now prefers PGEI by default for compatible scenes; `?renderer=webgl2` or `PStudioFeatureFlags.pgeiRenderer = false` explicitly selects the preserved renderer. Unsupported commands, protected GENESIS environment states, unsupported GLB features, device loss or render failures must fail closed to the legacy renderer. Application-wide feature parity, protected-sky parity and final Three.js removal remain incomplete.
 
 ## Application renderer activation gate (2026-12-01)
 
-The live PS-command bridge is explicitly opt-in. To test it, start PStudio with
-`?renderer=pgei`, or set `window.PStudioFeatureFlags.pgeiRenderer = true`
-before `static/pstudio_engine.js` executes.
+The live PS-command bridge prefers PGEI by default. Use `?renderer=webgl2`
+or set `window.PStudioFeatureFlags.pgeiRenderer = false` before
+`static/pstudio_engine.js` executes to force the preserved renderer.
+`?renderer=pgei` and an explicit true feature flag remain supported.
 
-Without either opt-in, the application does not create the PGEI canvas or
-initialize a second WebGPU runtime. The existing PStudio3D renderer remains
-the default for editor previews and game execution. This prevents an
-experimental backend from consuming GPU resources or being selected merely
-because the browser exposes WebGPU.
+PGEI initialization is not equivalent to scene promotion. The PS-command
+compatibility report must accept the complete frame before PGEI is reported as
+active. Unsupported commands, protected environment states, unsupported model
+features, device loss and render failures return to the preserved renderer.
+This makes the default a preference with a fail-closed rollback path, not a
+claim that all scenes have already migrated or that the legacy renderer can
+now be removed.
 
 Opt-in does not bypass compatibility checks. Commands or environment states
 without validated PGEI parity return to the preserved renderer. In particular,
@@ -210,3 +213,13 @@ The existing `PStudioECSInspector` is a live DOM panel mounted after the legacy 
 The independent `createPStudioGraphicsEditorBridge()` already exposes Scene Core entity creation, selection, ray picking, transform/property updates, parenting, deletion, inspection, mode state and immutable serialization. Unit tests exercise these APIs and lease rollback. However, the bridge is not instantiated by the default `templates/index.html` editor bootstrap. The live editor has no PGEI-backed hierarchy/Inspector panel or a validated transform-gizmo + undo/redo transaction loop yet.
 
 **Migration state:** Scene Core and editor bridge APIs exist; the legacy ECS Inspector is more responsive; the PGEI-native editor cutover is not complete. Do not report J/B as migrated until the live project open/save flow, scene hierarchy, selection, transform manipulation, Inspector property editing, undo/redo, asset assignment, autosave and failure rollback are wired to the PGEI Scene Core and validated together.
+
+## Superseding rollout note — 2026-12-11
+
+This note supersedes earlier historical statements in this document that describe the PS-command bridge as opt-in or the default renderer as unchanged. PGEI is now the default **preference** for compatible scenes. Explicit legacy selection remains available through `?renderer=webgl2` or `PStudioFeatureFlags.pgeiRenderer = false`. This does not override compatibility checks and does not make unsupported features render through PGEI.
+
+The latest available paired browser artifact is recorded in `docs/PGEI_UNITY_THREE_COMPARISON_2026-12-11.md`. Its test passes as a smoke/rollback test, but it explicitly disallows an absolute visual-parity verdict. The PGEI path in that run fell back because the water Render Graph feature was disabled. The result is not evidence of PGEI superiority over Three.js.
+
+Unity comparison has not been run: the repository CI does not contain a pinned Unity reference project/player. A Unity result requires an actual reference capture under the same scene, camera, color pipeline, simulation time, target GPU and measurement policy. Do not substitute a feature checklist for a measured comparison.
+
+The default preference must remain fail-closed. Do not remove the legacy renderer or claim application-wide migration until the protected GENESIS sky, water, GI, volumetrics, shadows, VFX, post-processing, GLTF feature coverage, Inspector/Scene Core ownership, temporal stability and device-loss rollback gates pass with representative browser evidence.
