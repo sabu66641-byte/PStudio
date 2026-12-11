@@ -68,6 +68,12 @@ class ParserResourceLimitTests(unittest.TestCase):
         self.assertEqual(string_token["end_column"], 12)
         self.assertEqual(string_token["column"], 9)
 
+    def test_tokenizer_reports_invalid_character_column_after_astral_unicode(self):
+        source = 'value = "😀" @'
+        expected_column = len(source[:source.index("@")].encode("utf-16-le")) // 2 + 1
+        with self.assertRaisesRegex(Exception, rf"列 {expected_column}"):
+            app.tokenize(source)
+
 
 if __name__ == "__main__":
     unittest.main()
