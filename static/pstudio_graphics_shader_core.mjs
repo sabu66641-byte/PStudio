@@ -172,6 +172,7 @@ export function createPStudioGraphicsShaderCore(options={}){
       commit,
       rollback
     });
+  }
   function unregister(id){assertMutable();const key=String(id);if(!shaders.has(key))return false;invalidate(key);for(const requestKey of [...compileRequests.keys()])if(requestKey.startsWith(key+'|'))compileRequests.delete(requestKey);shaders.delete(key);versions.set(key,(versions.get(key)||0)+1);return true;}
   function stats(){return Object.freeze({shaderCount:shaders.size,compiledVariantCount:compiled.size,pendingCompileCount:pending.size,recoveryInProgress,shaders:Object.freeze([...shaders.values()].map(s=>Object.freeze({id:s.id,stage:s.stage,language:s.language}))) });}
   function dispose(){if(disposed)return false;if(recoveryInProgress)throw new PStudioGraphicsError('Cannot dispose Shader Core during staged recovery.',{code:'PSTUDIO_GRAPHICS_SHADER_RECOVERY_BUSY'});for(const record of compiled.values())try{record.handle.dispose?.();}catch(_){}compiled.clear();compileRequests.clear();shaders.clear();disposed=true;return true;}
