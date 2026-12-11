@@ -410,7 +410,8 @@ test('Resource Core validates every staged GPU resource before the first handle 
       async prepareRehydrate() {
         return {
           validate() { return false; },
-          commit() { throw new Error('invalid transaction must not commit'); },
+          activate() { throw new Error('invalid transaction must not activate'); },
+          finalize() { throw new Error('invalid transaction must not finalize'); },
           rollback() { customRollbackCount += 1; return true; }
         };
       }
@@ -430,30 +431,50 @@ test('Resource Core validates every staged GPU resource before the first handle 
   core.dispose();
 });
 
-test('Resource Core rejects a refused GPU commit and releases the recovery lock', async () => {
-  const core = createPStudioGraphicsResourceCore();
+test('Resource Core reverses earlier GPU activations when a later resource refuses activation', async () => {
+  const original = {
+    createResource(descriptor, config) { return { id: descriptor.id, owner: 'old', initialData: config.initialData }; },
+    destroyResource() { return true; },
+    writeResource() { return true; }
+  };
+  const replacement = {
+    createResource(descriptor, config) { return { id: descriptor.id, owner: 'replacement', initialData: config.initialData }; },
+    destroyResource(resource) { resource.destroyed = true; return true; }
+  };
+  const core = createPStudioGraphicsResourceCore({ backend: original, cpuBudgetBytes: 64 });
+  const resource = await core.createGPU(
+    { id: 'gpu.activation.first', type: 'buffer', estimatedBytes: 4 },
+    { initialData: new Uint8Array([1, 2, 3, 4]), retainCpuCopy: true }
+  );
+  const previousHandle = resource.handle;
   let rollbackCount = 0;
+  let finalizeCount = 0;
   core.register(
-    { id: 'gpu.commit.refused', type: 'buffer', domain: 'gpu', estimatedBytes: 4 },
+    { id: 'gpu.activation.refused', type: 'buffer', domain: 'gpu', estimatedBytes: 4 },
     {
       async prepareRehydrate() {
         return {
           validate() { return true; },
-          commit() { return false; },
+          activate() { return false; },
+          finalize() { finalizeCount += 1; return true; },
           rollback() { rollbackCount += 1; return true; }
         };
       }
     }
   );
-  const transaction = await core.prepareRehydrateGPU({
-    createResource() { return { handle: {} }; }
-  });
+
+  const transaction = await core.prepareRehydrateGPU(replacement);
   assert.throws(
     () => transaction.commit(),
     error => error.code === 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_FAILED'
   );
+  assert.strictEqual(resource.handle, previousHandle,
+    'a prior successful activation must be reversed when a later resource refuses activation');
+  assert.equal(previousHandle.owner, 'old');
+  assert.equal(finalizeCount, 0, 'no old handles are finalized until every resource activates');
   assert.equal(rollbackCount, 1);
-  assert.equal(core.remove('gpu.commit.refused'), true);
+  assert.equal(core.remove('gpu.activation.refused'), true, 'failed activation must release the recovery lock');
+  assert.equal(core.remove('gpu.activation.first'), true);
   core.dispose();
 });
 
