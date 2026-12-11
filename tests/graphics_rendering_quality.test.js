@@ -115,6 +115,26 @@ test('water waves use wind, multiple spatial scales, time and bounded rain input
   assert.ok(water.PSTUDIO_GRAPHICS_WATER_WGSL.includes('pstudioWaterFresnel'));
 });
 
+test('CPU water rain ripples match WGSL fract semantics at negative world coordinates', () => {
+  const input = {
+    worldXZ: [-3.5, -7.2],
+    windDirection: [1, 0],
+    timeSeconds: 1.25,
+    waveSpeed: 1.3,
+    waveAmplitude: 0.15,
+    rainIntensity: 1
+  };
+  const wet = water.evaluatePStudioWaterWave(input);
+  const dry = water.evaluatePStudioWaterWave({ ...input, rainIntensity: 0 });
+  const x = input.worldXZ[0] * 0.23;
+  const z = input.worldXZ[1] * 0.23;
+  const fractX = x - Math.floor(x);
+  const fractZ = z - Math.floor(z);
+  const t = input.timeSeconds * input.waveSpeed;
+  const expectedRain = Math.sin(Math.hypot(fractX - 0.5, fractZ - 0.5) * 42 - t * 2) * 0.1 * input.waveAmplitude;
+  assert.ok(Math.abs((wet - dry) - expectedRain) < 1e-12);
+});
+
 test('water Render Graph declares reflection, depth, refraction and final surface dependencies', () => {
   const graph = createPStudioRenderGraph();
   const setup = water.addPStudioWaterRenderPasses(graph, { prefix: 'test.mirror', width: 512, height: 512 });
