@@ -57,8 +57,9 @@ test('SH probe diffusion remains finite when world coordinates and radii approac
     radius: 1e308
   });
   assert.ok(result.probes.every(probe => probe.coefficients.every(Number.isFinite)));
-  assert.throws(
-    () => evaluatePStudioSHIrradiance(coefficients, [Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE]),
-    /finite and non-zero/
+  const extremeNormalIrradiance = evaluatePStudioSHIrradiance(
+    coefficients, [Number.MAX_VALUE, Number.MAX_VALUE, Number.MAX_VALUE]
   );
+  assert.ok(extremeNormalIrradiance.every(Number.isFinite));
+  assert.ok(extremeNormalIrradiance.every(value => value >= 0));
 });
