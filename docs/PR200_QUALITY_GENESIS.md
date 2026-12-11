@@ -46,7 +46,8 @@ The eight workstreams are:
 - Native select controls receive the same visible keyboard-focus treatment as buttons, links, inputs and textareas.
 - Responses explicitly deny camera, microphone and geolocation permissions because the current public editor does not use those browser capabilities.
 - Public process execution remains fail-closed. PR200 does not add a public code sandbox, cloud tenant service or payment activation.
-- The architecture reference records the revised ownership, memory and validation boundaries.
+- The ZIP64 exporter rejects drive-absolute paths, backslash traversal, NTFS alternate-stream names, reserved Windows device names, control characters, trailing-dot/space path components and overlong UTF-8 path fields. Entry names are NFC-normalized and duplicate detection is case-insensitive, preventing cross-platform extraction collisions without changing the existing archive format.
+- The architecture and release-blocker references record revised ownership, memory, export-path and validation boundaries. Existing CDN dependencies and the absence of deterministic artifact manifests/checksums remain documented limitations.
 
 ## Required validation
 
@@ -59,7 +60,8 @@ CI must pass the complete Python, C++17, JavaScript, PGEI standalone, browser-co
 - frame scratch-map reuse;
 - cached PS lexer behavior and UTF-16 column positions;
 - security headers and least-privilege browser permissions;
-- keyboard focus styling.
+- keyboard focus styling;
+- ZIP64 path traversal, Windows extraction collisions, Unicode normalization and filename-length boundaries.
 
 ## Explicit validation boundary
 
