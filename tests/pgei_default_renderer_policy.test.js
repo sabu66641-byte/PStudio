@@ -16,7 +16,7 @@ test('PGEI is the default renderer preference while explicit WebGL2 remains avai
 });
 
 test('PGEI promotion remains compatibility-gated and preserves legacy rollback', () => {
-  assert.match(engine, /inspectPStudioPGEICompatibility|pgeiRenderer\?\.render/);
+  assert.match(engine, /pgeiRenderer\.render\(commands/);
   assert.match(engine, /onFallback: detail =>/);
   assert.match(engine, /ensureLegacyPStudio3D\(\)\.then\(ready =>/);
   assert.match(engine, /renderLegacyOrLoad\(commands, true\)/);
