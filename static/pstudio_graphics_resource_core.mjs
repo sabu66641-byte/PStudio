@@ -169,19 +169,18 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         });
       }
 
-      const initialDataShadowBytes = keepCpuCopy ? byteLengthOf(inputData) : 0;
+      const initialShadowBytes = keepCpuCopy ? byteLengthOf(inputData) : 0;
       const shadowReleases = [];
-      if (initialDataShadowBytes) shadowReleases.push(reserveCpuShadow(initialDataShadowBytes));
-      let initialDataShadow;
+      if (initialShadowBytes) shadowReleases.push(reserveCpuShadow(initialShadowBytes));
+      let recoveryShadow;
       try {
-        initialDataShadow = keepCpuCopy ? copyBytes(inputData) : null;
+        recoveryShadow = keepCpuCopy ? copyBytes(inputData) : null;
       } catch (error) {
         for (const release of shadowReleases) release();
         throw error;
       }
-      const writeHistory = keepCpuCopy ? [] : null;
       const recoveryDataIncludesWrites = config.recoveryDataIncludesWrites === true;
-      let retainedCpuBytes = initialDataShadow?.byteLength || 0;
+      let retainedCpuBytes = recoveryShadow?.byteLength || 0;
       let hasUnretainedWrites = false;
       let resourceBackend = creationBackend;
       let released = false;
@@ -216,7 +215,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         }
       };
       const resolveRecoveryInitialData = async () => {
-        if (keepCpuCopy) return initialDataShadow ? new Uint8Array(initialDataShadow) : undefined;
+        if (keepCpuCopy) return recoveryShadow ? new Uint8Array(recoveryShadow) : undefined;
         if (recoveryDataProvider) {
           if (hasUnretainedWrites && !recoveryDataIncludesWrites) {
             throw new PStudioGraphicsError('GPU resource has post-creation writes that its recovery-data provider does not declare as authoritative.', {
@@ -240,13 +239,6 @@ export function createPStudioGraphicsResourceCore(options = {}) {
         }
         return undefined;
       };
-      const replayRetainedWrites = async (targetBackend, replacement) => {
-        if (!writeHistory?.length) return;
-        if (typeof targetBackend.writeResource !== 'function') {
-          throw new PStudioGraphicsError('Replacement backend cannot replay retained GPU buffer writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_WRITE_UNAVAILABLE' });
-        }
-        for (const write of writeHistory) await targetBackend.writeResource(replacement, new Uint8Array(write.data), write.offset);
-      };
       const prepareRehydrate = async targetBackend => {
         assertLive();
         if (!rehydrateInProgress) throw new PStudioGraphicsError('GPU resource staging is managed by Resource Core.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_UNMANAGED' });
@@ -260,12 +252,6 @@ export function createPStudioGraphicsResourceCore(options = {}) {
           initialData
         });
         if (!replacement) throw new PStudioGraphicsError('GPU resource recreation returned no handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_EMPTY' });
-        try {
-          await replayRetainedWrites(targetBackend, replacement);
-        } catch (error) {
-          destroyWith(targetBackend, replacement, 'rehydrate-rollback');
-          throw error;
-        }
         let settled = false;
         let activated = false;
         let previousBackend = null;
@@ -321,27 +307,47 @@ export function createPStudioGraphicsResourceCore(options = {}) {
           assertMutable();
           if (released) throw new PStudioGraphicsError('GPU resource is disposed.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_DISPOSED' });
           if (typeof resourceBackend.writeResource !== 'function') throw new PStudioGraphicsError('GPU backend does not support resource writes.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_WRITE_UNAVAILABLE' });
-          const incomingBytes = writeHistory ? byteLengthOf(data) : 0;
-          if (writeHistory && retainedCpuBytes + incomingBytes > maxRetainedCpuBytes) {
-            throw new PStudioGraphicsError('GPU resource writes exceed its configured CPU recovery-copy budget.', {
-              code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET',
-              details: { bytes: retainedCpuBytes + incomingBytes, limitBytes: maxRetainedCpuBytes }
-            });
+          const writeOffset = Number(offset);
+          if (!Number.isSafeInteger(writeOffset) || writeOffset < 0) {
+            throw new RangeError('GPU resource write offset must be a non-negative safe integer.');
           }
-          const bytes = writeHistory ? copyBytes(data) : null;
-          const releaseShadow = writeHistory && bytes ? reserveCpuShadow(bytes.byteLength) : null;
+          const bytes = keepCpuCopy ? copyBytes(data) : null;
+          let nextShadow = recoveryShadow;
+          let expansionBytes = 0;
+          let releaseExpansion = null;
+          if (keepCpuCopy) {
+            if (!bytes) throw new TypeError('Recovery-managed GPU writes require an ArrayBuffer or ArrayBufferView.');
+            if (bytes.byteLength > 0) {
+              const requiredBytes = writeOffset + bytes.byteLength;
+              if (!Number.isSafeInteger(requiredBytes) || requiredBytes > maxRetainedCpuBytes) {
+                throw new PStudioGraphicsError('GPU resource writes exceed its configured CPU recovery-copy budget.', {
+                  code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_CPU_SHADOW_BUDGET',
+                  details: { bytes: requiredBytes, limitBytes: maxRetainedCpuBytes }
+                });
+              }
+              if (requiredBytes > retainedCpuBytes) {
+                expansionBytes = requiredBytes - retainedCpuBytes;
+                releaseExpansion = reserveCpuShadow(expansionBytes);
+                nextShadow = new Uint8Array(requiredBytes);
+                if (recoveryShadow) nextShadow.set(recoveryShadow);
+              }
+            }
+          }
           let result;
           try {
-            result = resourceBackend.writeResource(native, data, offset);
+            result = resourceBackend.writeResource(native, data, writeOffset);
           } catch (error) {
-            releaseShadow?.();
+            releaseExpansion?.();
             throw error;
           }
-          if (writeHistory && bytes) {
-            writeHistory.push({ data: bytes, offset });
-            retainedCpuBytes += bytes.byteLength;
-            if (releaseShadow) shadowReleases.push(releaseShadow);
-          } else if (!writeHistory) {
+          if (keepCpuCopy && bytes?.byteLength) {
+            nextShadow.set(bytes, writeOffset);
+            recoveryShadow = nextShadow;
+            if (expansionBytes) {
+              retainedCpuBytes += expansionBytes;
+              shadowReleases.push(releaseExpansion);
+            }
+          } else if (!keepCpuCopy) {
             hasUnretainedWrites = true;
           }
           return result;
@@ -362,12 +368,6 @@ export function createPStudioGraphicsResourceCore(options = {}) {
             initialData
           });
           if (!replacement) throw new PStudioGraphicsError('GPU resource recreation returned no handle.', { code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_REHYDRATE_EMPTY' });
-          try {
-            await replayRetainedWrites(targetBackend, replacement);
-          } catch (error) {
-            destroyWith(targetBackend, replacement, 'rehydrate-rollback');
-            throw error;
-          }
           const previousBackend = resourceBackend;
           const previousNative = native;
           resourceBackend = targetBackend;
