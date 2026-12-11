@@ -69,6 +69,25 @@ test('atmosphere state normalizes celestial and wind directions and bounds weath
   assert.ok(Array.from(packed).every(Number.isFinite));
 });
 
+test('atmosphere and water direction normalization remains unit length near numeric limits', () => {
+  const huge = Number.MAX_VALUE;
+  const state = atmosphere.normalizePStudioAtmosphereState({
+    skySunX: huge, skySunY: huge, skySunZ: 0,
+    moonDirectionX: -huge, moonDirectionY: 0, moonDirectionZ: -huge,
+    windDirection: [huge, huge]
+  });
+  const rootHalf = Math.SQRT1_2;
+  assert.ok(Math.abs(state.sunDirection[0] - rootHalf) < 1e-12);
+  assert.ok(Math.abs(state.sunDirection[1] - rootHalf) < 1e-12);
+  assert.ok(Math.abs(state.moonDirection[0] + rootHalf) < 1e-12);
+  assert.ok(Math.abs(state.moonDirection[2] + rootHalf) < 1e-12);
+  assert.ok(Math.abs(Math.hypot(...state.windDirection) - 1) < 1e-12);
+  const waterUniforms = water.packPStudioWaterUniforms({ windDirection: [huge, huge] });
+  assert.ok(Math.abs(waterUniforms[1] - rootHalf) < 1e-6);
+  assert.ok(Math.abs(waterUniforms[2] - rootHalf) < 1e-6);
+  assert.ok(Array.from(waterUniforms).every(Number.isFinite));
+});
+
 test('atmosphere shader library defines every helper used by the production sky entry point', () => {
   const source = atmosphere.PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL;
   for (const symbol of ['pstudioRayleighPhase', 'pstudioMiePhase', 'pstudioAtmosphereDensity',
