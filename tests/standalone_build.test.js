@@ -83,12 +83,12 @@ test('standalone ZIP64 writer rejects traversal, duplicate and platform-collidin
   for (const name of [
     '../secret.txt',
     'C:/outside.txt',
-    'assets\\\\..\\\\outside.txt',
+    'assets\\..\\outside.txt',
     'assets/texture.ktx2:stream',
     'assets/CON.txt',
     'assets/trailing-dot.',
     'assets/trailing-space ',
-    'assets/control-\\u0001.bin'
+    'assets/control-\u0001.bin'
   ]) {
     await assert.rejects(
       build.createZip64([{ name, blob: new Blob(['x']) }]),
@@ -105,7 +105,7 @@ test('standalone ZIP64 writer rejects traversal, duplicate and platform-collidin
     { name: 'assets/scene.glb', blob: new Blob(['two']) }
   ]), /Duplicate or platform-colliding ZIP entry/);
   await assert.rejects(build.createZip64([
-    { name: 'assets/e\\u0301.txt', blob: new Blob(['one']) },
+    { name: 'assets/e\u0301.txt', blob: new Blob(['one']) },
     { name: 'assets/é.txt', blob: new Blob(['two']) }
   ]), /Duplicate or platform-colliding ZIP entry/);
 });
