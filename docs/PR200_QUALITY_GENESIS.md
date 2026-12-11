@@ -26,6 +26,7 @@ The eight workstreams are:
 - Lighting and clustered-lighting GPU buffer growth now stages the complete replacement pair, uploads the candidate data, and only then swaps it into the live backend. If either allocation or candidate upload fails, staged buffers are destroyed and the active pair remains intact.
 - Atmosphere uniforms now pack the canonical normalized color state, preserving preset/hex sRGB conversion and typed-array colors instead of bypassing those paths with raw input defaults. Fog near/far values are normalized to a strictly increasing interval before GPU upload.
 - Water optical inputs now validate three finite RGB channels, accept standard and typed arrays consistently, clamp physical channel ranges, and keep CPU wave input compatible with typed coordinate vectors. Malformed channels fail explicitly rather than leaking NaN values into CPU shading or GPU uniforms.
+- TSL cascaded-shadow invalidation now refreshes camera ancestors before comparing world transforms, so moving a parent camera rig triggers cascade-frustum updates as well as direct camera movement and lens changes.
 - Compute-kernel feature requirements are checked against the replacement runtime before commit.
 - Recovery rejects pre-existing in-flight compute dispatches and lighting uploads, then pauses compute dispatch, locks light/cluster mutation and upload, and blocks PGEI scene submission until commit or rollback.
 - Direct GPU wrapper writes/disposal and Resource Core create/remove/trim operations are blocked while resource replacement is staged.
@@ -64,7 +65,8 @@ CI must pass the complete Python, C++17, JavaScript, PGEI standalone, browser-co
 - security headers and least-privilege browser permissions;
 - keyboard focus styling;
 - ZIP64 path traversal, Windows extraction collisions, Unicode normalization and filename-length boundaries;
-- canonical atmosphere color packing, ordered fog planes, typed water RGB input and malformed optical-channel rejection.
+- canonical atmosphere color packing, ordered fog planes, typed water RGB input and malformed optical-channel rejection;
+- TSL CSM invalidation after parent camera-rig movement.
 
 ## Explicit validation boundary
 
