@@ -213,3 +213,13 @@ The existing `PStudioECSInspector` is a live DOM panel mounted after the legacy 
 The independent `createPStudioGraphicsEditorBridge()` already exposes Scene Core entity creation, selection, ray picking, transform/property updates, parenting, deletion, inspection, mode state and immutable serialization. Unit tests exercise these APIs and lease rollback. However, the bridge is not instantiated by the default `templates/index.html` editor bootstrap. The live editor has no PGEI-backed hierarchy/Inspector panel or a validated transform-gizmo + undo/redo transaction loop yet.
 
 **Migration state:** Scene Core and editor bridge APIs exist; the legacy ECS Inspector is more responsive; the PGEI-native editor cutover is not complete. Do not report J/B as migrated until the live project open/save flow, scene hierarchy, selection, transform manipulation, Inspector property editing, undo/redo, asset assignment, autosave and failure rollback are wired to the PGEI Scene Core and validated together.
+
+## Superseding rollout note — 2026-12-11
+
+This note supersedes earlier historical statements in this document that describe the PS-command bridge as opt-in or the default renderer as unchanged. PGEI is now the default **preference** for compatible scenes. Explicit legacy selection remains available through `?renderer=webgl2` or `PStudioFeatureFlags.pgeiRenderer = false`. This does not override compatibility checks and does not make unsupported features render through PGEI.
+
+The latest available paired browser artifact is recorded in `docs/PGEI_UNITY_THREE_COMPARISON_2026-12-11.md`. Its test passes as a smoke/rollback test, but it explicitly disallows an absolute visual-parity verdict. The PGEI path in that run fell back because the water Render Graph feature was disabled. The result is not evidence of PGEI superiority over Three.js.
+
+Unity comparison has not been run: the repository CI does not contain a pinned Unity reference project/player. A Unity result requires an actual reference capture under the same scene, camera, color pipeline, simulation time, target GPU and measurement policy. Do not substitute a feature checklist for a measured comparison.
+
+The default preference must remain fail-closed. Do not remove the legacy renderer or claim application-wide migration until the protected GENESIS sky, water, GI, volumetrics, shadows, VFX, post-processing, GLTF feature coverage, Inspector/Scene Core ownership, temporal stability and device-loss rollback gates pass with representative browser evidence.
