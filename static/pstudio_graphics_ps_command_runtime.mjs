@@ -7,8 +7,11 @@ import { createPStudioWebGPURenderGraphExecutor } from './pstudio_graphics_webgp
 const IDENTITY = Object.freeze([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
 const SUPPORTED_PRIMITIVES = new Set(['cube', 'box', 'sphere', 'plane', 'cylinder', 'cone', 'capsule', 'terrain', 'grid', 'water', 'mirror_water']);
 const PGEI_GRAPH_FEATURES = Object.freeze({
+  // Enable the complete independent frame graph by default. Each pass remains
+  // fail-closed: a missing GPU executor or invalid resource dependency rolls
+  // the frame back instead of silently presenting a partial image.
   atmosphere: true, ibl: true, shadows: true, depth: true, opaque: true,
-  water: true, gi: false, volumetrics: false, post: false, present: true
+  fog: true, water: true, gi: true, volumetrics: true, post: true, present: true
 });
 
 function finite(value, fallback = 0) {
