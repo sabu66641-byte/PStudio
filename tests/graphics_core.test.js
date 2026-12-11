@@ -250,7 +250,7 @@ function makeRecoveryRuntime(name, options = {}) {
   const compute = new Map();
   const render = new Map();
   const shaderHandles = [];
-  const state = { initialized: 0, disposed: 0, destroyedResources: [], destroyedCompute: [], destroyedRender: [], shaderHandles };
+  const state = { initialized: 0, disposed: 0, destroyedResources: [], destroyedCompute: [], destroyedRender: [], createdResources: [], shaderHandles };
   return {
     backend: name,
     state,
@@ -262,7 +262,15 @@ function makeRecoveryRuntime(name, options = {}) {
     },
     createResource(descriptor, config = {}) {
       if (options.failResourceId === descriptor.id) throw new Error('simulated replacement resource failure');
+      const initialData = config.initialData == null
+        ? null
+        : Array.from(new Uint8Array(
+            config.initialData.buffer || config.initialData,
+            config.initialData.byteOffset || 0,
+            config.initialData.byteLength ?? config.initialData.length
+          ));
       const native = { id: descriptor.id, owner: name, initialData: config.initialData || null, destroyed: false };
+      state.createdResources.push({ id: descriptor.id, initialData });
       resources.set(descriptor.id, native);
       return native;
     },
@@ -422,7 +430,9 @@ test('Graphics Core commits a fully staged GPU recovery and releases the old han
   assert.strictEqual(core.gpuRuntime, candidate);
   assert.notStrictEqual(buffer.handle, oldHandle);
   assert.equal(oldHandle.destroyed, true);
-  assert.equal(candidate.state.lastWrite.data.join(','), '4,3,2,1');
+  const restoredBuffer = candidate.state.createdResources.find(resource => resource.id === 'scene.buffer');
+  assert.deepEqual(restoredBuffer?.initialData, [4, 3, 2, 1],
+    'replacement backend must receive the latest bounded recovery shadow as initial data');
   assert.equal(result.pipelineResult.computePipelinesRestored, 1);
   assert.equal(result.pipelineResult.renderPipelinesRestored, 1);
   assert.equal(core.stats().pipelines.computeHandles, 1);
