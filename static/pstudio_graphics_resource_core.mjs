@@ -452,14 +452,16 @@ export function createPStudioGraphicsResourceCore(options = {}) {
               });
             }
           }
-          // Phase 3: all wrappers are on the candidate backend; old handles can
-          // now be released. Finalizers must be synchronous and non-throwing.
+          // Phase 3: every active handle now points at the candidate backend.
+          // Finalization only releases old handles. A cleanup failure must not
+          // roll back a fully activated backend after earlier old handles have
+          // already been disposed; record it for diagnostics and keep the new
+          // active resource set intact.
           for (let index = 0; index < staged.length; index += 1) {
-            if (staged[index].finalize() !== true) {
-              throw new PStudioGraphicsError('A staged GPU resource refused finalization.', {
-                code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_FINALIZE_FAILED',
-                details: { resourceId: targets[index]?.descriptor?.id || null }
-              });
+            try {
+              if (staged[index].finalize() !== true) disposeErrors += 1;
+            } catch (_) {
+              disposeErrors += 1;
             }
           }
           settled = true;
