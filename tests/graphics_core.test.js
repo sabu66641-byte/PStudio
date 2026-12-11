@@ -180,6 +180,40 @@ test('Shader Core stages new variants without replacing active handles until com
   core.dispose();
 });
 
+test('Shader Core activates staged handles reversibly and defers old-handle disposal until finalization', async () => {
+  const oldDisposed = [];
+  const stagedDisposed = [];
+  const core = createPStudioGraphicsShaderCore({
+    compile: async ({ descriptor }) => ({
+      id: 'old:' + descriptor.id,
+      dispose() { oldDisposed.push(this.id); }
+    })
+  });
+  core.register({ id: 'shader.transaction', stage: 'vertex', language: 'wgsl', source: 'old source' });
+  const oldHandle = await core.compile('shader.transaction', { quality: 'high' }, { backend: 'old' });
+  const compiler = async ({ descriptor }) => ({
+    id: 'new:' + descriptor.id,
+    dispose() { stagedDisposed.push(this.id); }
+  });
+
+  const rolledBack = await core.prepareRecompileAll({ backend: 'replacement' }, compiler);
+  assert.equal(rolledBack.validate(), true);
+  assert.equal(rolledBack.activate(), true);
+  assert.deepEqual(oldDisposed, [], 'old shader handles remain alive while recovery is reversible');
+  assert.equal(rolledBack.rollback(), true);
+  assert.deepEqual(oldDisposed, []);
+  assert.deepEqual(stagedDisposed, ['new:shader.transaction']);
+  assert.strictEqual(await core.compile('shader.transaction', { quality: 'high' }, { backend: 'old' }), oldHandle);
+
+  const committed = await core.prepareRecompileAll({ backend: 'replacement' }, compiler);
+  assert.equal(committed.validate(), true);
+  assert.equal(committed.activate(), true);
+  assert.deepEqual(oldDisposed, [], 'activation alone must not dispose the old shader');
+  assert.equal(committed.finalize(), true);
+  assert.deepEqual(oldDisposed, ['old:shader.transaction']);
+  core.dispose();
+});
+
 test('Shader Core cleans every staged shader when a later replacement compilation fails', async () => {
   const oldHandles = [];
   const stagedHandles = [];
@@ -314,6 +348,40 @@ test('Graphics Core rolls back every staged object when replacement pipeline cre
   assert.equal(core.stats().pipelines.renderHandles, oldRenderHandle);
   assert.equal(candidate.state.destroyedCompute.length, 1, 'staged compute pipelines must be released');
   assert.ok(core.shaders.isCompiled('shader.vertex'));
+  core.dispose({ forceResources: true });
+});
+
+test('Graphics Core rolls back staged shaders when a GPU resource refuses coordinated activation', async () => {
+  const oldRuntime = makeRecoveryRuntime('old');
+  const core = makeRecoveryCore(oldRuntime);
+  core.shaders.register({ id: 'shader.coordinated', stage: 'vertex', language: 'wgsl', source: 'vertex source' });
+  const oldShader = await core.compileShader('shader.coordinated', {}, { backend: 'old' });
+
+  core.resources.register(
+    { id: 'gpu.coordinated.activation-refusal', type: 'buffer', domain: 'gpu', estimatedBytes: 4 },
+    {
+      async prepareRehydrate() {
+        return {
+          validate() { return true; },
+          activate() { return false; },
+          finalize() { throw new Error('refused GPU resource must not finalize'); },
+          rollback() { return true; }
+        };
+      }
+    }
+  );
+
+  const candidate = makeRecoveryRuntime('replacement');
+  await assert.rejects(
+    core.recoverGPUBackend(candidate),
+    error => error.code === 'PSTUDIO_GRAPHICS_RECOVERY_FAILED'
+  );
+  assert.strictEqual(core.gpuRuntime, oldRuntime);
+  assert.strictEqual(await core.compileShader('shader.coordinated', {}, { backend: 'old' }), oldShader,
+    'shader cache must remain on the previous backend when Resource Core activation fails');
+  assert.equal(oldRuntime.state.disposed, 0);
+  assert.equal(candidate.state.disposed, 1);
+  assert.equal(core.resources.stats().resourceCount, 1);
   core.dispose({ forceResources: true });
 });
 
