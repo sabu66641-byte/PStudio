@@ -1279,3 +1279,15 @@ test('PGEI forwards fresh WebGPU timestamp samples to PVCS with the originating 
     renderer.dispose();
   }
 });
+
+
+test('PGEI production defaults activate the full independent lighting and post frame graph', () => {
+  const runtime = fs.readFileSync(path.join(root, 'static/pstudio_graphics_ps_command_runtime.mjs'), 'utf8');
+  const suiteSource = fs.readFileSync(path.join(root, 'static/pstudio_graphics_rendering_suite.mjs'), 'utf8');
+  assert.match(runtime, /fog: true, water: true, gi: true, volumetrics: true, post: true, present: true/,
+    'production PS command frames must enable fog, water, GI, volumetrics and post-processing together');
+  for (const stage of ['gi-probes', 'volumetric-lighting', 'post-processing', 'tone-map-present']) {
+    assert.match(suiteSource, new RegExp('id:\\"' + stage + '\\"'),
+      'the canonical PGEI graph must own the ' + stage + ' pass');
+  }
+});
