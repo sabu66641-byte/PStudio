@@ -75,3 +75,23 @@ Unity URP and HDRP are different renderer configurations and must not be conflat
 ## Policy
 
 PGEI is the default renderer **preference** for compatible scenes. Unsupported features and protected environments continue to use the preserved renderer through compatibility checks and rollback. Do not suppress blockers, weaken visual thresholds, or count fallback frames as PGEI output.
+
+## Source-level feature comparison with Unity 7 / HDRP
+
+This is a **capability/documentation comparison**, not a same-hardware image benchmark. Unity's official 7.0 render-pipeline matrix lists HDRP support for ray-traced AO, contact shadows, GI, reflections, shadows and recursive rendering; its HDRP feature documentation also describes volumetric clouds/fog and a water system with deformation, foam, underwater rendering and caustics. Unity 7.0 distinguishes URP from HDRP; do not attribute HDRP-only ray tracing to URP.
+
+| Capability | PGEI current integrated PS path | Unity 7 HDRP documented capability |
+|---|---|---|
+| Independent renderer ownership | PStudio-owned Scene/Asset/Geometry/Material cores and direct WebGPU session | Unity-owned SRP/HDRP renderer |
+| Real-time GI | SH probe subsystem exists; PS bridge currently marks GI disabled | Screen-space and ray-traced GI documented |
+| Ray-traced GI / path tracing | Not implemented in PGEI production path | HDRP documents ray-traced GI and path tracing |
+| Shadows | Directional shadow path exists; CSM/contact parity not complete | HDRP documents cascaded and ray-traced shadow capabilities |
+| Water | PGEI Render Graph has experimental mask/reflection/composite stages; current PS water frame fails closed when water graph is disabled | HDRP documents a more complete water system including deformation, foam, underwater rendering and caustics |
+| Atmosphere | Independent Rayleigh/Mie, cloud and fog modules; protected GENESIS parity is not accepted | HDRP documents physically based sky, volumetric clouds and fog |
+| VFX / post | PGEI production bridge still blocks several effects | HDRP documents VFX Graph and broad post/volume effects |
+| Browser delivery | Direct WebGPU browser path | Unity Web platform and native targets have different runtime/feature constraints; compare only a named target |
+| Evidence | Current browser test is a smoke/rollback check, not visual parity | Official feature documentation is not benchmark evidence |
+
+**Assessment:** PGEI is ahead of Three.js in renderer ownership and has a clear independent WebGPU architecture, but the integrated production feature path is not yet at Unity HDRP capability parity. The largest concrete gaps are production GI, water, temporal/CSM shadows, volumetrics, VFX/post integration, and editor workflow ownership. Do not claim PGEI currently beats Unity HDRP on graphics or performance.
+
+The appropriate near-term target is a complete PGEI production path that competes with Three.js on the same browser/WebGPU target, while using Unity HDRP as a feature and quality reference. A direct performance comparison with Unity requires a named Unity version, HDRP package version, player build, target hardware and identical captures.
