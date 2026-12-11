@@ -22,6 +22,7 @@ The eight workstreams are:
 - GPU backend recovery is staged on a replacement runtime. Shader variants, GPU resource allocations, compute/render pipelines and lighting snapshots are prepared before the active runtime is replaced.
 - If candidate initialization, shader compilation, resource creation, pipeline creation or lighting upload fails, staged allocations are released and the previous runtime remains attached.
 - Pipeline handles are tracked alongside their recovery recipes. Replaced handles are removed from the previous backend registry rather than being left as stale entries.
+- Lighting and clustered-lighting GPU buffer growth now stages the complete replacement pair, uploads the candidate data, and only then swaps it into the live backend. If either allocation or candidate upload fails, staged buffers are destroyed and the active pair remains intact.
 - Compute-kernel feature requirements are checked against the replacement runtime before commit.
 - Recovery rejects pre-existing in-flight compute dispatches and lighting uploads, then pauses compute dispatch, locks light/cluster mutation and upload, and blocks PGEI scene submission until commit or rollback.
 - Direct GPU wrapper writes/disposal and Resource Core create/remove/trim operations are blocked while resource replacement is staged.
