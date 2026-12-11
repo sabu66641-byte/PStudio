@@ -9,11 +9,15 @@ const { createPStudioGraphicsLightingCore } = require('../static/pstudio_graphic
 const { createPStudioRenderGraph } = require('../static/pstudio_render_graph.mjs');
 
 function fakeDevice() {
-  const calls = { buffers: [], textures: [], writes: [], submissions: [], encoders: 0, pipelines: 0, dispatches: 0, passes: 0, draws: 0, bufferCreateCount: 0, failBufferCreateAt: null };
+  const calls = { buffers: [], textures: [], writes: [], submissions: [], encoders: 0, pipelines: 0, dispatches: 0, passes: 0, draws: 0, bufferCreateCount: 0, failBufferCreateAt: null, writeCount: 0, failBufferWriteAt: null };
   let resolveDeviceLost;
   const lost = new Promise(resolve => { resolveDeviceLost = resolve; });
   const queue = {
-    writeBuffer(buffer, offset, data, byteOffset = 0, byteLength = data.byteLength - byteOffset) { calls.writes.push({ buffer, offset, byteLength }); },
+    writeBuffer(buffer, offset, data, byteOffset = 0, byteLength = data.byteLength - byteOffset) {
+      calls.writeCount += 1;
+      if (calls.failBufferWriteAt === calls.writeCount) throw new Error('simulated GPU buffer upload failure');
+      calls.writes.push({ buffer, offset, byteLength });
+    },
     submit(commands) { calls.submissions.push(commands); },
     async onSubmittedWorkDone() { return true; }
   };
@@ -373,6 +377,74 @@ test('clustered-lighting buffer growth preserves the active pair when candidate 
   assert.strictEqual(retained.offsets, initial.offsets);
   assert.strictEqual(retained.indices, initial.indices);
   assert.equal(retained.revision, 3);
+  backend.dispose();
+});
+
+test('lighting buffer growth preserves the active pair when candidate data upload fails', async () => {
+  const { device, calls } = fakeDevice();
+  const backend = createPStudioWebGPUGraphicsBackend({ device });
+  await backend.initialize();
+  const initial = backend.uploadLightingSnapshot({
+    packed: new Float32Array([1]),
+    layerMasks: new Uint32Array([2]),
+    revision: 1
+  });
+  const original = new Set([initial.packed, initial.masks]);
+  const writeStart = calls.writeCount;
+  calls.failBufferWriteAt = writeStart + 2;
+
+  assert.throws(() => backend.uploadLightingSnapshot({
+    packed: new Float32Array(16),
+    layerMasks: new Uint32Array([3, 4]),
+    revision: 2
+  }), /simulated GPU buffer upload failure/);
+
+  assert.equal(initial.packed.destroyed, false);
+  assert.equal(initial.masks.destroyed, false);
+  const candidate = calls.buffers.filter(buffer => !original.has(buffer) && buffer.label.startsWith('PStudio Lighting'));
+  assert.equal(candidate.length, 2);
+  assert.ok(candidate.every(buffer => buffer.destroyed));
+  const retained = backend.uploadLightingSnapshot({
+    packed: new Float32Array([9]),
+    layerMasks: new Uint32Array([8]),
+    revision: 3
+  });
+  assert.strictEqual(retained.packed, initial.packed);
+  assert.strictEqual(retained.masks, initial.masks);
+  backend.dispose();
+});
+
+test('clustered-lighting buffer growth preserves the active pair when candidate upload fails', async () => {
+  const { device, calls } = fakeDevice();
+  const backend = createPStudioWebGPUGraphicsBackend({ device });
+  await backend.initialize();
+  const initial = backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array([0, 1]),
+    clusterLightIndices: new Uint32Array([4]),
+    revision: 1
+  });
+  const original = new Set([initial.offsets, initial.indices]);
+  const writeStart = calls.writeCount;
+  calls.failBufferWriteAt = writeStart + 2;
+
+  assert.throws(() => backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array(16),
+    clusterLightIndices: new Uint32Array([5, 6]),
+    revision: 2
+  }), /simulated GPU buffer upload failure/);
+
+  assert.equal(initial.offsets.destroyed, false);
+  assert.equal(initial.indices.destroyed, false);
+  const candidate = calls.buffers.filter(buffer => !original.has(buffer) && buffer.label.startsWith('PStudio Cluster'));
+  assert.equal(candidate.length, 2);
+  assert.ok(candidate.every(buffer => buffer.destroyed));
+  const retained = backend.uploadClusteredLightingSnapshot({
+    clusterOffsets: new Uint32Array([0, 1]),
+    clusterLightIndices: new Uint32Array([7]),
+    revision: 3
+  });
+  assert.strictEqual(retained.offsets, initial.offsets);
+  assert.strictEqual(retained.indices, initial.indices);
   backend.dispose();
 });
 
