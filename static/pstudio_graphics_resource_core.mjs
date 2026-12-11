@@ -267,27 +267,44 @@ export function createPStudioGraphicsResourceCore(options = {}) {
           throw error;
         }
         let settled = false;
+        let activated = false;
+        let previousBackend = null;
+        let previousNative = null;
         return Object.freeze({
           validate() {
-            return !settled && !released && !disposed && rehydrateInProgress;
+            return !settled && !activated && !released && !disposed && rehydrateInProgress;
           },
-          commit() {
-            if (settled) return false;
-            if (released || disposed || !rehydrateInProgress) {
-              settled = true;
-              destroyWith(targetBackend, replacement, 'rehydrate-after-dispose');
-              return false;
-            }
-            const previousBackend = resourceBackend;
-            const previousNative = native;
+          activate() {
+            if (settled || activated || released || disposed || !rehydrateInProgress) return false;
+            previousBackend = resourceBackend;
+            previousNative = native;
             resourceBackend = targetBackend;
             native = replacement;
-            settled = true;
-            destroyWith(previousBackend, previousNative, 'rehydrated');
+            activated = true;
             return true;
+          },
+          finalize() {
+            if (settled || !activated) return false;
+            settled = true;
+            // Old-handle disposal is deliberately non-throwing; destroyWith
+            // records cleanup failures without invalidating the new active handle.
+            destroyWith(previousBackend, previousNative, 'rehydrated');
+            previousBackend = null;
+            previousNative = null;
+            return true;
+          },
+          commit() {
+            if (!this.validate() || !this.activate()) return false;
+            return this.finalize();
           },
           rollback() {
             if (settled) return false;
+            if (activated) {
+              resourceBackend = previousBackend;
+              native = previousNative;
+              previousBackend = null;
+              previousNative = null;
+            }
             settled = true;
             destroyWith(targetBackend, replacement, 'rehydrate-rollback');
             return true;
@@ -391,9 +408,10 @@ export function createPStudioGraphicsResourceCore(options = {}) {
       for (const record of targets) {
         const transaction = await record.value.prepareRehydrate(targetBackend);
         if (!transaction || typeof transaction.validate !== 'function' ||
-            typeof transaction.commit !== 'function' || typeof transaction.rollback !== 'function') {
+            typeof transaction.activate !== 'function' || typeof transaction.finalize !== 'function' ||
+            typeof transaction.rollback !== 'function') {
           try { transaction?.rollback?.(); } catch (_) {}
-          throw new PStudioGraphicsError('GPU resource recovery provider returned an invalid or non-validatable transaction.', {
+          throw new PStudioGraphicsError('GPU resource recovery provider returned an invalid or non-transactional activation record.', {
             code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_TRANSACTION_INVALID',
             details: { resourceId: record.descriptor.id }
           });
@@ -414,7 +432,7 @@ export function createPStudioGraphicsResourceCore(options = {}) {
       commit() {
         if (settled) return false;
         try {
-          // Validate every staged resource before the first active handle changes.
+          // Phase 1: validate the complete set before any active handle changes.
           for (let index = 0; index < staged.length; index += 1) {
             let valid = false;
             try { valid = staged[index].validate() === true; } catch (_) {}
@@ -425,23 +443,34 @@ export function createPStudioGraphicsResourceCore(options = {}) {
               });
             }
           }
-          let committed = 0;
+          // Phase 2: switch all wrappers while retaining their old backend/handle.
           for (let index = 0; index < staged.length; index += 1) {
-            if (staged[index].commit() !== true) {
-              throw new PStudioGraphicsError('A staged GPU resource refused its validated commit.', {
+            if (staged[index].activate() !== true) {
+              throw new PStudioGraphicsError('A staged GPU resource refused activation after validation.', {
                 code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_COMMIT_FAILED',
                 details: { resourceId: targets[index]?.descriptor?.id || null }
               });
             }
-            committed += 1;
+          }
+          // Phase 3: all wrappers are on the candidate backend; old handles can
+          // now be released. Finalizers must be synchronous and non-throwing.
+          for (let index = 0; index < staged.length; index += 1) {
+            if (staged[index].finalize() !== true) {
+              throw new PStudioGraphicsError('A staged GPU resource refused finalization.', {
+                code: 'PSTUDIO_GRAPHICS_GPU_RESOURCE_FINALIZE_FAILED',
+                details: { resourceId: targets[index]?.descriptor?.id || null }
+              });
+            }
           }
           settled = true;
-          return committed;
+          return staged.length;
         } catch (error) {
-          settled = true;
+          // Activation is reversible until finalization. Roll back in reverse
+          // order so every wrapper returns to the previous active runtime.
           for (const transaction of [...staged].reverse()) {
             try { transaction.rollback(); } catch (_) {}
           }
+          settled = true;
           throw error;
         } finally {
           rehydrateInProgress = false;
