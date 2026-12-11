@@ -102,7 +102,11 @@ export function evaluatePStudioWaterWave(input = {}) {
   const broad = Math.sin((x * wind[0] + z * wind[1]) * 0.035 + t * 0.72) * 0.52;
   const cross = Math.sin((x * -wind[1] + z * wind[0]) * 0.071 - t * 1.13) * 0.27;
   const fine = Math.sin(x * (wind[0] * 0.19 + 0.037) + z * (wind[1] * 0.19 - 0.061) + t * 2.7) * 0.11;
-  const rain = Math.sin(Math.hypot((x * 0.23) % 1 - 0.5, (z * 0.23) % 1 - 0.5) * 42 - t * 2) * clamp(input.rainIntensity, 0, 1) * 0.1;
+  // WGSL fract(x) is x - floor(x); JavaScript remainder keeps the sign of x.
+  // Match the shader for negative world coordinates to keep CPU previews deterministic.
+  const rainCellX = x * 0.23 - Math.floor(x * 0.23);
+  const rainCellZ = z * 0.23 - Math.floor(z * 0.23);
+  const rain = Math.sin(Math.hypot(rainCellX - 0.5, rainCellZ - 0.5) * 42 - t * 2) * clamp(input.rainIntensity, 0, 1) * 0.1;
   return (broad + cross + fine + rain) * amplitude;
 }
 
