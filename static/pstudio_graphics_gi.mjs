@@ -131,11 +131,16 @@ export function solvePStudioSHMultiBounce(input = {}) {
 export function evaluatePStudioSHIrradiance(coefficients, normal) {
   const values = coefficientsOf(coefficients, 'SH coefficients');
   const n = vector3(normal, [0, 1, 0], 'SH normal');
-  const length = Math.hypot(...n);
+  const scale = Math.max(...n.map(Math.abs));
+  if (!(scale > 0)) {
+    throw new RangeError('SH normal must be finite and non-zero.');
+  }
+  const scaled = n.map(value => value / scale);
+  const length = Math.hypot(...scaled);
   if (!Number.isFinite(length) || length < 1e-8) {
     throw new RangeError('SH normal must be finite and non-zero.');
   }
-  const [x, y, z] = n.map(value => value / length);
+  const [x, y, z] = scaled.map(value => value / length);
   const basis = [
     0.886227, y * 1.023327, z * 1.023327, x * 1.023327,
     x * y * 0.858086, y * z * 0.858086, (3 * z * z - 1) * 0.247708,
