@@ -96,7 +96,7 @@ jobs:
           node-version: "24"
 
       - name: Run PGEI tests without installing npm dependencies
-        run: node --test tests/three_boundary.test.js tests/graphics_architecture.test.js tests/graphics_geometry_material.test.js tests/graphics_asset_core_lifecycle.test.js tests/graphics_legacy_import.test.js tests/graphics_scene_asset_adapter.test.js tests/graphics_core_webgpu_integration.test.js tests/graphics_camera.test.js tests/graphics_production_runtime.test.js tests/graphics_production_session.test.js tests/pstudio_graphics_ps_command_runtime.test.js tests/pgei_sh_probe_validation.test.js tests/pgei_scene_lighting_bounds.test.js tests/pgei_default_renderer_policy.test.js
+        run: node --test tests/three_boundary.test.js tests/graphics_architecture.test.js tests/graphics_geometry_material.test.js tests/graphics_asset_core_lifecycle.test.js tests/graphics_legacy_import.test.js tests/graphics_scene_asset_adapter.test.js tests/graphics_core_webgpu_integration.test.js tests/graphics_camera.test.js tests/graphics_production_runtime.test.js tests/graphics_production_session.test.js tests/pstudio_graphics_ps_command_runtime.test.js tests/pgei_sh_probe_validation.test.js tests/pgei_scene_lighting_bounds.test.js tests/pgei_default_renderer_policy.test.js tests/pstudio_graphics_gi.test.js tests/pgei_water_quality.test.js
 
   pgei-browser-visual-parity:
     name: PGEI real-browser visual comparison and rollback

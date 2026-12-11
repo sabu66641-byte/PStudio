@@ -63,3 +63,50 @@ test('SH probe diffusion remains finite when world coordinates and radii approac
   assert.ok(extremeNormalIrradiance.every(Number.isFinite));
   assert.ok(extremeNormalIrradiance.every(value => value >= 0));
 });
+
+test('PStudio SH transport respects directional probe visibility and preserves open paths', async () => {
+  const { solvePStudioSHMultiBounce } = await import('../static/pstudio_graphics_gi.mjs');
+  const source = new Array(27).fill(0);
+  source[0] = 1;
+  const probes = [
+    { position: [0, 0, 0], coefficients: source, albedo: [0.8, 0.8, 0.8] },
+    { position: [1, 0, 0], coefficients: new Array(27).fill(0), albedo: [0.8, 0.8, 0.8] },
+    { position: [2, 0, 0], coefficients: new Array(27).fill(0), albedo: [0.8, 0.8, 0.8] }
+  ];
+  const open = solvePStudioSHMultiBounce({
+    probes, bounces: 1, bounceEnergy: 0.4, radius: 4
+  });
+  const blocked = solvePStudioSHMultiBounce({
+    probes, bounces: 1, bounceEnergy: 0.4, radius: 4,
+    visibility: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1]
+    ]
+  });
+  assert.ok(open.probes[1].coefficients[0] > 0);
+  assert.equal(blocked.probes[1].coefficients[0], 0);
+  assert.equal(blocked.probes[2].coefficients[0], 0);
+  assert.equal(blocked.diagnostics.visibilityAware, true);
+  assert.equal(blocked.diagnostics.meanVisibility, 1 / 3);
+  assert.equal(blocked.diagnostics.method, 'visibility-weighted-spatial-sh-diffusion');
+});
+
+test('PStudio SH visibility accepts partial transmission and rejects malformed matrices', async () => {
+  const { solvePStudioSHMultiBounce } = await import('../static/pstudio_graphics_gi.mjs');
+  const coefficients = new Array(27).fill(0);
+  coefficients[0] = 1;
+  const probes = [
+    { position: [0, 0, 0], coefficients, albedo: [0.8, 0.8, 0.8] },
+    { position: [1, 0, 0], coefficients: new Array(27).fill(0), albedo: [0.8, 0.8, 0.8] }
+  ];
+  const clear = solvePStudioSHMultiBounce({ probes, bounces: 1, bounceEnergy: 0.4, radius: 4 });
+  const filtered = solvePStudioSHMultiBounce({
+    probes, bounces: 1, bounceEnergy: 0.4, radius: 4,
+    visibility: [[1, 0.25], [0.5, 1]]
+  });
+  assert.ok(filtered.probes[1].coefficients[0] > 0);
+  assert.ok(filtered.probes[1].coefficients[0] < clear.probes[1].coefficients[0]);
+  assert.throws(() => solvePStudioSHMultiBounce({ probes, visibility: [[1, 2], [1, 1]] }), /within \[0, 1\]/);
+  assert.throws(() => solvePStudioSHMultiBounce({ probes, visibility: [[1, 0]] }), /square probeCount/);
+});

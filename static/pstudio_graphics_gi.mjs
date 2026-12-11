@@ -51,6 +51,28 @@ export function sanitizePStudioSHCoefficients(value, label = 'SH coefficients') 
 function coefficientsOf(value, label) {
   return Float64Array.from(sanitizePStudioSHCoefficients(value, label));
 }
+function normalizeVisibilityMatrix(value, probeCount) {
+  if (value == null) return null;
+  if (!Array.isArray(value) || value.length !== probeCount) {
+    throw new TypeError('SH visibility must be a square probeCount × probeCount matrix.');
+  }
+  return value.map((row, rowIndex) => {
+    if (!Array.isArray(row) && !ArrayBuffer.isView(row)) {
+      throw new TypeError('SH visibility row ' + rowIndex + ' must be an array.');
+    }
+    if (row.length !== probeCount) {
+      throw new TypeError('SH visibility row ' + rowIndex + ' must contain ' + probeCount + ' entries.');
+    }
+    return Array.from(row, (entry, columnIndex) => {
+      const transmission = finite(entry, 'SH visibility[' + rowIndex + '][' + columnIndex + ']');
+      if (transmission < 0 || transmission > 1) {
+        throw new RangeError('SH visibility transmission must be within [0, 1].');
+      }
+      return transmission;
+    });
+  });
+}
+
 function normalizeProbe(probe, index) {
   if (!probe || typeof probe !== 'object') throw new TypeError('SH probe ' + index + ' must be an object.');
   return {
@@ -71,6 +93,9 @@ export function solvePStudioSHMultiBounce(input = {}) {
     throw new RangeError('Multi-bounce SH requires 1–32 probes.');
   }
   const probes = source.map(normalizeProbe);
+  // Optional baked visibility/transmission from the probe baker. Values are
+  // directional: visibility[target][source] attenuates source-to-target transport.
+  const visibility = normalizeVisibilityMatrix(input.visibility, probes.length);
   const bounceCount = Math.floor(clamp(input.bounces, 0, 4, 2));
   const bounceEnergy = clamp(input.bounceEnergy, 0, 0.5, 0.22);
   const radius = Math.max(0.01, finite(input.radius ?? 8, 'SH bounce radius'));
@@ -91,8 +116,14 @@ export function solvePStudioSHMultiBounce(input = {}) {
         const distance = Math.hypot(dx, dy, dz);
         if (!Number.isFinite(distance) || distance > radius) continue;
         const normalizedDistance = distance / radius;
-        const weight = 1 / (1 + normalizedDistance * normalizedDistance);
-        totalWeight += weight;
+        const transmission = visibility ? visibility[targetIndex][sourceIndex] : 1;
+        // Normalize against the unoccluded neighbourhood so blocked paths remove
+        // energy instead of being renormalized back to full brightness.
+        const geometricWeight = 1 / (1 + normalizedDistance * normalizedDistance);
+        totalWeight += geometricWeight;
+        if (transmission <= 0) continue;
+        // Baked visibility attenuates the actual transported radiance.
+        const weight = geometricWeight * transmission;
         for (let coefficient = 0; coefficient < SH_COEFFICIENTS; coefficient += 1) {
           const orderDamping = coefficient === 0 ? 1 : 0.18;
           for (let channel = 0; channel < SH_CHANNELS; channel += 1) {
@@ -121,9 +152,17 @@ export function solvePStudioSHMultiBounce(input = {}) {
     coefficients: Object.freeze(Array.from(current[index]))
   }));
   const totalEnergy = result.reduce((sum, probe) => sum + probe.coefficients.slice(0, 3).reduce((value, channel) => value + Math.max(0, channel), 0), 0);
+  const visibilitySamples = visibility ? visibility.flat() : [];
+  const meanVisibility = visibilitySamples.length
+    ? visibilitySamples.reduce((sum, value) => sum + value, 0) / visibilitySamples.length
+    : 1;
   return Object.freeze({
     probes: Object.freeze(result),
-    diagnostics: Object.freeze({ bounceCount, bounceEnergy, radius, totalEnergy, method: 'bounded-spatial-sh-diffusion' })
+    diagnostics: Object.freeze({
+      bounceCount, bounceEnergy, radius, totalEnergy, meanVisibility,
+      visibilityAware: Boolean(visibility),
+      method: visibility ? 'visibility-weighted-spatial-sh-diffusion' : 'bounded-spatial-sh-diffusion'
+    })
   });
 }
 
