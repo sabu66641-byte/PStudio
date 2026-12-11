@@ -370,12 +370,11 @@ def tokenize(source_code):
 
         indent_match = PS_INDENT_PATTERN.match(line)
         indent_len = len(indent_match.group(1)) if indent_match else 0
-        # Precompute UTF-16 code-unit positions once per line. This preserves
-        # editor column semantics for astral Unicode while avoiding repeated
-        # prefix encoding for every token.
-        utf16_offsets = [0]
-        for character in line:
-            utf16_offsets.append(utf16_offsets[-1] + (2 if ord(character) > 0xFFFF else 1))
+        # Track UTF-16 editor columns as the regex iterator advances. Every
+        # code point is visited once, avoiding both repeated prefix encoding
+        # and a per-character Python-int offset array for long source lines.
+        cursor = 0
+        utf16_column = 0
 
         if indent_len % 4 != 0:
             raise Exception(
@@ -391,6 +390,15 @@ def tokenize(source_code):
             )
 
         for mo in PS_TOKEN_PATTERN.finditer(line):
+            while cursor < mo.start():
+                utf16_column += 2 if ord(line[cursor]) > 0xFFFF else 1
+                cursor += 1
+            start_column = utf16_column
+            while cursor < mo.end():
+                utf16_column += 2 if ord(line[cursor]) > 0xFFFF else 1
+                cursor += 1
+            end_column = utf16_column
+
             kind = mo.lastgroup
             value = mo.group()
 
@@ -398,9 +406,8 @@ def tokenize(source_code):
                 continue
 
             if kind == "MISMATCH":
-                column = utf16_offsets[mo.start()] + 1
                 raise Exception(
-                    f"構文エラー (行 {line_num}, 列 {column}): "
+                    f"構文エラー (行 {line_num}, 列 {start_column + 1}): "
                     f"不正な文字 '{value}' があります。"
                 )
 
@@ -414,8 +421,6 @@ def tokenize(source_code):
                 raise Exception(
                     f"トークン上限エラー: ソース全体は最大{MAX_PS_TOKEN_COUNT}トークンです。"
                 )
-            start_column = utf16_offsets[mo.start()]
-            end_column = utf16_offsets[mo.end()]
             tokens.append({
                 "type": kind,
                 "value": value,
