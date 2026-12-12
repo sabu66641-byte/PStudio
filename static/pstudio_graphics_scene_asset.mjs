@@ -379,6 +379,25 @@ function sceneLightingDescriptor(input) {
     });
   });
   if (shProbes.length > 32) throw new RangeError('PStudio direct WebGPU renderer supports up to 32 spatial SH probes per scene.');
+  const visibilityInput = input.shVisibility ?? input.shVisibilityMatrix ?? null;
+  let shVisibility = null;
+  if (visibilityInput != null) {
+    if (!Array.isArray(visibilityInput) || visibilityInput.length !== shProbes.length) {
+      throw new TypeError('SH visibility must be a square probeCount × probeCount matrix.');
+    }
+    shVisibility = Object.freeze(visibilityInput.map((row, rowIndex) => {
+      if ((!Array.isArray(row) && !ArrayBuffer.isView(row)) || row.length !== shProbes.length) {
+        throw new TypeError('SH visibility row ' + rowIndex + ' must contain ' + shProbes.length + ' entries.');
+      }
+      return Object.freeze(Array.from(row, (entry, columnIndex) => {
+        const transmission = Number(entry);
+        if (!Number.isFinite(transmission) || transmission < 0 || transmission > 1) {
+          throw new RangeError('SH visibility[' + rowIndex + '][' + columnIndex + '] must be finite and within [0, 1].');
+        }
+        return transmission;
+      }));
+    }));
+  }
   let shGrid = null;
   if (input.shGrid != null) {
     const grid = input.shGrid;
@@ -408,6 +427,7 @@ function sceneLightingDescriptor(input) {
     atmosphereMoonColor: Object.freeze(sceneRadianceVector(input.atmosphereMoonColor, [0.62, 0.72, 1], 'Scene atmosphere moon color')),
     lights: Object.freeze(lights),
     shProbes: Object.freeze(shProbes),
+    shVisibility,
     shGrid
   });
 }
