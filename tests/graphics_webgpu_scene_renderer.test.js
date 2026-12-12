@@ -643,6 +643,43 @@ test('independent WebGPU renderer runs spatial SH multi-bounce before uploading 
   assert.equal(state.shProbeGpuUploadCount, 2, 'a new immutable scene lighting descriptor triggers exactly one new upload');
 });
 
+
+test('independent WebGPU GI recomputes when baked directional visibility changes', async () => {
+  const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame }] = await Promise.all([
+    import('../static/pstudio_graphics_scene_asset.mjs'),
+    import('../static/pstudio_graphics_webgpu_scene_renderer.mjs')
+  ]);
+  const identity = new Float32Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+  const source = Array.from({ length: 9 }, (_, index) => [index === 0 ? 1 : 0, 0, 0]);
+  const zero = Array.from({ length: 9 }, () => [0, 0, 0]);
+  const makeScene = visibility => createPStudioGraphicsSceneAsset({
+    id: 'scene.gi-visibility-cache',
+    revision: 1,
+    geometries: [{ id: 'geo', positions: [0,0,0,1,0,0,0,1,0] }],
+    materials: [{ id: 'mat', model: 'pbr' }],
+    lighting: {
+      shProbes: [
+        { position: [0,0,0], coefficients: source, albedo: [1,1,1] },
+        { position: [1,0,0], coefficients: zero, albedo: [1,1,1] }
+      ],
+      shVisibility: visibility
+    },
+    entities: [{ id: 'entity', geometryId: 'geo', materialId: 'mat' }]
+  });
+  const { device } = fakeDevice();
+  const api = { device, canvas: { width: 320, height: 180 }, getCapabilities: () => ({ format: 'rgba8unorm' }), getCurrentSurfaceView: () => ({}) };
+  const state = {};
+  const frame = { gi: { bounces: 1, bounceEnergy: 0.4, radius: 2 }, view: { viewProjectionMatrix: identity, cameraPosition: [0,0,3] } };
+  const openScene = makeScene([[1,0],[1,1]]);
+  assert.equal(renderPStudioGraphicsSceneFrame({ ...frame, scene: openScene }, api, state), true);
+  const openCache = state.giProbeCache;
+  assert.ok(openCache.probes[1].coefficients[0] > 0);
+  const blockedScene = makeScene([[1,0],[0,1]]);
+  assert.equal(renderPStudioGraphicsSceneFrame({ ...frame, scene: blockedScene }, api, state), true);
+  assert.notEqual(state.giProbeCache, openCache, 'visibility is part of the GI solution cache identity');
+  assert.equal(state.giProbeCache.probes[1].coefficients[0], 0, 'a blocked probe path must not reuse stale bounced radiance');
+});
+
 test('independent WebGPU PBR evaluates a validated spatial SH probe volume', async () => {
   const [{ createPStudioGraphicsSceneAsset }, { renderPStudioGraphicsSceneFrame, PSTUDIO_WEBGPU_SCENE_WGSL }] = await Promise.all([
     import('../static/pstudio_graphics_scene_asset.mjs'),
