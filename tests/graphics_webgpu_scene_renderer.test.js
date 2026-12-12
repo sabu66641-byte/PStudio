@@ -667,7 +667,7 @@ test('independent WebGPU GI recomputes when baked directional visibility changes
     },
     entities: [{ id: 'entity', geometryId: 'geo', materialId: 'mat' }]
   });
-  const { device } = fakeDevice();
+  const { device, stats } = fakeDevice();
   const api = { device, canvas: { width: 320, height: 180 }, getCapabilities: () => ({ format: 'rgba8unorm' }), getCurrentSurfaceView: () => ({}) };
   const state = {};
   const frame = { gi: { bounces: 1, bounceEnergy: 0.4, radius: 2 }, view: { viewProjectionMatrix: identity, cameraPosition: [0,0,3] } };
@@ -679,6 +679,8 @@ test('independent WebGPU GI recomputes when baked directional visibility changes
   assert.equal(renderPStudioGraphicsSceneFrame({ ...frame, scene: blockedScene }, api, state), true);
   assert.notEqual(state.giProbeCache, openCache, 'visibility is part of the GI solution cache identity');
   assert.equal(state.giProbeCache.probes[1].coefficients[0], 0, 'a blocked probe path must not reuse stale bounced radiance');
+  assert.equal(stats.shProbeField[1297], 0, 'the GPU field carries blocked target-0/source-1 visibility');
+  assert.equal(stats.shProbeField[1328], 0, 'the GPU field carries blocked target-1/source-0 visibility');
 });
 
 test('independent WebGPU PBR evaluates a validated spatial SH probe volume', async () => {
@@ -708,10 +710,12 @@ test('independent WebGPU PBR evaluates a validated spatial SH probe volume', asy
     scene,
     view: { viewProjectionMatrix: identity, cameraPosition: [0,0,3] }
   }, api, state), true);
-  assert.equal(state.shProbeBuffer.size, 5184, 'the bounded 32-probe SH field is uploaded as a storage buffer');
+  assert.equal(state.shProbeBuffer.size, 9280, 'the bounded SH field includes the 32×32 visibility matrix');
   assert.equal(state.frameBindGroup.entries.find(entry => entry.binding === 5).resource.buffer, state.shProbeBuffer);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /evaluateSHProbeIrradiance/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /shField\.gridDims/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /shProbeTransmission/);
+  assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /visibility: array<vec4<f32>, 256>/);
   assert.match(PSTUDIO_WEBGPU_SCENE_WGSL, /let diffuseAmbient = albedo .*spatialIrradiance/);
   assert.equal(stats.drawCalls, 1);
   assert.equal(renderPStudioGraphicsSceneFrame({
