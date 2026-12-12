@@ -611,9 +611,10 @@ test('independent WebGPU renderer runs spatial SH multi-bounce before uploading 
   assert.equal(state.giProbeCache.diagnostics.bounceCount, 3);
   assert.ok(stats.shProbeField, 'multi-bounce SH field should upload to GPU storage');
   assert.ok(stats.shProbeField[60] > 0, 'a neighboring probe should receive propagated low-frequency radiance');
+  assert.equal(stats.shProbeField[1296], 1, 'the default visibility matrix is fully open');
   assert.equal(state.shProbeCpuBufferAllocations, 1, 'the CPU SH staging allocation is created once');
   assert.equal(state.shProbeGpuUploadCount, 1, 'the first probe field is uploaded once');
-  assert.equal(state.shProbeUploadedBytes, 5184, 'the bounded SH field is transferred once');
+  assert.equal(state.shProbeUploadedBytes, 9280, 'the bounded SH field is transferred once');
   const staging = state.shProbeStagingBuffer;
   const cached = state.giProbeCache;
   assert.equal(renderPStudioGraphicsSceneFrame(frame, api, state), true);
