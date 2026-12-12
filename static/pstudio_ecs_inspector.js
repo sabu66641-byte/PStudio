@@ -301,6 +301,9 @@
       if (!api.removeComponent(entityId, type)) return;
       persistEntityComponents(entityId);
       refresh();
+      if (typeof window.renderGamePreview === 'function') window.renderGamePreview();
+      window.PStudioEngine?.refreshSceneView?.();
+      window.dispatchEvent(new Event('pstudio:scene-components-changed'));
       notify('Component removed: ' + type);
     } catch (error) {
       notify('Component removal failed: ' + (error?.message || String(error)));
