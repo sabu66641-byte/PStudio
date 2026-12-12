@@ -11,6 +11,14 @@ const SH_COEFFICIENTS = 9;
 const SH_CHANNELS = 3;
 const SH_LENGTH = SH_COEFFICIENTS * SH_CHANNELS;
 
+// Lambertian cosine convolution factors relative to the l=0 band.
+// For real SH, the l=1 band is 2/3 and l=2 is 1/4 of the DC response.
+function lambertianBandFactor(coefficient) {
+  if (coefficient === 0) return 1;
+  if (coefficient <= 3) return 2 / 3;
+  return 1 / 4;
+}
+
 function finite(value, label) {
   const number = Number(value);
   if (!Number.isFinite(number)) throw new TypeError(label + ' must be finite.');
@@ -125,7 +133,7 @@ export function solvePStudioSHMultiBounce(input = {}) {
         // Baked visibility attenuates the actual transported radiance.
         const weight = geometricWeight * transmission;
         for (let coefficient = 0; coefficient < SH_COEFFICIENTS; coefficient += 1) {
-          const orderDamping = coefficient === 0 ? 1 : coefficient <= 3 ? 0.42 : 0.16;
+          const orderDamping = lambertianBandFactor(coefficient);
           for (let channel = 0; channel < SH_CHANNELS; channel += 1) {
             const offset = coefficient * SH_CHANNELS + channel;
             sum[offset] += current[sourceIndex][offset] * weight * orderDamping;
