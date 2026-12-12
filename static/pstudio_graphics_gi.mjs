@@ -125,7 +125,7 @@ export function solvePStudioSHMultiBounce(input = {}) {
         // Baked visibility attenuates the actual transported radiance.
         const weight = geometricWeight * transmission;
         for (let coefficient = 0; coefficient < SH_COEFFICIENTS; coefficient += 1) {
-          const orderDamping = coefficient === 0 ? 1 : 0.18;
+          const orderDamping = coefficient === 0 ? 1 : coefficient <= 3 ? 0.42 : 0.16;
           for (let channel = 0; channel < SH_CHANNELS; channel += 1) {
             const offset = coefficient * SH_CHANNELS + channel;
             sum[offset] += current[sourceIndex][offset] * weight * orderDamping;
