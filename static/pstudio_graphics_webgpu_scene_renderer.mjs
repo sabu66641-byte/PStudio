@@ -1626,13 +1626,14 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
       bounceEnergy: frame.gi?.bounceEnergy ?? frame.giBounceEnergy ?? 0.22,
       radius: frame.gi?.radius ?? frame.giRadius ?? 8
     };
+    const visibility = scene.lighting?.shVisibility ?? scene.lighting?.shVisibilityMatrix ?? null;
     const cacheKey = String(scene.id) + '@' + String(scene.revision) + ':' +
-      JSON.stringify([bounceSettings, sourceProbes]);
+      JSON.stringify([bounceSettings, sourceProbes, visibility]);
     state.giProbeCache ||= { key: '', probes: null, diagnostics: null };
     if (state.giProbeCache.key !== cacheKey) {
       const solution = solvePStudioSHMultiBounce({
         probes: sourceProbes,
-        visibility: scene.lighting?.shVisibility ?? scene.lighting?.shVisibilityMatrix ?? null,
+        visibility,
         ...bounceSettings
       });
       state.giProbeCache = { key: cacheKey, probes: solution.probes, diagnostics: solution.diagnostics };
