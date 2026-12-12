@@ -229,7 +229,7 @@ fn pstudioAtmosphereSky(
     let scatteringContribution = scattering * max(skyScatteringExposure, 0.0);
     let nightVisibility = 1.0 - smoothstep(-0.22, 0.08, normalize(sunDirection).y);
     let starRadiance = pstudioAtmosphereStarField(ray, timeSeconds) * nightVisibility
-        * (1.0 - clamp(cloud * cloudZone, 0.0, 0.92));
+        * (1.0 - clamp(cloud, 0.0, 0.92));
     let clearSky = authoredSky + scatteringContribution + starRadiance
         + sunColor * (sun * 0.88) + moonColor * (moon * 0.42)
         + sunColor * (pow(max(dot(ray, normalize(sunDirection)), 0.0), 42.0) * max(sunIntensity, 0.0) * 0.12);
