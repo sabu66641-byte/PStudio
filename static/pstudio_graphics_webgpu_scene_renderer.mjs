@@ -1630,7 +1630,11 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
       JSON.stringify([bounceSettings, sourceProbes]);
     state.giProbeCache ||= { key: '', probes: null, diagnostics: null };
     if (state.giProbeCache.key !== cacheKey) {
-      const solution = solvePStudioSHMultiBounce({ probes: sourceProbes, ...bounceSettings });
+      const solution = solvePStudioSHMultiBounce({
+        probes: sourceProbes,
+        visibility: scene.lighting?.shVisibility ?? scene.lighting?.shVisibilityMatrix ?? null,
+        ...bounceSettings
+      });
       state.giProbeCache = { key: cacheKey, probes: solution.probes, diagnostics: solution.diagnostics };
     }
     scene = { ...scene, lighting: { ...scene.lighting, shProbes: state.giProbeCache.probes } };
