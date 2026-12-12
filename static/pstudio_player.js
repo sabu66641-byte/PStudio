@@ -75,7 +75,7 @@
       try { window.PStudioSimplifyModifier = (await import('three/addons/modifiers/SimplifyModifier.js')).SimplifyModifier; }
       catch (error) { console.warn('[PStudio Player] Automatic mesh LOD unavailable:', error); }
       try {
-        const bvh = await import('https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.18/build/index.module.js');
+        const bvh = await import('https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.10.0/build/index.module.js');
         THREE.Mesh.prototype.raycast = bvh.acceleratedRaycast;
         THREE.BufferGeometry.prototype.computeBoundsTree = bvh.computeBoundsTree;
         THREE.BufferGeometry.prototype.disposeBoundsTree = bvh.disposeBoundsTree;
