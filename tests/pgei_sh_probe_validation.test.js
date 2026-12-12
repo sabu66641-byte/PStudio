@@ -64,3 +64,36 @@ test('the independent WebGPU renderer sanitizes SH values at the GPU upload boun
   assert.match(renderer, /import \{ sanitizePStudioSHCoefficients, solvePStudioSHMultiBounce \} from ['"]\.\/pstudio_graphics_gi\.mjs['"]/);
   assert.match(renderer, /const safeCoefficients = sanitizePStudioSHCoefficients\([\s\S]*?floats\[target\] = safeCoefficients\[source\]/);
 });
+
+
+test('PGEI scene assets retain validated directional SH visibility for the runtime solver', async () => {
+  const { createPStudioGraphicsSceneAsset } = await import('../static/pstudio_graphics_scene_asset.mjs');
+  const coefficients = Array.from({ length: 9 }, () => [0, 0, 0]);
+  coefficients[0] = [1, 1, 1];
+  const scene = createPStudioGraphicsSceneAsset({
+    id: 'scene.sh-visibility',
+    geometries: [{ id: 'geo', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0] }],
+    materials: [{ id: 'mat', model: 'pbr' }],
+    lighting: {
+      shProbes: [
+        { position: [0, 0, 0], coefficients, albedo: [1, 1, 1] },
+        { position: [1, 0, 0], coefficients: Array.from({ length: 9 }, () => [0, 0, 0]), albedo: [1, 1, 1] }
+      ],
+      shVisibility: [[1, 0], [0.25, 1]]
+    },
+    entities: [{ id: 'entity', geometryId: 'geo', materialId: 'mat' }]
+  });
+  assert.deepEqual(scene.lighting.shVisibility, [[1, 0], [0.25, 1]]);
+  assert.ok(Object.isFrozen(scene.lighting.shVisibility));
+  assert.ok(scene.lighting.shVisibility.every(Object.isFrozen));
+  assert.throws(() => createPStudioGraphicsSceneAsset({
+    id: 'scene.sh-visibility-invalid',
+    lighting: {
+      shProbes: [
+        { position: [0, 0, 0], coefficients, albedo: [1, 1, 1] },
+        { position: [1, 0, 0], coefficients, albedo: [1, 1, 1] }
+      ],
+      shVisibility: [[1, 2], [0, 1]]
+    }
+  }), /within \[0, 1\]/);
+});

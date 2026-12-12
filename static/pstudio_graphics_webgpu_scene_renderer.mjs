@@ -6,7 +6,7 @@ import { buildPStudioRgba8MipChain } from './pstudio_graphics_texture_mips.mjs';
 const BUFFER_USAGE = Object.freeze({ MAP_READ: 1, MAP_WRITE: 2, COPY_SRC: 4, COPY_DST: 8, INDEX: 16, VERTEX: 32, UNIFORM: 64, STORAGE: 128, INDIRECT: 256, QUERY_RESOLVE: 512 });
 const TEXTURE_USAGE = Object.freeze({ COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 });
 const SH_PROBE_COUNT = 32;
-const SH_PROBE_BYTES = 64 + SH_PROBE_COUNT * 160;
+const SH_PROBE_BYTES = 64 + SH_PROBE_COUNT * 160 + SH_PROBE_COUNT * SH_PROBE_COUNT * 4;
 const EMPTY_SH_PROBES = Object.freeze([]);
 const GPU_TIMESTAMP_BYTES = 16;
 const WGSL = [
@@ -29,7 +29,7 @@ const WGSL = [
 '  toneMapping: vec4<f32>,',
 '};',
 'struct SHProbe { position: vec4<f32>, coefficients: array<vec4<f32>, 9> };',
-'struct SHProbeField { gridMin: vec4<f32>, gridMax: vec4<f32>, gridDims: vec4<u32>, probeCount: vec4<u32>, probes: array<SHProbe, 32> };',
+'struct SHProbeField { gridMin: vec4<f32>, gridMax: vec4<f32>, gridDims: vec4<u32>, probeCount: vec4<u32>, probes: array<SHProbe, 32>, visibility: array<vec4<f32>, 256> };',
 'struct SkinData {',
 '  matrices: array<mat4x4<f32>>,',
 '};',
@@ -60,6 +60,12 @@ const WGSL = [
 '@group(0) @binding(7) var brdfLutSampler: sampler;',
 '@group(0) @binding(8) var iblDiffuseTexture: texture_2d<f32>;',
 '@group(0) @binding(9) var iblDiffuseSampler: sampler;',
+'fn shProbeTransmission(targetIndex: u32, sourceIndex: u32) -> f32 {',
+'  if (targetIndex == sourceIndex) { return 1.0; }',
+'  let rowVector = targetIndex * 8u + sourceIndex / 4u;',
+'  let component = sourceIndex % 4u;',
+'  return clamp(shField.visibility[rowVector][component], 0.0, 1.0);',
+'}',
 '@group(1) @binding(0) var<uniform> material: MaterialData;',
 '@group(1) @binding(1) var baseColorTexture: texture_2d<f32>;',
 '@group(1) @binding(2) var baseColorSampler: sampler;',
@@ -152,18 +158,36 @@ const WGSL = [
 '    let coordinate = clamp((worldPosition - shField.gridMin.xyz) / extent * vec3<f32>(dims - vec3<i32>(1)), vec3<f32>(0.0), vec3<f32>(dims - vec3<i32>(1)));',
 '    let base = vec3<i32>(floor(coordinate));',
 '    let fraction = fract(coordinate);',
+'    var anchorIndex = 0u;',
+'    var anchorWeight = -1.0;',
 '    for (var z = 0; z < 2; z += 1) {',
 '      for (var y = 0; y < 2; y += 1) {',
 '        for (var x = 0; x < 2; x += 1) {',
 '          let ix = min(base.x + x, dims.x - 1);',
 '          let iy = min(base.y + y, dims.y - 1);',
 '          let iz = min(base.z + z, dims.z - 1);',
-'          let weightX = select(1.0 - fraction.x, fraction.x, x == 1);',
-'          let weightY = select(1.0 - fraction.y, fraction.y, y == 1);',
-'          let weightZ = select(1.0 - fraction.z, fraction.z, z == 1);',
-'          let weight = weightX * weightY * weightZ;',
+'          let wx = select(1.0 - fraction.x, fraction.x, x == 1);',
+'          let wy = select(1.0 - fraction.y, fraction.y, y == 1);',
+'          let wz = select(1.0 - fraction.z, fraction.z, z == 1);',
+'          let weight = wx * wy * wz;',
 '          let index = u32(ix + dims.x * (iy + dims.y * iz));',
-'          if (weight > 0.0 && index < probeCount) {',
+'          if (index < probeCount && weight > anchorWeight) { anchorIndex = index; anchorWeight = weight; }',
+'        }',
+'      }',
+'    }',
+'    for (var z = 0; z < 2; z += 1) {',
+'      for (var y = 0; y < 2; y += 1) {',
+'        for (var x = 0; x < 2; x += 1) {',
+'          let ix = min(base.x + x, dims.x - 1);',
+'          let iy = min(base.y + y, dims.y - 1);',
+'          let iz = min(base.z + z, dims.z - 1);',
+'          let wx = select(1.0 - fraction.x, fraction.x, x == 1);',
+'          let wy = select(1.0 - fraction.y, fraction.y, y == 1);',
+'          let wz = select(1.0 - fraction.z, fraction.z, z == 1);',
+'          let geometricWeight = wx * wy * wz;',
+'          let index = u32(ix + dims.x * (iy + dims.y * iz));',
+'          if (geometricWeight > 0.0 && index < probeCount) {',
+'            let weight = geometricWeight * shProbeTransmission(anchorIndex, index);',
 '            for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) { coefficients[coefficient] += shField.probes[index].coefficients[coefficient].rgb * weight; }',
 '            weightSum += weight;',
 '          }',
@@ -171,9 +195,17 @@ const WGSL = [
 '      }',
 '    }',
 '  } else {',
+'    var anchorIndex = 0u;',
+'    var nearestDistance = 3.402823e+38;',
 '    for (var index = 0u; index < probeCount; index += 1u) {',
 '      let delta = worldPosition - shField.probes[index].position.xyz;',
-'      let weight = 1.0 / max(dot(delta, delta), 0.04);',
+'      let distanceSquared = dot(delta, delta);',
+'      if (distanceSquared < nearestDistance) { nearestDistance = distanceSquared; anchorIndex = index; }',
+'    }',
+'    for (var index = 0u; index < probeCount; index += 1u) {',
+'      let delta = worldPosition - shField.probes[index].position.xyz;',
+'      let geometricWeight = 1.0 / max(dot(delta, delta), 0.04);',
+'      let weight = geometricWeight * shProbeTransmission(anchorIndex, index);',
 '      for (var coefficient = 0u; coefficient < 9u; coefficient += 1u) { coefficients[coefficient] += shField.probes[index].coefficients[coefficient].rgb * weight; }',
 '      weightSum += weight;',
 '    }',
@@ -1408,11 +1440,13 @@ function updateSHProbeBuffer(state, device, lighting = {}) {
   }
   const probes = lighting.shProbes || EMPTY_SH_PROBES;
   const grid = lighting.shGrid || null;
+  const visibility = lighting.shVisibility || lighting.shVisibilityMatrix || null;
 
   // Scene lighting descriptors are immutable. If their identities have not
   // changed, the packed GPU field is identical and no upload is necessary.
   if (state.shProbeUploadValid === true &&
-      state.shProbeSource === probes && state.shProbeGridSource === grid) {
+      state.shProbeSource === probes && state.shProbeGridSource === grid &&
+      state.shProbeVisibilitySource === visibility) {
     state.shProbeUploadCacheHits = (state.shProbeUploadCacheHits || 0) + 1;
     return false;
   }
@@ -1427,6 +1461,27 @@ function updateSHProbeBuffer(state, device, lighting = {}) {
   const floats = state.shProbeStagingFloats;
   const uints = state.shProbeStagingUints;
   floats.fill(0);
+  const visibilityFloatOffset = (64 + SH_PROBE_COUNT * 160) / 4;
+  const visibilityFloatCount = SH_PROBE_COUNT * SH_PROBE_COUNT;
+  floats.fill(1, visibilityFloatOffset, visibilityFloatOffset + visibilityFloatCount);
+  if (visibility != null) {
+    if (!Array.isArray(visibility) || visibility.length !== probes.length) {
+      throw new TypeError('PGEI SH visibility must match the spatial probe count.');
+    }
+    for (let targetIndex = 0; targetIndex < probes.length; targetIndex += 1) {
+      const row = visibility[targetIndex];
+      if ((!Array.isArray(row) && !ArrayBuffer.isView(row)) || row.length !== probes.length) {
+        throw new TypeError('PGEI SH visibility rows must match the spatial probe count.');
+      }
+      for (let sourceIndex = 0; sourceIndex < probes.length; sourceIndex += 1) {
+        const value = Number(row[sourceIndex]);
+        if (!Number.isFinite(value) || value < 0 || value > 1) {
+          throw new RangeError('PGEI SH visibility transmission must be within [0, 1].');
+        }
+        floats[visibilityFloatOffset + targetIndex * SH_PROBE_COUNT + sourceIndex] = value;
+      }
+    }
+  }
   if (grid) {
     floats[0] = grid.min[0]; floats[1] = grid.min[1]; floats[2] = grid.min[2]; floats[3] = 1;
     floats[4] = grid.max[0]; floats[5] = grid.max[1]; floats[6] = grid.max[2]; floats[7] = 0;
@@ -1458,6 +1513,7 @@ function updateSHProbeBuffer(state, device, lighting = {}) {
   device.queue.writeBuffer(state.shProbeBuffer, 0, state.shProbeStagingBuffer);
   state.shProbeSource = probes;
   state.shProbeGridSource = grid;
+  state.shProbeVisibilitySource = visibility;
   state.shProbeUploadValid = true;
   state.shProbeGpuUploadCount = (state.shProbeGpuUploadCount || 0) + 1;
   state.shProbeUploadedBytes = (state.shProbeUploadedBytes || 0) + SH_PROBE_BYTES;
@@ -1626,11 +1682,16 @@ export function renderPStudioGraphicsSceneFrame(frame, api, state = {}) {
       bounceEnergy: frame.gi?.bounceEnergy ?? frame.giBounceEnergy ?? 0.22,
       radius: frame.gi?.radius ?? frame.giRadius ?? 8
     };
+    const visibility = scene.lighting?.shVisibility ?? scene.lighting?.shVisibilityMatrix ?? null;
     const cacheKey = String(scene.id) + '@' + String(scene.revision) + ':' +
-      JSON.stringify([bounceSettings, sourceProbes]);
+      JSON.stringify([bounceSettings, sourceProbes, visibility]);
     state.giProbeCache ||= { key: '', probes: null, diagnostics: null };
     if (state.giProbeCache.key !== cacheKey) {
-      const solution = solvePStudioSHMultiBounce({ probes: sourceProbes, ...bounceSettings });
+      const solution = solvePStudioSHMultiBounce({
+        probes: sourceProbes,
+        visibility,
+        ...bounceSettings
+      });
       state.giProbeCache = { key: cacheKey, probes: solution.probes, diagnostics: solution.diagnostics };
     }
     scene = { ...scene, lighting: { ...scene.lighting, shProbes: state.giProbeCache.probes } };
