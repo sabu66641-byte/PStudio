@@ -157,7 +157,7 @@ test('standalone runtime bundles the current PStudio renderer, 2D and ECS module
   assert.ok(renderer.includes("new URL((window.PStudioStaticBase||'/static/')+'pstudio_gltf_worker.js',document.baseURI)"));
   assert.match(playerHTML,/three@0\.187\.0/);
   assert.match(playerSource,/THREE\.REVISION\)!=='187'/);
-  assert.match(playerSource,/three-mesh-bvh@0\.9\.18/);
+  assert.match(playerSource,/three-mesh-bvh@0\.10\.0/);
 });
 
 test('standalone page includes touch controls and the 3D renderer resolves workers relative to package root', () => {
