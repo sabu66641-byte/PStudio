@@ -65,7 +65,7 @@ const WGSL = [
 '  let rowVector = targetIndex * 8u + sourceIndex / 4u;',
 '  let component = sourceIndex % 4u;',
 '  return clamp(shField.visibility[rowVector][component], 0.0, 1.0);',
-',
+'}',
 '@group(1) @binding(0) var<uniform> material: MaterialData;',
 '@group(1) @binding(1) var baseColorTexture: texture_2d<f32>;',
 '@group(1) @binding(2) var baseColorSampler: sampler;',
