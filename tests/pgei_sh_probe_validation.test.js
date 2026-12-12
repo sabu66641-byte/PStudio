@@ -95,5 +95,5 @@ test('PGEI scene assets retain validated directional SH visibility for the runti
       ],
       shVisibility: [[1, 2], [0, 1]]
     }
-  }), /within \\[0, 1\\]/);
+  }), /within \[0, 1\]/);
 });
