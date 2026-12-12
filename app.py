@@ -293,6 +293,11 @@ def healthz():
     return response, 200
 
 
+@app.route("/.well-known/discord", methods=["GET"])
+def discord_domain_verification():
+    return "dh=35e45d5f49caaf10fc22b043721443e418c4cbb1", 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+
 @app.route("/.well-known/security.txt", methods=["GET"])
 def security_txt():
     """Publish a minimal RFC 9116 vulnerability disclosure contact."""
