@@ -153,7 +153,7 @@ jobs:
 
       - name: Upload paired renderer captures
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: pgei-visual-parity-captures
           path: artifacts/pgei-visual-parity/
