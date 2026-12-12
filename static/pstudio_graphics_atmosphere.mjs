@@ -175,6 +175,29 @@ fn pstudioAtmosphereMoonDisk(direction: vec3<f32>, moonDirection: vec3<f32>, int
     let cosine = dot(normalize(direction), normalize(moonDirection));
     return smoothstep(cos(0.72 * PSTUDIO_ATMOSPHERE_PI / 180.0), cos(0.42 * PSTUDIO_ATMOSPHERE_PI / 180.0), cosine) * max(intensity, 0.0);
 }
+fn pstudioAtmosphereStarField(direction: vec3<f32>, timeSeconds: f32) -> vec3<f32> {
+    // A deterministic world-direction star lattice: stars remain fixed while
+    // the camera rotates, with only restrained per-star scintillation.
+    let ray = normalize(direction);
+    let longitude = atan2(ray.z, ray.x) / (2.0 * PSTUDIO_ATMOSPHERE_PI) + 0.5;
+    let latitude = 0.5 - asin(clamp(ray.y, -1.0, 1.0)) / PSTUDIO_ATMOSPHERE_PI;
+    let grid = vec2<f32>(720.0, 360.0);
+    let cell = floor(vec2<f32>(fract(longitude) * grid.x, clamp(latitude, 0.001, 0.999) * grid.y));
+    let local = fract(vec2<f32>(fract(longitude) * grid.x, clamp(latitude, 0.001, 0.999) * grid.y)) - vec2<f32>(0.5);
+    let seed = pstudioAtmosphereHash3(vec3<f32>(cell, 19.73));
+    let radius = mix(0.055, 0.19, fract(seed * 91.7));
+    let core = 1.0 - smoothstep(radius * 0.28, radius, length(local));
+    let selected = smoothstep(0.992, 0.9995, seed);
+    let twinkle = 0.88 + 0.12 * sin(timeSeconds * mix(0.7, 2.1, fract(seed * 37.1)) + seed * 31.0);
+    let warm = fract(seed * 17.3);
+    let starColor = mix(vec3<f32>(0.62, 0.76, 1.0), vec3<f32>(1.0, 0.84, 0.68), warm);
+    let density = core * selected * twinkle;
+    let milkyNoise = pstudioAtmosphereNoise3(ray * 18.0 + vec3<f32>(4.7, 12.1, 2.3));
+    let milkyBand = pow(max(1.0 - abs(ray.y * 0.72 + ray.x * 0.22 - ray.z * 0.31), 0.0), 5.0);
+    let nebula = milkyBand * smoothstep(0.36, 0.82, milkyNoise) * 0.012;
+    return starColor * density * 1.35 + vec3<f32>(0.48, 0.58, 0.82) * nebula;
+}
+
 fn pstudioAtmosphereSky(
     direction: vec3<f32>, sunDirection: vec3<f32>, moonDirection: vec3<f32>,
     sunColor: vec3<f32>, moonColor: vec3<f32>, rayleighColor: vec3<f32>,
@@ -204,7 +227,10 @@ fn pstudioAtmosphereSky(
         ray.y, skyPaletteId, skyTopColor, skyMidColor, horizonColor, groundColor
     );
     let scatteringContribution = scattering * max(skyScatteringExposure, 0.0);
-    let clearSky = authoredSky + scatteringContribution
+    let nightVisibility = 1.0 - smoothstep(-0.22, 0.08, normalize(sunDirection).y);
+    let starRadiance = pstudioAtmosphereStarField(ray, timeSeconds) * nightVisibility
+        * (1.0 - clamp(cloud * cloudZone, 0.0, 0.92));
+    let clearSky = authoredSky + scatteringContribution + starRadiance
         + sunColor * (sun * 0.88) + moonColor * (moon * 0.42)
         + sunColor * (pow(max(dot(ray, normalize(sunDirection)), 0.0), 42.0) * max(sunIntensity, 0.0) * 0.12);
     let cloudBase = mix(skyMidColor, horizonColor, 0.35);
