@@ -23,7 +23,7 @@ jobs:
     steps:
       - name: Locate the P.A.E.M. pull request for this exact CI head
         id: find_pr
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const run = context.payload.workflow_run;
