@@ -185,17 +185,27 @@ fn pstudioAtmosphereStarField(direction: vec3<f32>, timeSeconds: f32) -> vec3<f3
     let cell = floor(vec2<f32>(fract(longitude) * grid.x, clamp(latitude, 0.001, 0.999) * grid.y));
     let local = fract(vec2<f32>(fract(longitude) * grid.x, clamp(latitude, 0.001, 0.999) * grid.y)) - vec2<f32>(0.5);
     let seed = pstudioAtmosphereHash3(vec3<f32>(cell, 19.73));
-    let radius = mix(0.055, 0.19, fract(seed * 91.7));
-    let core = 1.0 - smoothstep(radius * 0.28, radius, length(local));
+    let radius = mix(0.052, 0.17, fract(seed * 91.7));
+    let distanceToCore = length(local);
+    let core = 1.0 - smoothstep(radius * 0.24, radius, distanceToCore);
+    let halo = (1.0 - smoothstep(radius, radius * 2.8, distanceToCore)) * 0.12;
     let selected = smoothstep(0.992, 0.9995, seed);
-    let twinkle = 0.88 + 0.12 * sin(timeSeconds * mix(0.7, 2.1, fract(seed * 37.1)) + seed * 31.0);
-    let warm = fract(seed * 17.3);
-    let starColor = mix(vec3<f32>(0.62, 0.76, 1.0), vec3<f32>(1.0, 0.84, 0.68), warm);
+    let brightSelected = smoothstep(0.9991, 0.99992, seed);
+    let twinkleRate = mix(0.55, 1.8, fract(seed * 37.1));
+    let twinkle = 0.94 + 0.06 * sin(timeSeconds * twinkleRate + seed * 31.0);
+    let spectral = fract(seed * 17.3);
+    let cool = vec3<f32>(0.62, 0.76, 1.0);
+    let warm = vec3<f32>(1.0, 0.84, 0.68);
+    let starColor = mix(cool, warm, smoothstep(0.25, 0.82, spectral));
+    let whiteCore = mix(starColor, vec3<f32>(0.92, 0.96, 1.0), brightSelected);
     let density = core * selected * twinkle;
     let milkyNoise = pstudioAtmosphereNoise3(ray * 18.0 + vec3<f32>(4.7, 12.1, 2.3));
+    let fineNoise = pstudioAtmosphereNoise3(ray * 47.0 + vec3<f32>(13.2, 3.1, 21.7));
     let milkyBand = pow(max(1.0 - abs(ray.y * 0.72 + ray.x * 0.22 - ray.z * 0.31), 0.0), 5.0);
-    let nebula = milkyBand * smoothstep(0.36, 0.82, milkyNoise) * 0.012;
-    return starColor * density * 1.35 + vec3<f32>(0.48, 0.58, 0.82) * nebula;
+    let dustLane = smoothstep(0.42, 0.76, fineNoise) * 0.42 + 0.58;
+    let nebula = milkyBand * smoothstep(0.36, 0.82, milkyNoise) * dustLane * 0.014;
+    return whiteCore * density * 1.25 + starColor * halo * selected * 0.34
+        + vec3<f32>(0.48, 0.58, 0.82) * nebula;
 }
 
 fn pstudioAtmosphereSky(
