@@ -33,7 +33,7 @@ test('GLTF worker parser, meshopt decoder, KTX2 and Draco modules share the prod
   assert.doesNotMatch(worker,/three@0\.160\.0/);
   assert.ok(html.includes('"three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js"'));
   assert.ok(html.includes('"three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"'));
-  assert.ok(html.includes('three-mesh-bvh@0.9.18'));
+  assert.ok(html.includes('three-mesh-bvh@0.10.0'));
 });
 
 test('browser runtime refuses a mismatched Three.js core revision before exposing renderer globals',()=>{
@@ -49,7 +49,7 @@ test('advanced Three.js rendering add-ons are optional and version-aligned', () 
   assert.ok(html.includes('three@0.187.0'));
   assert.ok(html.includes('"three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js"'));
   assert.ok(html.includes('"three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js"'));
-  assert.ok(html.includes('three-mesh-bvh@0.9.18'));
+  assert.ok(html.includes('three-mesh-bvh@0.10.0'));
   assert.ok(html.includes("import('three/webgpu')"));
   assert.ok(html.includes("import('three/tsl')"));
   assert.ok(html.includes('pstudio_rendering_migration.mjs?v=20261208-color-grading-tsl-v1'));
@@ -344,7 +344,7 @@ test('UV lightmaps generate per-triangle UV2 atlases and persist in IndexedDB',(
   for(const token of ['bakeUVLightmaps','createLightmapUVGeometry','bakeLightmapPixels','saveLightmaps','loadLightmaps','clearLightmaps','PStudioLightmaps','DataTexture','uv2'])assert.ok(renderer.includes(token),token);
 });
 test('BVH acceleration is optional and connected to occlusion raycasting',()=>{
-  assert.ok(html.includes('three-mesh-bvh@0.9.18'));
+  assert.ok(html.includes('three-mesh-bvh@0.10.0'));
   assert.ok(html.includes('acceleratedRaycast'));
   for(const token of ['computeBoundsTree','scheduleGeometryBVH','disposeBoundsTree'])assert.ok(renderer.includes(token),token);
 });
