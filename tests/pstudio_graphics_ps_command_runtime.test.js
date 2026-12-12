@@ -194,6 +194,9 @@ test('PGEI atmosphere uses the shared preset ground and horizon below the skylin
   const vectorState = normalizePStudioAtmosphereState({ groundColor: [0.03, 0.04, 0.05] });
   assert.deepEqual(vectorState.groundColor, [0.03, 0.04, 0.05],
     'already-linear environment vectors must not be decoded from sRGB a second time');
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /fn pstudioAtmosphereStarField/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /nightVisibility = 1\.0 - smoothstep\(-0\.22, 0\.08, normalize\(sunDirection\)\.y\)/);
+  assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /starRadiance = pstudioAtmosphereStarField\(ray, timeSeconds\) \* nightVisibility/);
   assert.match(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL, /pstudioAtmospherePresetPalette/);
   assert.equal(PSTUDIO_GRAPHICS_ATMOSPHERE_WGSL.includes('NaN'), false,
     'every compiled sky palette color channel must be a finite numeric constant');
