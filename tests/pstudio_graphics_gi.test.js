@@ -110,3 +110,35 @@ test('PStudio SH visibility accepts partial transmission and rejects malformed m
   assert.throws(() => solvePStudioSHMultiBounce({ probes, visibility: [[1, 2], [1, 1]] }), /within \[0, 1\]/);
   assert.throws(() => solvePStudioSHMultiBounce({ probes, visibility: [[1, 0]] }), /square probeCount/);
 });
+
+test('PStudio SH transport preserves more first-order direction while damping second-order detail', async () => {
+  const { solvePStudioSHMultiBounce } = await import('../static/pstudio_graphics_gi.mjs');
+  const coefficients = new Array(27).fill(0);
+  coefficients[0] = 1;
+  coefficients[3] = 1;
+  coefficients[12] = 1;
+  const result = solvePStudioSHMultiBounce({
+    probes: [
+      { position: [0,0,0], coefficients, albedo: [1,1,1] },
+      { position: [1,0,0], coefficients: new Array(27).fill(0), albedo: [1,1,1] }
+    ],
+    bounces: 1, bounceEnergy: 0.4, radius: 2
+  });
+  const bounced = result.probes[1].coefficients;
+  assert.ok(bounced[3] > bounced[12], 'first-order directional transfer should retain more detail than second-order transfer');
+});
+
+test('PStudio SH transport applies directional visibility without renormalizing blocked paths', async () => {
+  const { solvePStudioSHMultiBounce } = await import('../static/pstudio_graphics_gi.mjs');
+  const coefficients = new Array(27).fill(0);
+  coefficients[0] = 1;
+  const probes = [
+    { position: [0,0,0], coefficients, albedo: [1,1,1] },
+    { position: [1,0,0], coefficients: new Array(27).fill(0), albedo: [1,1,1] }
+  ];
+  const open = solvePStudioSHMultiBounce({ probes, bounces: 1, bounceEnergy: 0.4, radius: 2, visibility: [[1,0],[1,1]] });
+  const blocked = solvePStudioSHMultiBounce({ probes, bounces: 1, bounceEnergy: 0.4, radius: 2, visibility: [[1,0],[0,1]] });
+  assert.ok(open.probes[1].coefficients[0] > blocked.probes[1].coefficients[0]);
+  assert.equal(blocked.probes[1].coefficients[0], 0);
+  assert.equal(open.diagnostics.visibilityAware, true);
+});
