@@ -9,7 +9,7 @@
 | Dependency | Declared version | License reference checked | Distribution note |
 |---|---|---|---|
 | Three.js | `0.187.0` in `package.json`; also loaded by the browser GLTF/KTX2/DRACO loader modules from the matching Three.js release | MIT — [upstream r187 LICENSE](https://github.com/mrdoob/three.js/blob/r187/LICENSE) | Preserve copyright and MIT permission notice when redistributing copies or substantial portions. The npm package is currently declared as a development dependency even though browser modules are loaded from a CDN. |
-| three-mesh-bvh | `0.9.18` in `package.json` | MIT — [upstream v0.9.18 LICENSE](https://github.com/gkjohnson/three-mesh-bvh/blob/v0.9.18/LICENSE) | Preserve copyright and MIT permission notice when redistributing copies or substantial portions. It is currently declared as a development dependency. |
+| three-mesh-bvh | `0.10.0` in `package.json` | MIT — [upstream v0.10.0 LICENSE](https://github.com/gkjohnson/three-mesh-bvh/blob/v0.10.0/LICENSE) | Preserve copyright and MIT permission notice when redistributing copies or substantial portions. It is currently declared as a development dependency. |
 | Flask | `>=3.0,<4.0` in `requirements.txt` | BSD-3-Clause — checked against [upstream 3.1.2 LICENSE](https://github.com/pallets/flask/blob/3.1.2/LICENSE.txt) | The requirement is a version range, not a lock. Record the exact deployed version and re-check its license before each release. |
 | Gunicorn | `>=22.0,<24.0` in `requirements.txt` | MIT — checked against [upstream 23.0.0 LICENSE](https://github.com/benoitc/gunicorn/blob/23.0.0/LICENSE) | The requirement is a version range, not a lock. Record the exact deployed version and re-check its license before each release. |
 
